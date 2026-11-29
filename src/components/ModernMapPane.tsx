@@ -56,7 +56,7 @@ export function ModernMapPane({
   const [overlayStyleError, setOverlayStyleError] = useState<string>();
   const basemapMessage = runtimeBasemapError ?? referenceBasemap.configurationNotice;
   const historicBounds = historicExtentBounds(historicTransform, historicWidth, historicHeight);
-  const overlayCornersKey = overlayCorners ? JSON.stringify(overlayCorners) : "";
+  const overlayCornersKey = showOverlay && overlayCorners ? JSON.stringify(overlayCorners) : "";
 
   useEffect(() => {
     onPickRef.current = onPick;
@@ -300,7 +300,7 @@ function updateControlPointSource(
   map: maplibregl.Map | null | undefined,
   points: GroundControlPoint[]
 ) {
-  if (!map || !map.isStyleLoaded()) {
+  if (!map?.style) {
     return;
   }
   const source = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;

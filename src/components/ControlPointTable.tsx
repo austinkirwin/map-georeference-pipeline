@@ -1,16 +1,25 @@
 import type { GroundControlPoint } from "../domain/types";
 
+export type ControlPointMoveSide = "historic" | "modern";
+
 interface ControlPointTableProps {
   controlPoints: GroundControlPoint[];
   residualMetersByPointId: Record<string, number>;
   onToggle: (id: string) => void;
+  movingPoint?: { id: string; side: ControlPointMoveSide };
+  onMovePoint: (id: string, side: ControlPointMoveSide) => void;
+  onCancelMove: () => void;
 }
 
 export function ControlPointTable({
   controlPoints,
   residualMetersByPointId,
-  onToggle
+  onToggle,
+  movingPoint,
+  onMovePoint,
+  onCancelMove
 }: ControlPointTableProps) {
+  const movingLandmark = controlPoints.find((point) => point.id === movingPoint?.id);
   return (
     <section className="panel control-points-panel">
       <div className="panel-heading">
@@ -20,6 +29,16 @@ export function ControlPointTable({
         </div>
         <span>{controlPoints.filter((point) => point.enabled).length} active</span>
       </div>
+      {movingPoint && movingLandmark ? (
+        <div className="control-point-move-notice" role="status">
+          <span>
+            Moving {movingLandmark.label}: click its new {movingPoint.side} location on the map.
+          </span>
+          <button className="control-point-move-button" onClick={onCancelMove} type="button">
+            Cancel move
+          </button>
+        </div>
+      ) : null}
       <div
         aria-label="Control points table; scroll to see more"
         className="table-scroll"
@@ -49,6 +68,30 @@ export function ControlPointTable({
                 <td>
                   <strong>{point.label}</strong>
                   <small>{point.kind.replaceAll("_", " ")}</small>
+                  <div
+                    className="control-point-move-actions"
+                    role="group"
+                    aria-label={"Move " + point.label}
+                  >
+                    <button
+                      aria-label={"Move historic location of " + point.label}
+                      aria-pressed={movingPoint?.id === point.id && movingPoint.side === "historic"}
+                      className="control-point-move-button"
+                      onClick={() => onMovePoint(point.id, "historic")}
+                      type="button"
+                    >
+                      Move historic
+                    </button>
+                    <button
+                      aria-label={"Move modern location of " + point.label}
+                      aria-pressed={movingPoint?.id === point.id && movingPoint.side === "modern"}
+                      className="control-point-move-button"
+                      onClick={() => onMovePoint(point.id, "modern")}
+                      type="button"
+                    >
+                      Move modern
+                    </button>
+                  </div>
                 </td>
                 <td>
                   <span className={"role-pill " + point.role}>{point.role}</span>

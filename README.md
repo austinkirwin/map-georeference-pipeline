@@ -70,6 +70,12 @@ the view; stored historic coordinates remain in the map's native pixel space.
 Keyboard users can focus the scan in **Move around** mode and pan with the
 arrow keys; hold Shift for a larger move.
 
+To correct an existing pair, find it in **Control points** and select **Move
+historic** or **Move modern**. Click the corrected location on that map, or
+select **Cancel move** to leave the pair unchanged. The other side and the
+fit/check role stay the same; QA and the provisional fit update after a move.
+Recheck the landmark and its source after changing its position.
+
 When **Place points** is selected, choose the next point's fit or independent
 check role in the historic-map controls. The Kentwood review copy includes a
 precomputed, AI-assisted list of possible landmarks from a visual scan; those

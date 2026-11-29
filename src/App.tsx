@@ -16,6 +16,7 @@ import type {
 } from "./domain/types";
 import { analyzeGeoreference } from "./lib/georeference";
 import { historicOverlayCorners } from "./lib/historicOverlay";
+import { moveControlPoint } from "./lib/controlPointMoves";
 import type { HistoricOverlayStyle } from "./lib/overlayTransparency";
 import {
   getIssueContext,
@@ -27,6 +28,7 @@ import {
 } from "./lib/mapIntake";
 
 type WorkspaceMode = "edit" | "review";
+type PointMove = { id: string; side: "historic" | "modern" };
 export default function App() {
   const initialIssueContext = useMemo(() => getIssueContext(window.location.search), []);
   const [mode, setMode] = useState<WorkspaceMode>("edit");
@@ -44,6 +46,7 @@ export default function App() {
   );
   const [hydratedProjectId, setHydratedProjectId] = useState(demoProject.id);
   const [pendingHistoricPoint, setPendingHistoricPoint] = useState<HistoricPixel>();
+  const [movingPoint, setMovingPoint] = useState<PointMove>();
   const [nextPointRole, setNextPointRole] = useState<ControlPointRole>("fit");
   const [historicInteractionMode, setHistoricInteractionMode] =
     useState<HistoricMapInteractionMode>("place");
@@ -113,6 +116,7 @@ export default function App() {
     );
     setHydratedProjectId(activeProject.id);
     setPendingHistoricPoint(undefined);
+    setMovingPoint(undefined);
     setMode("edit");
   }, [activeProject, localReviewActive]);
 
@@ -146,6 +150,23 @@ export default function App() {
   }, [activeProject.id, controlPoints, hydratedProjectId, localReviewActive]);
 
   function handleHistoricPick(point: HistoricPixel) {
+    if (movingPoint) {
+      if (movingPoint.side !== "historic") {
+        setNotice("Click the modern map to move this point, or cancel the move.");
+        return;
+      }
+      setControlPoints((existing) =>
+        moveControlPoint(existing, movingPoint.id, { side: "historic", position: point })
+      );
+      setMovingPoint(undefined);
+      setNotice(
+        "Historic position updated. Recheck the landmark and its source before approval." +
+          (pendingHistoricPoint
+            ? " Your unfinished new point is still pending on the modern map."
+            : "")
+      );
+      return;
+    }
     setMode("edit");
     setPendingHistoricPoint(point);
     setNotice(
@@ -160,15 +181,59 @@ export default function App() {
   function setHistoricMapInteractionMode(nextMode: HistoricMapInteractionMode) {
     setHistoricInteractionMode(nextMode);
     setNotice(
-      nextMode === "place"
-        ? "Historic map point placement is enabled. Scroll to zoom, then click a landmark."
-        : "Historic map navigation is enabled. Scroll to zoom, then drag or use the arrow keys to move around the scan."
+      movingPoint?.side === "modern"
+        ? "Click the modern map to move the selected point, or cancel the move."
+        : movingPoint?.side === "historic"
+          ? nextMode === "place"
+            ? "Click the historic map to move the selected point, or cancel the move."
+            : "Move around the historic scan, then switch to Place points to finish the move."
+          : nextMode === "place"
+            ? "Historic map point placement is enabled. Scroll to zoom, then click a landmark."
+            : "Historic map navigation is enabled. Scroll to zoom, then drag or use the arrow keys to move around the scan."
+    );
+  }
+
+  function startPointMove(id: string, side: PointMove["side"]) {
+    if (mapLoadState === "loading" || mapLoadState === "error") {
+      setNotice("Open a map successfully before moving a point.");
+      return;
+    }
+    const point = controlPoints.find((candidate) => candidate.id === id);
+    if (!point) {
+      setNotice("That point is no longer available. Choose another point.");
+      return;
+    }
+    setMovingPoint({ id, side });
+    setMode("edit");
+    if (side === "historic") {
+      setHistoricInteractionMode("place");
+    }
+    setNotice(
+      "Moving " +
+        point.label +
+        ": click its new " +
+        side +
+        " position, or cancel the move." +
+        (pendingHistoricPoint ? " Your unfinished new point will remain pending." : "")
+    );
+  }
+
+  function cancelPointMove() {
+    setMovingPoint(undefined);
+    setNotice(
+      pendingHistoricPoint
+        ? "Move cancelled. Select the modern counterpart for your pending new point."
+        : "Move cancelled. Existing point positions are unchanged."
     );
   }
 
   function handleDonePicking() {
     if (mapLoadState === "loading" || mapLoadState === "error") {
       setNotice("Open a map successfully before reviewing its overlay.");
+      return;
+    }
+    if (movingPoint) {
+      setNotice("Finish or cancel the point move before reviewing the overlay.");
       return;
     }
     if (pendingHistoricPoint) {
@@ -190,6 +255,23 @@ export default function App() {
   }
 
   function handleModernPick(location: MapCoordinate) {
+    if (movingPoint) {
+      if (movingPoint.side !== "modern") {
+        setNotice("Click the historic map to move this point, or cancel the move.");
+        return;
+      }
+      setControlPoints((existing) =>
+        moveControlPoint(existing, movingPoint.id, { side: "modern", position: location })
+      );
+      setMovingPoint(undefined);
+      setNotice(
+        "Modern position updated. Recheck the landmark and its source before approval." +
+          (pendingHistoricPoint
+            ? " Your unfinished new point is still pending on the modern map."
+            : "")
+      );
+      return;
+    }
     if (!pendingHistoricPoint) {
       setNotice("Choose the historical landmark first, then click its modern counterpart.");
       return;
@@ -228,10 +310,12 @@ export default function App() {
     window.localStorage.removeItem(storageKeyFor(activeProject.id));
     setControlPoints(cloneControlPoints(activeProject.controlPoints));
     setPendingHistoricPoint(undefined);
+    setMovingPoint(undefined);
     setNotice("The saved control points for this map were cleared.");
   }
 
   function handleOpenRepositoryMap(input: { mapId: string; issueNumber?: number }) {
+    setMovingPoint(undefined);
     setLocalImageUrl(undefined);
     setRequestedMapId(input.mapId);
     setActiveIssueNumber(input.issueNumber);
@@ -415,6 +499,9 @@ export default function App() {
             <aside className="edit-sidebar" aria-label="Control points and quality assurance">
               <ControlPointTable
                 controlPoints={controlPoints}
+                movingPoint={movingPoint}
+                onCancelMove={cancelPointMove}
+                onMovePoint={startPointMove}
                 onToggle={toggleControlPoint}
                 residualMetersByPointId={analysis.residualMetersByPointId}
               />
@@ -509,6 +596,9 @@ export default function App() {
         {mode === "review" ? (
           <ControlPointTable
             controlPoints={controlPoints}
+            movingPoint={movingPoint}
+            onCancelMove={cancelPointMove}
+            onMovePoint={startPointMove}
             onToggle={toggleControlPoint}
             residualMetersByPointId={analysis.residualMetersByPointId}
           />

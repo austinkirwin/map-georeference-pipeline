@@ -778,6 +778,46 @@ input[type="range"] {
   padding-bottom: 0.8rem;
 }
 
+.control-point-move-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.control-point-move-button {
+  border: 1px solid #a7bab5;
+  border-radius: 0.3rem;
+  padding: 0.3rem 0.45rem;
+  background: #f8fbf9;
+  color: #315a55;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.control-point-move-button[aria-pressed="true"] {
+  border-color: #0d6e68;
+  background: #0d6e68;
+  color: #fff;
+}
+
+.control-point-move-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+  border-left: 3px solid #0d6e68;
+  padding: 0.5rem 0.6rem;
+  background: #e6f3ee;
+  color: #315a55;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
 .table-scroll {
   overflow-x: auto;
 }
