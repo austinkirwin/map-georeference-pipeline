@@ -87,6 +87,11 @@ and return to landmark selection. The preview does not approve points, post a
 comment, close an Issue, or create a reviewed processing artifact. A local-file
 review copy remains in the browser session.
 
+**Download overlay PNG** saves the current review view locally for visual
+inspection. It does not upload the image or change the Issue. The PNG is a
+viewport image rather than a georeferenced raster or editable landmark record;
+reproducible adjustment also requires the source map and landmark coordinates.
+
 The default overlay display makes light historic areas transparent to reveal
 the modern reference beneath. This can suppress pale colors and details. Use
 **Original translucent scan** to inspect the full image, and adjust the layer

@@ -7,6 +7,7 @@ import type { AffineTransform } from "../lib/georeference";
 import { historicExtentBounds } from "../lib/historicExtent";
 import type { HistoricOverlayCorners } from "../lib/historicOverlay";
 import { fadeLightBackground, type HistoricOverlayStyle } from "../lib/overlayTransparency";
+import { createOverlaySnapshot } from "../lib/overlaySnapshot";
 
 interface ModernMapPaneProps {
   controlPoints: GroundControlPoint[];
@@ -54,6 +55,9 @@ export function ModernMapPane({
   const [overlayError, setOverlayError] = useState<string>();
   const [overlayResolutionNotice, setOverlayResolutionNotice] = useState<string>();
   const [overlayStyleError, setOverlayStyleError] = useState<string>();
+  const [overlayReady, setOverlayReady] = useState(false);
+  const [downloadMessage, setDownloadMessage] = useState<string>();
+  const [downloading, setDownloading] = useState(false);
   const basemapMessage = runtimeBasemapError ?? referenceBasemap.configurationNotice;
   const historicBounds = historicExtentBounds(historicTransform, historicWidth, historicHeight);
   const overlayCornersKey = showOverlay && overlayCorners ? JSON.stringify(overlayCorners) : "";
@@ -87,6 +91,8 @@ export function ModernMapPane({
       : undefined;
     setOverlayResolutionNotice(undefined);
     setOverlayStyleError(undefined);
+    setOverlayReady(false);
+    setDownloadMessage(undefined);
     setOverlayError(
       showOverlay && !coordinates
         ? "The overlay is unavailable because the current fit is invalid. Return to point selection and check the enabled fit points."
@@ -99,7 +105,8 @@ export function ModernMapPane({
       container: containerRef.current,
       center: [initialView?.longitude ?? 0, initialView?.latitude ?? 20],
       zoom: initialView?.zoom ?? 1.5,
-      style: referenceBasemap.style
+      style: referenceBasemap.style,
+      canvasContextAttributes: { preserveDrawingBuffer: showOverlay }
     });
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl(), "top-right");
@@ -153,6 +160,7 @@ export function ModernMapPane({
           },
           (reducedResolution) => {
             if (disposed) return;
+            setOverlayReady(true);
             if (reducedResolution) {
               setOverlayResolutionNotice(
                 "The overlay preview was reduced in resolution to fit this device; the saved source and point coordinates are unchanged."
@@ -232,6 +240,35 @@ export function ModernMapPane({
     };
   }, []);
 
+  async function downloadOverlayImage() {
+    const map = mapRef.current;
+    const container = containerRef.current;
+    if (!map || !container || !overlayReady || overlayError || !map.getLayer(overlayLayerId)) {
+      setDownloadMessage("The overlay is not ready. Check for errors and try again.");
+      return;
+    }
+    setDownloading(true);
+    setDownloadMessage(undefined);
+    try {
+      const blob = await createOverlaySnapshot(map, container, overlayLayerId, overlaySourceId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "georeference-overlay-draft.png";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setDownloadMessage("PNG downloaded. It shows the current view as a provisional preview.");
+    } catch (error) {
+      setDownloadMessage(
+        error instanceof Error ? error.message : "The overlay image could not be downloaded."
+      );
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   return (
     <section className="map-pane modern-pane" aria-label="Modern reference map">
       <div className="pane-heading">
@@ -282,6 +319,27 @@ export function ModernMapPane({
             ? "Uses the current provisional fit; verify it with independent check points."
             : "Available after at least three non-collinear fit points produce a usable estimate."}
         </p>
+        {showOverlay ? (
+          <>
+            <button
+              className="text-button"
+              disabled={!overlayReady || downloading || Boolean(overlayError)}
+              onClick={() => void downloadOverlayImage()}
+              type="button"
+            >
+              {downloading ? "Preparing PNG…" : "Download overlay PNG"}
+            </button>
+            <p className="panel-note">
+              Downloads the current view for visual review. It is not a georeferenced or editable
+              map file.
+            </p>
+            {downloadMessage ? (
+              <p className="panel-note" role="status">
+                {downloadMessage}
+              </p>
+            ) : null}
+          </>
+        ) : null}
       </div>
       <div
         className="modern-map-stage"

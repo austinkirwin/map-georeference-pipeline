@@ -93,6 +93,13 @@ overlay in the browser. It does not approve landmarks, close the Issue, or
 create a reviewed processing artifact. Local review images remain in the
 browser session.
 
+In overlay review, **Download overlay PNG** saves the currently visible map,
+including the historic overlay, point markers and reference-map attribution.
+Pan, zoom and adjust the display before downloading. The PNG is a visual review
+image, not a georeferenced raster or an editable point record; precise
+readjustment also needs the source map and landmark coordinates. Downloading
+does not upload the image or change the Issue.
+
 Repository-map control points persist in the current browser's local storage.
 For a local review image, control points are kept only in the current page
 session and are lost when the page reloads or the tab closes. The picker offers neither
