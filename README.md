@@ -32,9 +32,8 @@ authoritative zoning determinations.
    Inspect the alignment, fit-point coverage, and independent check residuals;
    return to **Side-by-side edit** to correct or add points as needed.
 7. Review source information and manually document review notes and the human
-   decision in the Issue. The picker does not currently offer a landmark-record
-   copy or manifest export; a complete reviewed record must be prepared
-   separately before later processing.
+   decision in the Issue. The point-data JSON is a draft to share for review;
+   a complete reviewed record must be prepared separately before processing.
 8. Save a separately prepared, reviewed record under `maps/manifests/` for
    later GDAL, COG, and spatial-database processing.
 
@@ -60,6 +59,14 @@ three well-distributed, non-collinear fit points across the sheet.
 **Independent check points** are deliberately withheld from that calculation.
 Their residuals test how well the transform predicts landmarks it did not use,
 so the same landmark must not serve as both a fit point and a check point.
+
+Use **Compare points** after fitting to inspect each enabled pair. It shows the
+historic point's predicted location, the selected modern location and their
+connecting residual; select a point from the list to inspect it. Residual
+lengths use EPSG:3857 projected metres, not measured ground distances. An
+affine fit based on exactly three non-collinear fit points can have nearly zero
+fit residuals without being accurate elsewhere, so keep independent checks
+separate and investigate their errors.
 
 ### Historic-map interaction
 
@@ -102,9 +109,12 @@ does not upload the image or change the Issue.
 
 Repository-map control points persist in the current browser's local storage.
 For a local review image, control points are kept only in the current page
-session and are lost when the page reloads or the tab closes. The picker offers neither
-landmark-record copying nor manifest export, so plan any separate documentation
-accordingly.
+session and are lost when the page reloads or the tab closes. **Download point
+data JSON** saves the completed pairs, roles, fit and QA results locally for
+sharing. It does not include the source image or automatically upload anything;
+share the image separately when authorized. Coordinates, labels and notes can
+be sensitive, so review the file before sharing. The JSON cannot currently be
+imported back into the picker.
 
 The overlay defaults to a transparent light background so darker historic
 features can be compared with the modern map. This display can also hide pale
@@ -224,7 +234,8 @@ tokens, or other credentials. See [`.env.example`](.env.example).
 - Optional, manual-only Codex landmark-record completeness review
 - Side-by-side historic and modern-map control-point selection
 - Separate fit and independent check points
-- Affine-fit residuals, RMSE, coverage warnings, and provisional overlay review
+- Affine-fit residual comparison, RMSE, coverage warnings, and provisional overlay review
+- Local download of draft point data for review
 - Browser-local repository-map point storage (local-file sessions are temporary)
 
 ## Important limitations
@@ -234,9 +245,9 @@ should include the historical location or parcel, jurisdiction at the requested
 date, ordinance version, adopted map, source citations, documented spatial
 uncertainty, and human review.
 
-Copying landmark records and exporting draft manifests are not currently
-available in the picker. Reusable code for these actions is retained for future
-work; the present interface does not create a portable point record.
+Copying Issue-formatted landmark records and exporting reviewed processing
+manifests are not currently available in the picker. Point-data JSON is a draft
+for sharing, not a reviewed processing manifest.
 
 The application is a research aid, not legal advice, a survey, or an
 authoritative zoning determination.

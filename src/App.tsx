@@ -3,6 +3,8 @@ import { ControlPointTable } from "./components/ControlPointTable";
 import { HistoricMapPane, type HistoricMapInteractionMode } from "./components/HistoricMapPane";
 import { LandmarkSuggestions } from "./components/LandmarkSuggestions";
 import { ModernMapPane } from "./components/ModernMapPane";
+import { PointComparisonPanel } from "./components/PointComparisonPanel";
+import { PointDataDownload } from "./components/PointDataDownload";
 import { PrivateReviewLauncher } from "./components/PrivateReviewLauncher";
 import { QaPanel } from "./components/QaPanel";
 import { ResearchFinding } from "./components/ResearchFinding";
@@ -17,6 +19,7 @@ import type {
 import { analyzeGeoreference } from "./lib/georeference";
 import { historicOverlayCorners } from "./lib/historicOverlay";
 import { moveControlPoint } from "./lib/controlPointMoves";
+import { calculateResidualVectors } from "./lib/residualVectors";
 import type { HistoricOverlayStyle } from "./lib/overlayTransparency";
 import {
   getIssueContext,
@@ -27,7 +30,7 @@ import {
   projectFromMapIntake
 } from "./lib/mapIntake";
 
-type WorkspaceMode = "edit" | "review";
+type WorkspaceMode = "edit" | "review" | "comparison";
 type PointMove = { id: string; side: "historic" | "modern" };
 export default function App() {
   const initialIssueContext = useMemo(() => getIssueContext(window.location.search), []);
@@ -47,6 +50,7 @@ export default function App() {
   const [hydratedProjectId, setHydratedProjectId] = useState(demoProject.id);
   const [pendingHistoricPoint, setPendingHistoricPoint] = useState<HistoricPixel>();
   const [movingPoint, setMovingPoint] = useState<PointMove>();
+  const [selectedComparisonId, setSelectedComparisonId] = useState<string>();
   const [nextPointRole, setNextPointRole] = useState<ControlPointRole>("fit");
   const [historicInteractionMode, setHistoricInteractionMode] =
     useState<HistoricMapInteractionMode>("place");
@@ -117,6 +121,7 @@ export default function App() {
     setHydratedProjectId(activeProject.id);
     setPendingHistoricPoint(undefined);
     setMovingPoint(undefined);
+    setSelectedComparisonId(undefined);
     setMode("edit");
   }, [activeProject, localReviewActive]);
 
@@ -139,6 +144,10 @@ export default function App() {
     [analysis.transform, activeProject.historicMap.widthPx, activeProject.historicMap.heightPx]
   );
   const canReviewOverlay = overlayCorners !== undefined;
+  const residualResult = useMemo(
+    () => calculateResidualVectors(analysis.transform, controlPoints),
+    [analysis.transform, controlPoints]
+  );
   const isDemoProject = activeProject.id === demoProject.id;
   const historicViewportAspectRatio =
     activeProject.historicMap.widthPx / activeProject.historicMap.heightPx;
@@ -410,6 +419,13 @@ export default function App() {
             Side-by-side edit
           </button>
           <button
+            className={mode === "comparison" ? "mode-button active" : "mode-button"}
+            onClick={() => setMode("comparison")}
+            type="button"
+          >
+            Compare points
+          </button>
+          <button
             className={mode === "review" ? "mode-button active" : "mode-button"}
             disabled={!canReviewOverlay}
             onClick={handleDonePicking}
@@ -452,7 +468,7 @@ export default function App() {
             {localReviewActive ? (
               <p className="panel-note">
                 Local review points exist only in this tab and will be lost on reload or close.
-                Copying and exporting points are currently unavailable.
+                Download point data before leaving if you need a separate record.
               </p>
             ) : null}
           </div>
@@ -506,6 +522,14 @@ export default function App() {
                 residualMetersByPointId={analysis.residualMetersByPointId}
               />
               <QaPanel analysis={analysis} />
+              <PointDataDownload
+                project={activeProject}
+                controlPoints={controlPoints}
+                analysis={analysis}
+                disabled={mapLoadState === "loading" || mapLoadState === "error"}
+                hasPendingPoint={Boolean(pendingHistoricPoint)}
+                isMovePending={Boolean(movingPoint)}
+              />
             </aside>
           </div>
           <div className="review-action">
@@ -518,6 +542,46 @@ export default function App() {
               Done — review overlay
             </button>
           </div>
+        </section>
+      ) : mode === "comparison" ? (
+        <section className="review-workbench" aria-label="Point comparison view">
+          <ModernMapPane
+            controlPoints={controlPoints}
+            historicHeight={activeProject.historicMap.heightPx}
+            historicImageUrl={activeProject.historicMap.rawImageUrl}
+            historicTransform={analysis.transform}
+            historicWidth={activeProject.historicMap.widthPx}
+            initialView={activeProject.modernMapView}
+            onPick={handleModernPick}
+            overlayCorners={overlayCorners}
+            overlayOpacity={overlayOpacity}
+            overlayStyle={overlayStyle}
+            showOverlay={false}
+            viewportAspectRatio={historicViewportAspectRatio}
+            comparisonMode={true}
+            allowMapPick={false}
+            residualVectors={residualResult.vectors}
+            selectedComparisonId={selectedComparisonId}
+          />
+          <aside className="review-sidebar" aria-label="Point comparison details">
+            <PointComparisonPanel
+              controlPoints={controlPoints}
+              result={residualResult}
+              hasTransform={Boolean(analysis.transform)}
+              selectedId={selectedComparisonId}
+              onSelect={setSelectedComparisonId}
+              onMove={startPointMove}
+            />
+            <QaPanel analysis={analysis} />
+            <PointDataDownload
+              project={activeProject}
+              controlPoints={controlPoints}
+              analysis={analysis}
+              disabled={mapLoadState === "loading" || mapLoadState === "error"}
+              hasPendingPoint={Boolean(pendingHistoricPoint)}
+              isMovePending={Boolean(movingPoint)}
+            />
+          </aside>
         </section>
       ) : (
         <section className="review-workbench" aria-label="Overlay review">
@@ -588,12 +652,20 @@ export default function App() {
               </button>
             </section>
             <QaPanel analysis={analysis} />
+            <PointDataDownload
+              project={activeProject}
+              controlPoints={controlPoints}
+              analysis={analysis}
+              disabled={mapLoadState === "loading" || mapLoadState === "error"}
+              hasPendingPoint={Boolean(pendingHistoricPoint)}
+              isMovePending={Boolean(movingPoint)}
+            />
           </aside>
         </section>
       )}
 
       <section className={mode === "edit" ? "lower-panels edit-lower-panels" : "lower-panels"}>
-        {mode === "review" ? (
+        {mode !== "edit" ? (
           <ControlPointTable
             controlPoints={controlPoints}
             movingPoint={movingPoint}

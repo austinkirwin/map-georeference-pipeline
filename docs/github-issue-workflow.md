@@ -75,10 +75,18 @@ route can use it.
 
 The picker saves repository-map control points in the current browser's local
 storage. Local-file sessions keep points only in the current page session;
-those points are lost when the page reloads or the tab closes. The picker does not currently offer
-landmark-record copying or manifest export; reusable code remains available for
-possible future use. A complete reviewed record must be prepared separately
-before processing.
+those points are lost when the page reloads or the tab closes. A reviewer may
+download completed point pairs and provisional analysis as a draft JSON for
+sharing. The download does not include or upload the image; coordinates and
+notes may be sensitive, and the file should be reviewed before sharing. The
+picker cannot import the JSON. It does not currently copy an Issue-formatted
+landmark record or produce a reviewed processing manifest; a complete reviewed
+record must be prepared separately before processing.
+
+**Compare points** shows enabled points' predicted historic and selected modern
+locations and the connecting residual. The residuals are EPSG:3857 projected
+metres, not ground distances. Independent check points remain outside the fit;
+review the landmark evidence rather than changing points only to reduce error.
 
 Once the reviewer has at least three usable fit pairs, **Done — review
 overlay** creates a provisional browser preview using the current affine fit.

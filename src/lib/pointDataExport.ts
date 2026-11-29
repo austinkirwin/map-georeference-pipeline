@@ -1,0 +1,105 @@
+import type { GeoreferenceProject, GroundControlPoint, SourceCitation } from "../domain/types";
+import type { GeoreferenceAnalysis } from "./georeference";
+
+/**
+ * A shareable draft of completed point pairs. The source image and runtime
+ * URLs are deliberately excluded; transformed pixel coordinates use the
+ * source image's native dimensions.
+ */
+export function buildPointDataExport(
+  project: GeoreferenceProject,
+  points: GroundControlPoint[],
+  analysis: GeoreferenceAnalysis,
+  exportedAt = new Date().toISOString()
+) {
+  const map = project.historicMap;
+  return {
+    format: "map-georeference-point-data",
+    version: "1.0",
+    exportedAt,
+    status: "draft",
+    note: "Share the original review image separately. This file contains no map image and does not imply approval.",
+    map: {
+      id: safeText(project.id),
+      title: safeText(project.title),
+      historicMapId: safeText(map.id),
+      placeName: safeText(map.placeName),
+      mapDate: safeText(map.mapDate),
+      sheet: safeOptionalText(map.sheet),
+      widthPx: map.widthPx,
+      heightPx: map.heightPx,
+      source: exportSource(map.source),
+      targetCrs: safeText(map.targetCrs)
+    },
+    pointCoordinates: {
+      historic: "Image pixels from top-left origin; x increases right, y increases down.",
+      modern: "Longitude and latitude in the CRS stated for each point."
+    },
+    controlPoints: points.map((point) => ({
+      id: safeText(point.id),
+      label: safeText(point.label),
+      kind: point.kind,
+      historicPixel: { ...point.historicPixel },
+      modernLocation: {
+        longitude: point.modernLocation.longitude,
+        latitude: point.modernLocation.latitude,
+        crs: safeText(point.modernLocation.crs)
+      },
+      role: point.role,
+      confidence: point.confidence,
+      enabled: point.enabled,
+      ...(point.source ? { source: exportSource(point.source) } : {}),
+      ...(point.reviewerNote ? { reviewerNote: safeText(point.reviewerNote) } : {})
+    })),
+    provisionalAnalysis: {
+      transform: analysis.transform
+        ? {
+            method: "affine",
+            targetCrs: "EPSG:3857",
+            parameterOrder: "x'=a*x+b*y+c; y'=d*x+e*y+f",
+            parameters: [...analysis.transform.parameters]
+          }
+        : null,
+      residualUnits: "EPSG:3857 projected metres; not ground-distance measurements",
+      residualMetersByPointId: Object.fromEntries(
+        Object.entries(analysis.residualMetersByPointId).map(([id, residual]) => [
+          safeText(id),
+          residual
+        ])
+      ),
+      fitRmseMeters: analysis.fitRmseMeters ?? null,
+      checkRmseMeters: analysis.checkRmseMeters ?? null,
+      coverageRatio: analysis.coverageRatio,
+      coverage: analysis.coverage,
+      warnings: analysis.warnings.map(safeText)
+    },
+    redactionNotice:
+      "Source URLs, runtime image URLs, and URLs or credential-like assignments in free text are excluded or redacted."
+  };
+}
+
+/** Retain citation fields useful to a reviewer without copying links or credentials. */
+function exportSource(source: SourceCitation) {
+  return {
+    id: safeText(source.id),
+    title: safeText(source.title),
+    repository: safeOptionalText(source.repository),
+    locator: safeOptionalText(source.locator),
+    accessedAt: safeText(source.accessedAt),
+    rights: safeOptionalText(source.rights)
+  };
+}
+
+function safeOptionalText(value: string | undefined): string | undefined {
+  return value === undefined ? undefined : safeText(value);
+}
+
+function safeText(value: string): string {
+  return value
+    .replace(/\b(?:https?|blob|file|data):\S+/gi, "[link omitted]")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(
+      /\b(api[_-]?key|access[_-]?token|token|secret|password|signature)\s*[:=]\s*[^\s,;&]+/gi,
+      "$1=[redacted]"
+    );
+}

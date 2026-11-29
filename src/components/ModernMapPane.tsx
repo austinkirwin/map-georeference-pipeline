@@ -3,11 +3,13 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GroundControlPoint, MapCoordinate, ModernMapView } from "../domain/types";
 import { resolveReferenceBasemap } from "../lib/basemap";
+import { comparisonGeoJson } from "../lib/comparisonMapData";
 import type { AffineTransform } from "../lib/georeference";
 import { historicExtentBounds } from "../lib/historicExtent";
 import type { HistoricOverlayCorners } from "../lib/historicOverlay";
 import { fadeLightBackground, type HistoricOverlayStyle } from "../lib/overlayTransparency";
 import { createOverlaySnapshot } from "../lib/overlaySnapshot";
+import type { ResidualVector } from "../lib/residualVectors";
 
 interface ModernMapPaneProps {
   controlPoints: GroundControlPoint[];
@@ -22,12 +24,20 @@ interface ModernMapPaneProps {
   historicWidth: number;
   historicHeight: number;
   initialView?: ModernMapView;
+  comparisonMode?: boolean;
+  residualVectors?: ResidualVector[];
+  selectedComparisonId?: string;
+  allowMapPick?: boolean;
 }
 
 const sourceId = "control-points";
+const comparisonSourceId = "point-comparison";
+const comparisonLineLayerId = "point-comparison-lines";
+const comparisonPredictedLayerId = "point-comparison-predicted";
 const overlaySourceId = "historical-overlay";
 const overlayLayerId = "historical-overlay-layer";
 const referenceBasemap = resolveReferenceBasemap(import.meta.env);
+const noResidualVectors: ResidualVector[] = [];
 
 export function ModernMapPane({
   controlPoints,
@@ -41,12 +51,19 @@ export function ModernMapPane({
   historicTransform,
   historicWidth,
   historicHeight,
-  initialView
+  initialView,
+  comparisonMode = false,
+  residualVectors = noResidualVectors,
+  selectedComparisonId,
+  allowMapPick = true
 }: ModernMapPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const onPickRef = useRef(onPick);
   const pointsRef = useRef(controlPoints);
+  const residualVectorsRef = useRef(residualVectors);
+  const selectedComparisonIdRef = useRef(selectedComparisonId);
+  const allowMapPickRef = useRef(allowMapPick);
   const showOverlayRef = useRef(showOverlay);
   const overlayOpacityRef = useRef(overlayOpacity);
   const overlayStyleRef = useRef(overlayStyle);
@@ -67,9 +84,27 @@ export function ModernMapPane({
   }, [onPick]);
 
   useEffect(() => {
+    allowMapPickRef.current = allowMapPick;
+  }, [allowMapPick]);
+
+  useEffect(() => {
     pointsRef.current = controlPoints;
-    updateControlPointSource(mapRef.current, controlPoints);
-  }, [controlPoints]);
+    selectedComparisonIdRef.current = selectedComparisonId;
+    updateControlPointSource(mapRef.current, controlPoints, selectedComparisonId);
+  }, [controlPoints, selectedComparisonId]);
+
+  useEffect(() => {
+    residualVectorsRef.current = residualVectors;
+    updateComparisonSource(mapRef.current, residualVectors, selectedComparisonId);
+  }, [residualVectors, selectedComparisonId]);
+
+  useEffect(() => {
+    if (!comparisonMode || !selectedComparisonId) return;
+    const vector = residualVectorsRef.current.find((item) => item.id === selectedComparisonId);
+    if (vector && mapRef.current) {
+      mapRef.current.easeTo({ center: vector.observed, duration: 250 });
+    }
+  }, [comparisonMode, selectedComparisonId]);
 
   useEffect(() => {
     showOverlayRef.current = showOverlay;
@@ -126,20 +161,61 @@ export function ModernMapPane({
     map.on("load", () => {
       map.addSource(sourceId, {
         type: "geojson",
-        data: controlPointGeoJson(pointsRef.current)
+        data: controlPointGeoJson(pointsRef.current, selectedComparisonIdRef.current)
+      });
+      map.addSource(comparisonSourceId, {
+        type: "geojson",
+        data: comparisonGeoJson(residualVectorsRef.current, selectedComparisonIdRef.current)
+      });
+      map.addLayer({
+        id: comparisonLineLayerId,
+        type: "line",
+        source: comparisonSourceId,
+        filter: ["==", ["geometry-type"], "LineString"],
+        layout: { visibility: comparisonMode ? "visible" : "none" },
+        paint: {
+          "line-color": ["match", ["get", "role"], "fit", "#0d6e68", "#b84a25"],
+          "line-width": ["case", ["boolean", ["get", "selected"], false], 4, 2],
+          "line-dasharray": [2, 1]
+        }
+      });
+      map.addLayer({
+        id: comparisonPredictedLayerId,
+        type: "circle",
+        source: comparisonSourceId,
+        filter: ["==", ["geometry-type"], "Point"],
+        layout: { visibility: comparisonMode ? "visible" : "none" },
+        paint: {
+          "circle-radius": ["case", ["boolean", ["get", "selected"], false], 17, 12],
+          "circle-color": "#ffffff",
+          "circle-opacity": 0,
+          "circle-stroke-color": ["match", ["get", "role"], "fit", "#0d6e68", "#b84a25"],
+          "circle-stroke-width": ["case", ["boolean", ["get", "selected"], false], 4, 2]
+        }
       });
       map.addLayer({
         id: sourceId,
         type: "circle",
         source: sourceId,
         paint: {
-          "circle-radius": 8,
+          "circle-radius": ["case", ["boolean", ["get", "selected"], false], 10, 8],
           "circle-color": ["match", ["get", "role"], "fit", "#0d6e68", "#b84a25"],
-          "circle-stroke-width": 2,
+          "circle-stroke-width": ["case", ["boolean", ["get", "selected"], false], 4, 2],
           "circle-stroke-color": "#ffffff"
         }
       });
-      updateControlPointSource(map, pointsRef.current);
+      updateControlPointSource(map, pointsRef.current, selectedComparisonIdRef.current);
+      updateComparisonSource(map, residualVectorsRef.current, selectedComparisonIdRef.current);
+      if (comparisonMode) {
+        const selected = residualVectorsRef.current.find(
+          (item) => item.id === selectedComparisonIdRef.current
+        );
+        if (selected) {
+          map.jumpTo({ center: selected.observed });
+        } else if (historicBounds) {
+          map.fitBounds(historicBounds, { padding: 16, maxZoom: 18, duration: 0 });
+        }
+      }
       if (showOverlay && coordinates) {
         cancelOverlayLoad = addHistoricOverlay(
           map,
@@ -188,7 +264,7 @@ export function ModernMapPane({
     });
 
     map.on("click", (event) => {
-      if (showOverlay) return;
+      if (showOverlay || comparisonMode || !allowMapPickRef.current) return;
       onPickRef.current({
         longitude: event.lngLat.lng,
         latitude: event.lngLat.lat,
@@ -210,7 +286,8 @@ export function ModernMapPane({
     initialView?.longitude,
     initialView?.zoom,
     overlayCornersKey,
-    showOverlay
+    showOverlay,
+    comparisonMode
   ]);
 
   useEffect(() => {
@@ -273,15 +350,18 @@ export function ModernMapPane({
     <section className="map-pane modern-pane" aria-label="Modern reference map">
       <div className="pane-heading">
         <div>
-          <p className="eyebrow">Step 2 · modern reference</p>
-          <h2>Current map layers</h2>
+          <p className="eyebrow">
+            {comparisonMode ? "Point comparison" : "Step 2 · modern reference"}
+          </p>
+          <h2>{comparisonMode ? "Predicted and selected locations" : "Current map layers"}</h2>
         </div>
         <span className="source-badge">{referenceBasemap.displayName}</span>
       </div>
       <div className="modern-map-description">
         <p className="pane-instruction">
-          Choose the same landmark. This reference map is for orientation; authoritative municipal
-          layers belong here before publication.
+          {comparisonMode
+            ? "Hollow circles show where the current fit places historic points; solid circles show selected modern locations. Lines run from predicted to selected at map scale."
+            : "Choose the same landmark. This reference map is for orientation; authoritative municipal layers belong here before publication."}
         </p>
         {basemapMessage ? (
           <p className="basemap-alert" role="alert">
@@ -348,7 +428,7 @@ export function ModernMapPane({
       />
       <div className="pane-footer">
         <span>Green = fit point (builds transform)</span>
-        <span>Orange = independent check (validates transform)</span>
+        <span>Orange = independent check (tests transform)</span>
       </div>
     </section>
   );
@@ -356,13 +436,24 @@ export function ModernMapPane({
 
 function updateControlPointSource(
   map: maplibregl.Map | null | undefined,
-  points: GroundControlPoint[]
+  points: GroundControlPoint[],
+  selectedId?: string
 ) {
   if (!map?.style) {
     return;
   }
   const source = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
-  source?.setData(controlPointGeoJson(points));
+  source?.setData(controlPointGeoJson(points, selectedId));
+}
+
+function updateComparisonSource(
+  map: maplibregl.Map | null | undefined,
+  vectors: ResidualVector[],
+  selectedId?: string
+) {
+  if (!map?.style) return;
+  const source = map.getSource(comparisonSourceId) as maplibregl.GeoJSONSource | undefined;
+  source?.setData(comparisonGeoJson(vectors, selectedId));
 }
 
 function updateOverlay(
@@ -430,7 +521,7 @@ function addHistoricOverlay(
             layout: { visibility: paint.visible ? "visible" : "none" },
             paint: { "raster-opacity": paint.opacity }
           },
-          sourceId
+          comparisonLineLayerId
         );
       };
       const drawStyle = (style: HistoricOverlayStyle) => {
@@ -479,7 +570,7 @@ function addHistoricOverlay(
   };
 }
 
-function controlPointGeoJson(points: GroundControlPoint[]) {
+function controlPointGeoJson(points: GroundControlPoint[], selectedId?: string) {
   return {
     type: "FeatureCollection" as const,
     features: points
@@ -489,7 +580,8 @@ function controlPointGeoJson(points: GroundControlPoint[]) {
         properties: {
           id: point.id,
           label: point.label,
-          role: point.role
+          role: point.role,
+          selected: point.id === selectedId
         },
         geometry: {
           type: "Point" as const,

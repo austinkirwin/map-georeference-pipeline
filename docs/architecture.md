@@ -33,11 +33,12 @@ The browser picker remains intentionally static. It demonstrates the critical hu
 3. Create paired ground-control points (GCPs).
 4. Fit an affine transform from **fit** GCPs only.
 5. Measure residuals for fit and independent **check** GCPs.
-6. Review a provisional overlay.
+6. Compare predicted and selected locations and review a provisional overlay.
+7. Optionally download draft point data for a separate human review.
 
-The picker currently has no control for copying a landmark record or exporting
-a draft manifest. Reusable code is retained for possible future use; a complete
-reviewed record must be prepared separately before processing.
+The picker can download a draft point-data JSON but has no control for copying
+an Issue-formatted landmark record or exporting a reviewed processing manifest.
+A complete reviewed record must be prepared separately before processing.
 
 The demo uses a fictional scan and fictional evidence. It is an interface and data-model starting point, not a map-processing service.
 
@@ -72,7 +73,9 @@ uploading or committing it; that browser-only option is an intake aid, not a
 substitute for source metadata or reviewer approval. GitHub Pages must never
 receive or host that restricted image. Repository-map control points are saved
 in the current browser's local storage; local-file points exist only in the
-current page session and are lost when the page reloads or the tab closes.
+current page session and are lost when the page reloads or the tab closes. A
+reviewer can explicitly download completed point data as a local draft JSON;
+the image is not included or uploaded. The picker does not import that JSON.
 
 ## Why side-by-side comes first
 

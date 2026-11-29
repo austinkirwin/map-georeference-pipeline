@@ -186,6 +186,47 @@ h2 {
   min-width: 0;
 }
 
+.comparison-list {
+  display: grid;
+  gap: 0.4rem;
+  max-height: 18rem;
+  overflow: auto;
+  margin-top: 0.8rem;
+}
+
+.comparison-point-button {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  border: 1px solid #c4ceca;
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.6rem;
+  background: #f8fbf9;
+  color: #274e4a;
+  font: inherit;
+  text-align: left;
+}
+
+.comparison-point-button[aria-pressed="true"] {
+  border-color: #0d6e68;
+  box-shadow: 0 0 0 2px #0d6e68;
+}
+
+.comparison-point-button span:last-child {
+  color: #526b67;
+  font-size: 0.8rem;
+}
+
+.comparison-empty {
+  margin: 0.8rem 0 0;
+  color: #6b4a26;
+  font-size: 0.85rem;
+}
+
+.point-data-download button {
+  margin-top: 0.7rem;
+}
+
 .edit-sidebar .table-scroll {
   max-height: 16rem;
   overflow: auto;
