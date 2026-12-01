@@ -1,6 +1,6 @@
 # Dropbox map intake
 
-This integration moves a **small, rights-cleared review bundle** from Dropbox
+This integration moves a **small, authorized review bundle** from Dropbox
 into a human-review pull request. It never sends a Dropbox map directly to the
 default branch, creates no Issue itself, and never downloads a raw archival
 scan into ordinary Git history.
@@ -131,8 +131,11 @@ verifies the Dropbox request, records a cursor, and triggers a repository
 dispatch. Keep that broker separate from the public static site.
 
 Keep that broker separate from the model-review and Issue-writing paths. Do
-not add Dropbox write/delete scope until a human-reviewed, post-merge
-acknowledgement policy exists. Dropbox's list and download APIs expose file
+not add Dropbox write/delete scope to the intake app for acknowledgement
+without a human-reviewed, post-merge acknowledgement policy. A separate
+manual, write-scoped app may upload draft point-data submissions as described
+in [Draft handoff for AI review](review-handoff.md); that uploader does not
+acknowledge, move, or delete intake files. Dropbox's list and download APIs expose file
 revision and content-hash values used by this baseline for provenance. [List
 Folder](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/list-folder)
 [Download](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/download)

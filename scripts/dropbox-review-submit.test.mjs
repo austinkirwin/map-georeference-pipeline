@@ -1,0 +1,113 @@
+import { Buffer } from "node:buffer";
+import { describe, expect, it, vi } from "vitest";
+import {
+  MAX_SUBMISSION_BYTES,
+  reviewDropboxPath,
+  submitReviewToDropbox,
+  validateReviewSubmission
+} from "./dropbox-review-submit.mjs";
+
+const draft = {
+  format: "map-georeference-review-submission",
+  version: "1.0",
+  status: "draft",
+  mapId: "sample-map",
+  issueNumber: 3,
+  round: 2,
+  createdAt: "2026-12-01T12:00:00.000Z",
+  image: { kind: "repository-review-copy", sha256: null, note: "image not included" },
+  pointData: {
+    format: "map-georeference-point-data",
+    status: "draft",
+    map: { id: "sample-map" },
+    controlPoints: []
+  }
+};
+const bytes = (value = draft) => Buffer.from(JSON.stringify(value));
+
+describe("Dropbox review submission", () => {
+  it("validates a draft with an optional image checksum and preserves the original bytes", async () => {
+    const fetchImplementation = vi.fn();
+    const result = await submitReviewToDropbox({
+      bytes: bytes(),
+      fetchImplementation,
+      dryRun: true
+    });
+    expect(result.path).toMatch(/^\/review-submissions\/sample-map\/round-2-[a-f0-9]{64}\.json$/);
+    expect(fetchImplementation).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed, oversized, wrong-status and mismatched drafts before network calls", async () => {
+    for (const value of [
+      { ...draft, mapId: "../intake" },
+      { ...draft, issueNumber: 0 },
+      { ...draft, round: -1 },
+      { ...draft, status: "approved" },
+      { ...draft, pointData: { ...draft.pointData, map: { id: "other" } } },
+      { ...draft, image: { kind: "local-review-copy", sha256: "invalid" } }
+    ]) {
+      const fetchImplementation = vi.fn();
+      await expect(
+        submitReviewToDropbox({ bytes: bytes(value), fetchImplementation, dryRun: true })
+      ).rejects.toThrow();
+      expect(fetchImplementation).not.toHaveBeenCalled();
+    }
+    expect(() => validateReviewSubmission(Buffer.from("not json"))).toThrow("valid JSON");
+    expect(() => validateReviewSubmission(Buffer.alloc(MAX_SUBMISSION_BYTES + 1))).toThrow("1 MiB");
+  });
+
+  it("rejects folder traversal or a configured intake overlapping the review output", () => {
+    const submission = validateReviewSubmission(bytes());
+    const path = (reviewRoot, intakeRoot) =>
+      reviewDropboxPath({ submission, bytes: bytes(), reviewRoot, intakeRoot });
+    expect(() => path("/intake/review", "/intake")).toThrow();
+    expect(() => path("/review-submissions/../intake", "/intake")).toThrow();
+    expect(() => path("/review-submissions", "/review-submissions/subdir")).toThrow();
+    expect(path("/review-submissions/team", "/intake")).toContain(
+      "/review-submissions/team/sample-map/"
+    );
+  });
+
+  it("uses a refresh token and Dropbox add-only upload with no automatic renaming", async () => {
+    const fetchImplementation = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: "short-lived" }) })
+      .mockResolvedValueOnce({ ok: true });
+    const original = bytes();
+    const result = await submitReviewToDropbox({
+      bytes: original,
+      appKey: "key",
+      appSecret: "secret",
+      refreshToken: "refresh",
+      fetchImplementation
+    });
+    expect(fetchImplementation).toHaveBeenCalledTimes(2);
+    const [url, options] = fetchImplementation.mock.calls[1];
+    expect(url).toBe("https://content.dropboxapi.com/2/files/upload");
+    expect(options.body).toBe(original);
+    expect(options.headers.Authorization).toBe("Bearer short-lived");
+    expect(JSON.parse(options.headers["Dropbox-API-Arg"])).toMatchObject({
+      path: result.path,
+      mode: { ".tag": "add" },
+      autorename: false,
+      strict_conflict: true
+    });
+  });
+
+  it("fails safely on Dropbox conflict without retrying or leaking remote errors", async () => {
+    const fetchImplementation = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: "short-lived" }) })
+      .mockResolvedValueOnce({ ok: false, status: 409 });
+    await expect(
+      submitReviewToDropbox({
+        bytes: bytes(),
+        appKey: "key",
+        appSecret: "secret",
+        refreshToken: "refresh",
+        fetchImplementation
+      })
+    ).rejects.toThrow("HTTP 409");
+    expect(fetchImplementation).toHaveBeenCalledTimes(2);
+  });
+});

@@ -130,6 +130,13 @@ share the image separately when authorized. Coordinates, labels and notes can
 be sensitive, so review the file before sharing. The JSON cannot currently be
 imported back into the picker.
 
+**Prepare AI review** can also download a versioned draft submission containing
+the point data, Issue number, review round, and an image checksum when
+available. A separate local command can upload the JSON to a Dropbox review
+folder. This is a manual handoff; it does not submit the image, run AI analysis,
+or change the Issue. See [Draft handoff for AI review](docs/review-handoff.md)
+for setup and the current limitations.
+
 The overlay defaults to a transparent light background so darker historic
 features can be compared with the modern map. This display can also hide pale
 colors or details; switch **Historic map display** to **Original translucent

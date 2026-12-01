@@ -579,6 +579,8 @@ export default function App() {
                 project={activeProject}
                 controlPoints={controlPoints}
                 analysis={analysis}
+                issueNumber={activeIssueNumber}
+                localReviewActive={localReviewActive}
                 disabled={mapLoadState === "loading" || mapLoadState === "error"}
                 hasPendingPoint={Boolean(pendingHistoricPoint)}
                 isMovePending={Boolean(movingPoint)}
@@ -636,6 +638,8 @@ export default function App() {
               project={activeProject}
               controlPoints={controlPoints}
               analysis={analysis}
+              issueNumber={activeIssueNumber}
+              localReviewActive={localReviewActive}
               disabled={mapLoadState === "loading" || mapLoadState === "error"}
               hasPendingPoint={Boolean(pendingHistoricPoint)}
               isMovePending={Boolean(movingPoint)}
@@ -715,6 +719,8 @@ export default function App() {
               project={activeProject}
               controlPoints={controlPoints}
               analysis={analysis}
+              issueNumber={activeIssueNumber}
+              localReviewActive={localReviewActive}
               disabled={mapLoadState === "loading" || mapLoadState === "error"}
               hasPendingPoint={Boolean(pendingHistoricPoint)}
               isMovePending={Boolean(movingPoint)}
