@@ -73,6 +73,12 @@ source. The local file is not uploaded, committed, or sent to GitHub Pages by
 the picker. A PDF must be converted to a review image before this browser-only
 route can use it.
 
+In the side-by-side editor, drag a numbered marker on either map to move it;
+the corresponding marker is highlighted on the other map. The selected
+landmark controls below the maps retain an inclusion checkbox and click-based
+move alternatives, including for excluded points. Selecting or moving a
+point does not approve it.
+
 The picker saves repository-map control points in the current browser's local
 storage. Local-file sessions keep points only in the current page session;
 those points are lost when the page reloads or the tab closes. A reviewer may

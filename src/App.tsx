@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { ControlPointTable } from "./components/ControlPointTable";
 import { HistoricMapPane, type HistoricMapInteractionMode } from "./components/HistoricMapPane";
 import { LandmarkSuggestions } from "./components/LandmarkSuggestions";
 import { MapCoordinates } from "./components/MapCoordinates";
@@ -9,6 +8,7 @@ import { PointDataDownload } from "./components/PointDataDownload";
 import { PrivateReviewLauncher } from "./components/PrivateReviewLauncher";
 import { QaPanel } from "./components/QaPanel";
 import { ResearchFinding } from "./components/ResearchFinding";
+import { SelectedPointControls } from "./components/SelectedPointControls";
 import { demoProject } from "./data/demoProject";
 import type {
   ControlPointRole,
@@ -53,6 +53,7 @@ export default function App() {
   const [hydratedProjectId, setHydratedProjectId] = useState(demoProject.id);
   const [pendingHistoricPoint, setPendingHistoricPoint] = useState<HistoricPixel>();
   const [movingPoint, setMovingPoint] = useState<PointMove>();
+  const [selectedEditId, setSelectedEditId] = useState<string>();
   const [selectedComparisonId, setSelectedComparisonId] = useState<string>();
   const [comparisonDragSide, setComparisonDragSide] = useState<PointMove["side"]>("modern");
   const [nextPointRole, setNextPointRole] = useState<ControlPointRole>("fit");
@@ -125,6 +126,7 @@ export default function App() {
     setHydratedProjectId(activeProject.id);
     setPendingHistoricPoint(undefined);
     setMovingPoint(undefined);
+    setSelectedEditId(undefined);
     setSelectedComparisonId(undefined);
     setMode("edit");
   }, [activeProject, localReviewActive]);
@@ -224,6 +226,7 @@ export default function App() {
       setNotice("That point is no longer available. Choose another point.");
       return;
     }
+    setSelectedEditId(id);
     setMovingPoint({ id, side });
     setMode("edit");
     if (side === "historic") {
@@ -245,6 +248,47 @@ export default function App() {
       pendingHistoricPoint
         ? "Move cancelled. Select the modern counterpart for your pending new point."
         : "Move cancelled. Existing point positions are unchanged."
+    );
+  }
+
+  function handleDirectHistoricMove(id: string, position: HistoricPixel) {
+    if (
+      pendingHistoricPoint ||
+      movingPoint ||
+      mapLoadState === "loading" ||
+      mapLoadState === "error" ||
+      !Number.isFinite(position.x) ||
+      !Number.isFinite(position.y) ||
+      position.x < 0 ||
+      position.y < 0 ||
+      position.x > activeProject.historicMap.widthPx ||
+      position.y > activeProject.historicMap.heightPx
+    )
+      return;
+    setSelectedEditId(id);
+    setControlPoints((existing) => moveControlPoint(existing, id, { side: "historic", position }));
+    setNotice(
+      "Historic point moved. Its match is highlighted; the fit and QA have been recalculated."
+    );
+  }
+
+  function handleDirectModernMove(id: string, position: MapCoordinate) {
+    if (
+      pendingHistoricPoint ||
+      movingPoint ||
+      mapLoadState === "loading" ||
+      mapLoadState === "error" ||
+      position.crs !== "EPSG:4326" ||
+      !Number.isFinite(position.longitude) ||
+      !Number.isFinite(position.latitude) ||
+      Math.abs(position.longitude) > 180 ||
+      Math.abs(position.latitude) > 85.0511287798
+    )
+      return;
+    setSelectedEditId(id);
+    setControlPoints((existing) => moveControlPoint(existing, id, { side: "modern", position }));
+    setNotice(
+      "Modern point moved. Its match is highlighted; the fit and QA have been recalculated."
     );
   }
 
@@ -353,6 +397,7 @@ export default function App() {
       reviewerNote: "Added in the browser demo; add a cited landmark source before approval."
     };
     setControlPoints((existing) => [...existing, newPoint]);
+    setSelectedEditId(newPoint.id);
     setPendingHistoricPoint(undefined);
     setNotice(
       "Paired control point " +
@@ -374,6 +419,7 @@ export default function App() {
     setControlPoints(cloneControlPoints(activeProject.controlPoints));
     setPendingHistoricPoint(undefined);
     setMovingPoint(undefined);
+    setSelectedEditId(undefined);
     setNotice("The saved control points for this map were cleared.");
   }
 
@@ -545,6 +591,15 @@ export default function App() {
                 interactionMode={historicInteractionMode}
                 map={activeProject.historicMap}
                 movingPointId={movingPoint?.id}
+                selectedPointId={selectedEditId}
+                onSelectPoint={setSelectedEditId}
+                onMovePoint={handleDirectHistoricMove}
+                pointDragEnabled={
+                  !pendingHistoricPoint &&
+                  !movingPoint &&
+                  mapLoadState !== "loading" &&
+                  mapLoadState !== "error"
+                }
                 nextPointRole={nextPointRole}
                 onClearPoints={resetCurrentProject}
                 onInteractionModeChange={setHistoricMapInteractionMode}
@@ -555,6 +610,16 @@ export default function App() {
               <ModernMapPane
                 controlPoints={controlPoints}
                 movingPointId={movingPoint?.id}
+                selectedPointId={selectedEditId}
+                onSelectPoint={setSelectedEditId}
+                onMovePoint={handleDirectModernMove}
+                pointDragEnabled={
+                  !pendingHistoricPoint &&
+                  !movingPoint &&
+                  mapLoadState !== "loading" &&
+                  mapLoadState !== "error"
+                }
+                toolbarContent={<QaPanel analysis={analysis} compact />}
                 historicHeight={activeProject.historicMap.heightPx}
                 historicImageUrl={activeProject.historicMap.rawImageUrl}
                 historicTransform={analysis.transform}
@@ -568,27 +633,30 @@ export default function App() {
                 viewportAspectRatio={historicViewportAspectRatio}
               />
             </div>
-            <aside className="edit-sidebar" aria-label="Control points and quality assurance">
-              <ControlPointTable
-                controlPoints={controlPoints}
-                movingPoint={movingPoint}
-                onCancelMove={cancelPointMove}
-                onMovePoint={startPointMove}
-                onToggle={toggleControlPoint}
-                residualMetersByPointId={analysis.residualMetersByPointId}
-              />
-              <QaPanel analysis={analysis} />
-              <PointDataDownload
-                project={activeProject}
-                controlPoints={controlPoints}
-                analysis={analysis}
-                issueNumber={activeIssueNumber}
-                localReviewActive={localReviewActive}
-                disabled={mapLoadState === "loading" || mapLoadState === "error"}
-                hasPendingPoint={Boolean(pendingHistoricPoint)}
-                isMovePending={Boolean(movingPoint)}
-              />
-            </aside>
+            <SelectedPointControls
+              points={controlPoints}
+              selectedId={selectedEditId}
+              movingPoint={movingPoint}
+              disabled={
+                Boolean(pendingHistoricPoint) ||
+                mapLoadState === "loading" ||
+                mapLoadState === "error"
+              }
+              onSelect={setSelectedEditId}
+              onToggle={toggleControlPoint}
+              onMove={startPointMove}
+              onCancelMove={cancelPointMove}
+            />
+            <PointDataDownload
+              project={activeProject}
+              controlPoints={controlPoints}
+              analysis={analysis}
+              issueNumber={activeIssueNumber}
+              localReviewActive={localReviewActive}
+              disabled={mapLoadState === "loading" || mapLoadState === "error"}
+              hasPendingPoint={Boolean(pendingHistoricPoint)}
+              isMovePending={Boolean(movingPoint)}
+            />
           </div>
           <div className="review-action">
             <p>
@@ -736,16 +804,6 @@ export default function App() {
       )}
 
       <section className={mode === "edit" ? "lower-panels edit-lower-panels" : "lower-panels"}>
-        {mode !== "edit" ? (
-          <ControlPointTable
-            controlPoints={controlPoints}
-            movingPoint={movingPoint}
-            onCancelMove={cancelPointMove}
-            onMovePoint={startPointMove}
-            onToggle={toggleControlPoint}
-            residualMetersByPointId={analysis.residualMetersByPointId}
-          />
-        ) : null}
         <MapCoordinates
           transform={analysis.transform}
           width={activeProject.historicMap.widthPx}

@@ -96,11 +96,15 @@ the view; stored historic coordinates remain in the map's native pixel space.
 Keyboard users can focus the scan in **Move around** mode and pan with the
 arrow keys; hold Shift for a larger move.
 
-To correct an existing pair, find it in **Control points** and select **Move
-historic** or **Move modern**. Click the corrected location on that map, or
-select **Cancel move** to leave the pair unchanged. The other side and the
-fit/check role stay the same; QA and the provisional fit update after a move.
-Recheck the landmark and its source after changing its position.
+To correct an existing pair in the side-by-side editor, select or drag its
+numbered marker on either map. Its counterpart is highlighted on the other
+map. A selected historic marker can also be nudged with the arrow keys; hold
+Shift for a larger move. The **Selected landmark** controls below the maps
+offer a point list, fit/check inclusion and **Move historic by click** / **Move
+modern by click** alternatives. Select **Cancel move** to leave a pending move
+unchanged. The other side and the fit/check role stay the same; QA and the
+provisional fit update after a move. Recheck the landmark and its source after
+changing its position.
 
 When **Place points** is selected, choose the next point's fit or independent
 check role in the historic-map controls. The Kentwood review copy includes a

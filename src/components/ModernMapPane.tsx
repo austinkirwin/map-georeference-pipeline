@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GroundControlPoint, MapCoordinate, ModernMapView } from "../domain/types";
@@ -11,6 +11,7 @@ import type { HistoricOverlayCorners } from "../lib/historicOverlay";
 import { fadeLightBackground, type HistoricOverlayStyle } from "../lib/overlayTransparency";
 import { createOverlaySnapshot } from "../lib/overlaySnapshot";
 import type { ResidualVector } from "../lib/residualVectors";
+import { installModernPointDrag } from "./modernPointDrag";
 
 interface ModernMapPaneProps {
   controlPoints: GroundControlPoint[];
@@ -29,6 +30,11 @@ interface ModernMapPaneProps {
   residualVectors?: ResidualVector[];
   selectedComparisonId?: string;
   movingPointId?: string;
+  selectedPointId?: string;
+  pointDragEnabled?: boolean;
+  onSelectPoint?: (id: string) => void;
+  onMovePoint?: (id: string, location: MapCoordinate) => void;
+  toolbarContent?: ReactNode;
   allowMapPick?: boolean;
   comparisonDragSide?: "historic" | "modern";
   comparisonDragEnabled?: boolean;
@@ -66,6 +72,11 @@ export function ModernMapPane({
   residualVectors = noResidualVectors,
   selectedComparisonId,
   movingPointId,
+  selectedPointId,
+  pointDragEnabled = false,
+  onSelectPoint,
+  onMovePoint,
+  toolbarContent,
   allowMapPick = true,
   comparisonDragSide = "modern",
   comparisonDragEnabled = true,
@@ -78,6 +89,11 @@ export function ModernMapPane({
   const residualVectorsRef = useRef(residualVectors);
   const selectedComparisonIdRef = useRef(selectedComparisonId);
   const movingPointIdRef = useRef(movingPointId);
+  const selectedPointIdRef = useRef(selectedPointId);
+  const pointDragEnabledRef = useRef(pointDragEnabled);
+  const onSelectPointRef = useRef(onSelectPoint);
+  const onMovePointRef = useRef(onMovePoint);
+  const cancelModernDragRef = useRef<(() => void) | undefined>(undefined);
   const allowMapPickRef = useRef(allowMapPick);
   const comparisonDragSideRef = useRef(comparisonDragSide);
   const comparisonDragEnabledRef = useRef(comparisonDragEnabled);
@@ -108,6 +124,13 @@ export function ModernMapPane({
   }, [allowMapPick]);
 
   useEffect(() => {
+    pointDragEnabledRef.current = pointDragEnabled;
+    onSelectPointRef.current = onSelectPoint;
+    onMovePointRef.current = onMovePoint;
+    if (!pointDragEnabled) cancelModernDragRef.current?.();
+  }, [pointDragEnabled, onSelectPoint, onMovePoint]);
+
+  useEffect(() => {
     comparisonDragSideRef.current = comparisonDragSide;
     comparisonDragEnabledRef.current = comparisonDragEnabled;
     historicTransformRef.current = historicTransform;
@@ -119,8 +142,14 @@ export function ModernMapPane({
     pointsRef.current = controlPoints;
     selectedComparisonIdRef.current = selectedComparisonId;
     movingPointIdRef.current = movingPointId;
-    updateControlPointSource(mapRef.current, controlPoints, selectedComparisonId, movingPointId);
-  }, [controlPoints, selectedComparisonId, movingPointId]);
+    selectedPointIdRef.current = selectedPointId;
+    updateControlPointSource(
+      mapRef.current,
+      controlPoints,
+      selectedComparisonId,
+      movingPointId ?? selectedPointId
+    );
+  }, [controlPoints, selectedComparisonId, movingPointId, selectedPointId]);
 
   useEffect(() => {
     residualVectorsRef.current = residualVectors;
@@ -189,6 +218,20 @@ export function ModernMapPane({
         })
       : undefined;
     cancelComparisonDragRef.current = removeComparisonDrag?.cancel;
+    const removeModernDrag =
+      !comparisonMode && !showOverlay
+        ? installModernPointDrag({
+            map,
+            isEnabled: () => pointDragEnabledRef.current,
+            getPoints: () => pointsRef.current,
+            getSelectedId: () => selectedPointIdRef.current,
+            onSelect: (id) => onSelectPointRef.current?.(id),
+            onDrop: (id, location) => onMovePointRef.current?.(id, location),
+            onPreview: (points, selectedId, movingId) =>
+              updateControlPointSource(map, points, undefined, movingId ?? selectedId)
+          })
+        : undefined;
+    cancelModernDragRef.current = removeModernDrag?.cancel;
 
     const handleMapError = () => {
       setRuntimeBasemapError(
@@ -216,7 +259,7 @@ export function ModernMapPane({
         data: controlPointGeoJson(
           pointsRef.current,
           selectedComparisonIdRef.current,
-          movingPointIdRef.current
+          movingPointIdRef.current ?? selectedPointIdRef.current
         )
       });
       map.addSource(comparisonSourceId, {
@@ -301,7 +344,7 @@ export function ModernMapPane({
         map,
         pointsRef.current,
         selectedComparisonIdRef.current,
-        movingPointIdRef.current
+        movingPointIdRef.current ?? selectedPointIdRef.current
       );
       updateComparisonSource(map, residualVectorsRef.current, selectedComparisonIdRef.current);
       if (comparisonMode) {
@@ -363,6 +406,7 @@ export function ModernMapPane({
 
     map.on("click", (event) => {
       if (showOverlay || comparisonMode || !allowMapPickRef.current) return;
+      if (removeModernDrag?.isMarkerAt([event.point.x, event.point.y])) return;
       onPickRef.current({
         longitude: event.lngLat.lng,
         latitude: event.lngLat.lat,
@@ -373,7 +417,9 @@ export function ModernMapPane({
     return () => {
       disposed = true;
       cancelComparisonDragRef.current = undefined;
+      cancelModernDragRef.current = undefined;
       removeComparisonDrag?.dispose();
+      removeModernDrag?.dispose();
       restyleOverlayRef.current = undefined;
       cancelOverlayLoad?.();
       map.off("error", handleMapError);
@@ -461,7 +507,9 @@ export function ModernMapPane({
         <p className="pane-instruction">
           {comparisonMode
             ? "Drag a hollow ring to move its historic point, or a solid circle to move its modern point. The fit updates after release. For ambiguous overlaps, use the sidebar preference."
-            : "Choose the same landmark. This reference map is for orientation; authoritative municipal layers belong here before publication."}
+            : pointDragEnabled
+              ? "Choose the same landmark. Click or drag an existing marker to select or move its modern position."
+              : "Choose the same landmark. This reference map is for orientation; authoritative municipal layers belong here before publication."}
         </p>
         {basemapMessage ? (
           <p className="basemap-alert" role="alert">
@@ -482,7 +530,7 @@ export function ModernMapPane({
       </div>
       <div className="modern-map-toolbar-spacer">
         <button
-          className="text-button"
+          className="text-button historic-extent-button"
           disabled={!historicBounds}
           onClick={() => {
             if (historicBounds) {
@@ -499,6 +547,7 @@ export function ModernMapPane({
             ? "Uses the current provisional fit; verify it with independent check points."
             : "Available after at least three non-collinear fit points produce a usable estimate."}
         </p>
+        {toolbarContent}
         {showOverlay ? (
           <>
             <button

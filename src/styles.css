@@ -175,7 +175,7 @@ h2 {
 
 .edit-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 20rem);
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
 }
@@ -589,6 +589,28 @@ h2 {
   background: #b84a25;
 }
 
+.historic-map-canvas button.point-marker {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  padding: 0;
+}
+
+.historic-map-canvas button.point-marker:active {
+  cursor: grabbing;
+}
+
+.historic-map-canvas button.point-marker:focus-visible {
+  outline: 3px solid #173535;
+  outline-offset: 4px;
+}
+
+.point-marker.is-selected {
+  z-index: 3;
+  outline: 3px solid #e7a300;
+  box-shadow: 0 0 0 5px rgba(25, 43, 42, 0.8);
+}
+
 .point-marker.is-moving {
   z-index: 4;
   outline: 4px solid #e7a300;
@@ -611,6 +633,12 @@ h2 {
   margin: 0 1rem;
   border: 1px solid #c4ceca;
   background: #d8e5e1;
+}
+
+.historic-extent-button {
+  display: block;
+  max-width: calc(100% - 2rem);
+  margin-inline: auto;
 }
 
 .comparison-workbench .modern-map-stage {
@@ -1050,6 +1078,48 @@ td small {
   font-weight: 800;
 }
 
+.qa-panel-inline {
+  margin: 0.75rem 1rem 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #d5e1db;
+  border-radius: 0.45rem;
+  background: #fbfdfa;
+}
+
+.qa-panel-inline .panel-heading {
+  padding-bottom: 0.4rem;
+}
+
+.qa-panel-inline .metric-list {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.qa-panel-inline .metric-list div {
+  padding: 0.4rem;
+}
+
+.qa-panel-inline .panel-note,
+.qa-panel-inline .success-note {
+  margin-top: 0.45rem;
+}
+
+.qa-panel-inline .warning-list {
+  margin-bottom: 0;
+}
+
+.selected-point-controls {
+  margin-top: 1rem;
+}
+
+.selected-point-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
 .warning-list {
   display: grid;
   gap: 0.45rem;
@@ -1181,6 +1251,10 @@ td small {
 }
 
 @media (max-width: 820px) {
+  .qa-panel-inline .metric-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .comparison-workbench .modern-map-stage {
     margin-right: 1rem;
     margin-left: 1rem;

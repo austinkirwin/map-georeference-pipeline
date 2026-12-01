@@ -14,6 +14,7 @@ import type {
   HistoricPixel
 } from "../domain/types";
 import { controlPointNumbers } from "../lib/controlPointNumbers";
+import { historicPixelAfterDrag, releaseHistoricMarkerCapture } from "../lib/historicPointDrag";
 
 const minimumHistoricZoom = 1;
 const maximumHistoricZoom = 4;
@@ -32,6 +33,10 @@ interface HistoricMapPaneProps {
   onClearPoints: () => void;
   pendingPoint?: HistoricPixel;
   movingPointId?: string;
+  selectedPointId?: string;
+  pointDragEnabled?: boolean;
+  onSelectPoint?: (id: string) => void;
+  onMovePoint?: (id: string, point: HistoricPixel) => void;
   onPick: (point: HistoricPixel) => void;
 }
 
@@ -57,6 +62,17 @@ interface PointPlacementPointerState {
   moved: boolean;
 }
 
+interface MarkerDragState {
+  id: string;
+  pointerId: number;
+  target: HTMLButtonElement;
+  clientX: number;
+  clientY: number;
+  initial: HistoricPixel;
+  displayed: { width: number; height: number };
+  moved: boolean;
+}
+
 export function HistoricMapPane({
   map,
   controlPoints,
@@ -67,11 +83,18 @@ export function HistoricMapPane({
   onClearPoints,
   pendingPoint,
   movingPointId,
+  selectedPointId,
+  pointDragEnabled = true,
+  onSelectPoint,
+  onMovePoint,
   onPick
 }: HistoricMapPaneProps) {
   const [zoom, setZoom] = useState(minimumHistoricZoom);
   const [isPanning, setIsPanning] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const markerDragRef = useRef<MarkerDragState | undefined>(undefined);
+  const [markerPreview, setMarkerPreview] = useState<{ id: string; pixel: HistoricPixel }>();
   const zoomRef = useRef(minimumHistoricZoom);
   const pendingViewportAnchorRef = useRef<ViewportAnchor | undefined>(undefined);
   const panStateRef = useRef<PanState | undefined>(undefined);
@@ -82,10 +105,35 @@ export function HistoricMapPane({
   const zoomPercent = Math.round(zoom * 100);
 
   useEffect(() => {
+    function cancelMarkerDrag() {
+      const drag = markerDragRef.current;
+      if (!drag) return;
+      markerDragRef.current = undefined;
+      setMarkerPreview(undefined);
+      releaseHistoricMarkerCapture(drag.target, drag.pointerId);
+    }
+    if (!pointDragEnabled) cancelMarkerDrag();
+    function handleEscape(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Escape" || !markerDragRef.current) return;
+      event.preventDefault();
+      cancelMarkerDrag();
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => {
+      window.removeEventListener("keydown", handleEscape);
+      cancelMarkerDrag();
+    };
+  }, [pointDragEnabled]);
+
+  useEffect(() => {
     pendingViewportAnchorRef.current = undefined;
     resetViewRef.current = false;
     panStateRef.current = undefined;
     pointPlacementPointerRef.current = undefined;
+    const previousDrag = markerDragRef.current;
+    markerDragRef.current = undefined;
+    if (previousDrag) releaseHistoricMarkerCapture(previousDrag.target, previousDrag.pointerId);
+    setMarkerPreview(undefined);
     suppressNextImageClickRef.current = false;
     zoomRef.current = minimumHistoricZoom;
     setZoom(minimumHistoricZoom);
@@ -140,6 +188,7 @@ export function HistoricMapPane({
       }
 
       event.preventDefault();
+      if (markerDragRef.current) return;
       const bounds = wheelTarget.getBoundingClientRect();
       const anchor = viewportAnchor(
         wheelTarget,
@@ -176,6 +225,111 @@ export function HistoricMapPane({
     const x = clamp(((event.clientX - bounds.left) / bounds.width) * map.widthPx, 0, map.widthPx);
     const y = clamp(((event.clientY - bounds.top) / bounds.height) * map.heightPx, 0, map.heightPx);
     onPick({ x: Math.round(x), y: Math.round(y) });
+  }
+
+  function markerDragPixel(event: PointerEvent<HTMLButtonElement>, drag: MarkerDragState) {
+    return historicPixelAfterDrag(
+      drag.initial,
+      { x: event.clientX - drag.clientX, y: event.clientY - drag.clientY },
+      drag.displayed,
+      { width: map.widthPx, height: map.heightPx }
+    );
+  }
+
+  function startMarkerDrag(event: PointerEvent<HTMLButtonElement>, point: GroundControlPoint) {
+    event.stopPropagation();
+    if (!pointDragEnabled || event.button !== 0 || !event.isPrimary) return;
+    const image = imageRef.current;
+    if (!image) return;
+    const bounds = image.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
+    event.currentTarget.focus({ preventScroll: true });
+    markerDragRef.current = {
+      id: point.id,
+      pointerId: event.pointerId,
+      target: event.currentTarget,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      initial: point.historicPixel,
+      displayed: { width: bounds.width, height: bounds.height },
+      moved: false
+    };
+    onSelectPoint?.(point.id);
+    event.preventDefault();
+  }
+
+  function moveMarkerDrag(event: PointerEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+    const drag = markerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!pointDragEnabled) {
+      markerDragRef.current = undefined;
+      setMarkerPreview(undefined);
+      releaseHistoricMarkerCapture(drag.target, drag.pointerId);
+      return;
+    }
+    if (Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) >= 4) {
+      drag.moved = true;
+    }
+    if (drag.moved) {
+      const pixel = markerDragPixel(event, drag);
+      setMarkerPreview(pixel ? { id: drag.id, pixel } : undefined);
+    }
+    event.preventDefault();
+  }
+
+  function finishMarkerDrag(event: PointerEvent<HTMLButtonElement>, cancel = false) {
+    event.stopPropagation();
+    const drag = markerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    markerDragRef.current = undefined;
+    setMarkerPreview(undefined);
+    releaseHistoricMarkerCapture(drag.target, drag.pointerId);
+    if (!cancel && pointDragEnabled && drag.moved) {
+      const pixel = markerDragPixel(event, drag);
+      if (pixel) onMovePoint?.(drag.id, pixel);
+    }
+  }
+
+  function handleMarkerKeyDown(event: KeyboardEvent<HTMLButtonElement>, point: GroundControlPoint) {
+    event.stopPropagation();
+    if (event.key === "Escape" && markerDragRef.current?.id === point.id) {
+      const drag = markerDragRef.current;
+      markerDragRef.current = undefined;
+      setMarkerPreview(undefined);
+      releaseHistoricMarkerCapture(drag.target, drag.pointerId);
+      event.preventDefault();
+      return;
+    }
+    if (!pointDragEnabled) return;
+    const step = event.shiftKey ? 10 : 1;
+    const movement =
+      event.key === "ArrowLeft"
+        ? { x: -step, y: 0 }
+        : event.key === "ArrowRight"
+          ? { x: step, y: 0 }
+          : event.key === "ArrowUp"
+            ? { x: 0, y: -step }
+            : event.key === "ArrowDown"
+              ? { x: 0, y: step }
+              : undefined;
+    if (!movement) return;
+    event.preventDefault();
+    const pixel = historicPixelAfterDrag(
+      point.historicPixel,
+      movement,
+      { width: map.widthPx, height: map.heightPx },
+      { width: map.widthPx, height: map.heightPx }
+    );
+    if (pixel) {
+      onSelectPoint?.(point.id);
+      onMovePoint?.(point.id, pixel);
+    }
   }
 
   function setHistoricZoom(nextZoom: number, anchor?: ViewportAnchor) {
@@ -327,8 +481,8 @@ export function HistoricMapPane({
       </div>
       <p className="pane-instruction" id="historic-map-interaction-help">
         {interactionMode === "place"
-          ? "Place-points mode: scroll to zoom, then click a durable landmark and choose its counterpart on the modern map."
-          : "Move-around mode: scroll to zoom around the cursor and click-drag or use the arrow keys to pan. Switch back to Place points before selecting a landmark."}
+          ? "Place-points mode: scroll to zoom, then click a durable landmark and choose its counterpart on the modern map. Drag an existing marker to move it."
+          : "Move-around mode: scroll to zoom and drag the map to pan. Drag an existing marker to move it. Switch to Place points to add a landmark."}
       </p>
       <div className="historic-map-toolbar">
         <div className="historic-map-mode-control">
@@ -444,35 +598,61 @@ export function HistoricMapPane({
       >
         <div className="historic-map-canvas" style={{ width: zoom * 100 + "%" }}>
           <img
+            ref={imageRef}
             src={map.rawImageUrl}
             alt={map.title + " historical map"}
             draggable={false}
             onClick={handleImageClick}
           />
-          {controlPoints
-            .filter((controlPoint) => controlPoint.enabled || controlPoint.id === movingPointId)
-            .map((controlPoint) => (
-              <span
-                className={
-                  "point-marker " +
-                  controlPoint.role +
-                  (controlPoint.id === movingPointId ? " is-moving" : "") +
-                  (!controlPoint.enabled ? " is-excluded" : "")
-                }
-                key={controlPoint.id}
-                style={{
-                  left: (controlPoint.historicPixel.x / map.widthPx) * 100 + "%",
-                  top: (controlPoint.historicPixel.y / map.heightPx) * 100 + "%"
-                }}
-                title={
-                  controlPoint.label +
-                  (controlPoint.id === movingPointId ? " (moving)" : "") +
-                  (!controlPoint.enabled ? " (excluded)" : "")
-                }
-              >
-                {pointNumberById.get(controlPoint.id)}
-              </span>
-            ))}
+          {controlPoints.map((controlPoint) => (
+            <button
+              type="button"
+              className={
+                "point-marker " +
+                controlPoint.role +
+                (controlPoint.id === movingPointId ? " is-moving" : "") +
+                (controlPoint.id === selectedPointId ? " is-selected" : "") +
+                (!controlPoint.enabled ? " is-excluded" : "")
+              }
+              key={controlPoint.id}
+              style={{
+                left:
+                  ((markerPreview?.id === controlPoint.id
+                    ? markerPreview.pixel.x
+                    : controlPoint.historicPixel.x) /
+                    map.widthPx) *
+                    100 +
+                  "%",
+                top:
+                  ((markerPreview?.id === controlPoint.id
+                    ? markerPreview.pixel.y
+                    : controlPoint.historicPixel.y) /
+                    map.heightPx) *
+                    100 +
+                  "%"
+              }}
+              aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. Select or use arrow keys to move.`}
+              aria-pressed={controlPoint.id === selectedPointId}
+              aria-disabled={!pointDragEnabled}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
+              }}
+              onPointerDown={(event) => startMarkerDrag(event, controlPoint)}
+              onPointerMove={moveMarkerDrag}
+              onPointerUp={(event) => finishMarkerDrag(event)}
+              onPointerCancel={(event) => finishMarkerDrag(event, true)}
+              onLostPointerCapture={(event) => finishMarkerDrag(event, true)}
+              onKeyDown={(event) => handleMarkerKeyDown(event, controlPoint)}
+              title={
+                controlPoint.label +
+                (controlPoint.id === movingPointId ? " (moving)" : "") +
+                (!controlPoint.enabled ? " (excluded)" : "")
+              }
+            >
+              {pointNumberById.get(controlPoint.id)}
+            </button>
+          ))}
           {pendingPoint ? (
             <span
               className="point-marker pending"

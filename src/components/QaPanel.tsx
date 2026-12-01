@@ -2,11 +2,12 @@ import type { GeoreferenceAnalysis } from "../lib/georeference";
 
 interface QaPanelProps {
   analysis: GeoreferenceAnalysis;
+  compact?: boolean;
 }
 
-export function QaPanel({ analysis }: QaPanelProps) {
+export function QaPanel({ analysis, compact = false }: QaPanelProps) {
   return (
-    <section className="panel qa-panel">
+    <section className={compact ? "qa-panel qa-panel-inline" : "panel qa-panel"}>
       <div className="panel-heading">
         <div>
           <p className="eyebrow">Quality assurance</p>
