@@ -1,4 +1,5 @@
 import type { GroundControlPoint } from "../domain/types";
+import { controlPointNumbers } from "../lib/controlPointNumbers";
 
 export type ControlPointMoveSide = "historic" | "modern";
 
@@ -20,6 +21,7 @@ export function ControlPointTable({
   onCancelMove
 }: ControlPointTableProps) {
   const movingLandmark = controlPoints.find((point) => point.id === movingPoint?.id);
+  const pointNumbers = controlPointNumbers(controlPoints);
   return (
     <section className="panel control-points-panel">
       <div className="panel-heading">
@@ -56,7 +58,7 @@ export function ControlPointTable({
           </thead>
           <tbody>
             {controlPoints.map((point) => (
-              <tr key={point.id}>
+              <tr className={movingPoint?.id === point.id ? "is-moving" : undefined} key={point.id}>
                 <td>
                   <input
                     aria-label={"Use " + point.label}
@@ -94,7 +96,9 @@ export function ControlPointTable({
                   </div>
                 </td>
                 <td>
-                  <span className={"role-pill " + point.role}>{point.role}</span>
+                  <span className={"role-pill " + point.role}>
+                    {point.role} {pointNumbers.get(point.id)}
+                  </span>
                 </td>
                 <td>{formatMeters(residualMetersByPointId[point.id])}</td>
               </tr>

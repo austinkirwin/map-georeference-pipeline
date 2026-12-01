@@ -1,4 +1,5 @@
 import type { GroundControlPoint } from "../domain/types";
+import { controlPointNumbers } from "../lib/controlPointNumbers";
 import type { ResidualVectorResult } from "../lib/residualVectors";
 
 interface PointComparisonPanelProps {
@@ -25,6 +26,7 @@ export function PointComparisonPanel({
   onDragSideChange
 }: PointComparisonPanelProps) {
   const vectorById = new Map(result.vectors.map((vector) => [vector.id, vector]));
+  const numbers = controlPointNumbers(controlPoints);
   return (
     <section className="panel comparison-panel" aria-label="Point comparison">
       <p className="eyebrow">Point comparison</p>
@@ -118,7 +120,9 @@ export function PointComparisonPanel({
                   aria-pressed={selectedId === point.id}
                   onClick={() => onSelect(point.id)}
                 >
-                  <span>{point.label}</span>
+                  <span>
+                    {point.role === "fit" ? "Fit" : "Check"} {numbers.get(point.id)} · {point.label}
+                  </span>
                   <span>
                     {point.role === "fit" ? "Fit" : "Independent check"} · {description}
                   </span>

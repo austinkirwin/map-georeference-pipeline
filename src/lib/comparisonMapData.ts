@@ -1,7 +1,11 @@
 import type { ResidualVector } from "./residualVectors";
 
 /** Build true-scale predicted-to-observed lines and predicted-position markers. */
-export function comparisonGeoJson(vectors: ResidualVector[], selectedId?: string) {
+export function comparisonGeoJson(
+  vectors: ResidualVector[],
+  selectedId?: string,
+  movingHistoricId?: string
+) {
   const safeVectors = vectors.filter(
     (vector) =>
       vector.predicted.every(Number.isFinite) &&
@@ -19,7 +23,8 @@ export function comparisonGeoJson(vectors: ResidualVector[], selectedId?: string
         id: vector.id,
         label: vector.label,
         role: vector.role,
-        selected: vector.id === selectedId
+        selected: vector.id === selectedId,
+        ...(movingHistoricId ? { moving: vector.id === movingHistoricId } : {})
       };
       return [
         {

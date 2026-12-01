@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ControlPointTable } from "./components/ControlPointTable";
 import { HistoricMapPane, type HistoricMapInteractionMode } from "./components/HistoricMapPane";
 import { LandmarkSuggestions } from "./components/LandmarkSuggestions";
+import { MapCoordinates } from "./components/MapCoordinates";
 import { ModernMapPane } from "./components/ModernMapPane";
 import { PointComparisonPanel } from "./components/PointComparisonPanel";
 import { PointDataDownload } from "./components/PointDataDownload";
@@ -543,6 +544,7 @@ export default function App() {
                 controlPoints={controlPoints}
                 interactionMode={historicInteractionMode}
                 map={activeProject.historicMap}
+                movingPointId={movingPoint?.id}
                 nextPointRole={nextPointRole}
                 onClearPoints={resetCurrentProject}
                 onInteractionModeChange={setHistoricMapInteractionMode}
@@ -552,6 +554,7 @@ export default function App() {
               />
               <ModernMapPane
                 controlPoints={controlPoints}
+                movingPointId={movingPoint?.id}
                 historicHeight={activeProject.historicMap.heightPx}
                 historicImageUrl={activeProject.historicMap.rawImageUrl}
                 historicTransform={analysis.transform}
@@ -599,7 +602,10 @@ export default function App() {
           </div>
         </section>
       ) : mode === "comparison" ? (
-        <section className="review-workbench" aria-label="Point comparison view">
+        <section
+          className="review-workbench comparison-workbench"
+          aria-label="Point comparison view"
+        >
           <ModernMapPane
             controlPoints={controlPoints}
             historicHeight={activeProject.historicMap.heightPx}
@@ -740,6 +746,11 @@ export default function App() {
             residualMetersByPointId={analysis.residualMetersByPointId}
           />
         ) : null}
+        <MapCoordinates
+          transform={analysis.transform}
+          width={activeProject.historicMap.widthPx}
+          height={activeProject.historicMap.heightPx}
+        />
         <ResearchFinding
           evidence={activeProject.zoningEvidence}
           finding={activeProject.sampleFinding}

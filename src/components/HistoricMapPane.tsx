@@ -13,6 +13,7 @@ import type {
   HistoricMap,
   HistoricPixel
 } from "../domain/types";
+import { controlPointNumbers } from "../lib/controlPointNumbers";
 
 const minimumHistoricZoom = 1;
 const maximumHistoricZoom = 4;
@@ -30,6 +31,7 @@ interface HistoricMapPaneProps {
   onPointRoleChange: (role: ControlPointRole) => void;
   onClearPoints: () => void;
   pendingPoint?: HistoricPixel;
+  movingPointId?: string;
   onPick: (point: HistoricPixel) => void;
 }
 
@@ -64,6 +66,7 @@ export function HistoricMapPane({
   onPointRoleChange,
   onClearPoints,
   pendingPoint,
+  movingPointId,
   onPick
 }: HistoricMapPaneProps) {
   const [zoom, setZoom] = useState(minimumHistoricZoom);
@@ -75,9 +78,7 @@ export function HistoricMapPane({
   const pointPlacementPointerRef = useRef<PointPlacementPointerState | undefined>(undefined);
   const suppressNextImageClickRef = useRef(false);
   const resetViewRef = useRef(false);
-  const pointNumberById = new Map(
-    controlPoints.map((controlPoint, index) => [controlPoint.id, index + 1])
-  );
+  const pointNumberById = controlPointNumbers(controlPoints);
   const zoomPercent = Math.round(zoom * 100);
 
   useEffect(() => {
@@ -449,16 +450,25 @@ export function HistoricMapPane({
             onClick={handleImageClick}
           />
           {controlPoints
-            .filter((controlPoint) => controlPoint.enabled)
+            .filter((controlPoint) => controlPoint.enabled || controlPoint.id === movingPointId)
             .map((controlPoint) => (
               <span
-                className={"point-marker " + controlPoint.role}
+                className={
+                  "point-marker " +
+                  controlPoint.role +
+                  (controlPoint.id === movingPointId ? " is-moving" : "") +
+                  (!controlPoint.enabled ? " is-excluded" : "")
+                }
                 key={controlPoint.id}
                 style={{
                   left: (controlPoint.historicPixel.x / map.widthPx) * 100 + "%",
                   top: (controlPoint.historicPixel.y / map.heightPx) * 100 + "%"
                 }}
-                title={controlPoint.label}
+                title={
+                  controlPoint.label +
+                  (controlPoint.id === movingPointId ? " (moving)" : "") +
+                  (!controlPoint.enabled ? " (excluded)" : "")
+                }
               >
                 {pointNumberById.get(controlPoint.id)}
               </span>

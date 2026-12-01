@@ -199,6 +199,7 @@ describe("comparison point dragging", () => {
       [54, 38],
       [70, 30]
     ]);
+    expect(line.properties.moving).toBe(true);
     canvas.dispatch("pointerup", pointer(54, 38));
     expect(onDrop).toHaveBeenCalledOnce();
     expect(onDrop).toHaveBeenCalledWith(
@@ -212,13 +213,19 @@ describe("comparison point dragging", () => {
   });
 
   it("drags the solid modern marker even when the historic overlap preference is selected", () => {
-    const { canvas, onDrop, installer, transform } = setup({
+    const { canvas, onDrop, installer, transform, observedSource } = setup({
       side: "historic",
       predicted: [30, 30],
       observed: [70, 30]
     });
     canvas.dispatch("pointerdown", pointer(70, 30));
     canvas.dispatch("pointermove", pointer(76, 35));
+    const highlighted = observedSource.setData.mock.calls
+      .at(-1)?.[0]
+      .features.find(
+        (feature: { properties: { id: string } }) => feature.properties.id === "selected"
+      );
+    expect(highlighted.properties.moving).toBe(true);
     canvas.dispatch("pointerup", pointer(76, 35));
     expect(onDrop).toHaveBeenCalledOnce();
     expect(onDrop).toHaveBeenCalledWith(

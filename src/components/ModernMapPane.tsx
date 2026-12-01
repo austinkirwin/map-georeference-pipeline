@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { GroundControlPoint, MapCoordinate, ModernMapView } from "../domain/types";
 import { resolveReferenceBasemap } from "../lib/basemap";
 import { comparisonGeoJson } from "../lib/comparisonMapData";
+import { controlPointNumbers } from "../lib/controlPointNumbers";
 import type { AffineTransform } from "../lib/georeference";
 import { historicExtentBounds } from "../lib/historicExtent";
 import type { HistoricOverlayCorners } from "../lib/historicOverlay";
@@ -27,6 +28,7 @@ interface ModernMapPaneProps {
   comparisonMode?: boolean;
   residualVectors?: ResidualVector[];
   selectedComparisonId?: string;
+  movingPointId?: string;
   allowMapPick?: boolean;
   comparisonDragSide?: "historic" | "modern";
   comparisonDragEnabled?: boolean;
@@ -63,6 +65,7 @@ export function ModernMapPane({
   comparisonMode = false,
   residualVectors = noResidualVectors,
   selectedComparisonId,
+  movingPointId,
   allowMapPick = true,
   comparisonDragSide = "modern",
   comparisonDragEnabled = true,
@@ -74,6 +77,7 @@ export function ModernMapPane({
   const pointsRef = useRef(controlPoints);
   const residualVectorsRef = useRef(residualVectors);
   const selectedComparisonIdRef = useRef(selectedComparisonId);
+  const movingPointIdRef = useRef(movingPointId);
   const allowMapPickRef = useRef(allowMapPick);
   const comparisonDragSideRef = useRef(comparisonDragSide);
   const comparisonDragEnabledRef = useRef(comparisonDragEnabled);
@@ -114,8 +118,9 @@ export function ModernMapPane({
   useEffect(() => {
     pointsRef.current = controlPoints;
     selectedComparisonIdRef.current = selectedComparisonId;
-    updateControlPointSource(mapRef.current, controlPoints, selectedComparisonId);
-  }, [controlPoints, selectedComparisonId]);
+    movingPointIdRef.current = movingPointId;
+    updateControlPointSource(mapRef.current, controlPoints, selectedComparisonId, movingPointId);
+  }, [controlPoints, selectedComparisonId, movingPointId]);
 
   useEffect(() => {
     residualVectorsRef.current = residualVectors;
@@ -197,10 +202,22 @@ export function ModernMapPane({
     };
     map.on("error", handleMapError);
 
+    // Local bitmap digits make labels independent of the configured basemap's
+    // glyph server, including raster basemaps that have no font resources.
+    map.on("styleimagemissing", (event) => {
+      const match = /^point-number-([1-9][0-9]*)$/.exec(event.id);
+      if (!match || map.hasImage(event.id)) return;
+      map.addImage(event.id, pointNumberImage(match[1]));
+    });
+
     map.on("load", () => {
       map.addSource(sourceId, {
         type: "geojson",
-        data: controlPointGeoJson(pointsRef.current, selectedComparisonIdRef.current)
+        data: controlPointGeoJson(
+          pointsRef.current,
+          selectedComparisonIdRef.current,
+          movingPointIdRef.current
+        )
       });
       map.addSource(comparisonSourceId, {
         type: "geojson",
@@ -228,8 +245,33 @@ export function ModernMapPane({
           "circle-radius": ["case", ["boolean", ["get", "selected"], false], 17, 12],
           "circle-color": "#ffffff",
           "circle-opacity": 0,
-          "circle-stroke-color": ["match", ["get", "role"], "fit", "#0d6e68", "#b84a25"],
-          "circle-stroke-width": ["case", ["boolean", ["get", "selected"], false], 4, 2]
+          "circle-stroke-color": [
+            "case",
+            ["boolean", ["get", "moving"], false],
+            "#db9100",
+            ["match", ["get", "role"], "fit", "#0d6e68", "#b84a25"]
+          ],
+          "circle-stroke-width": [
+            "case",
+            ["boolean", ["get", "moving"], false],
+            6,
+            ["boolean", ["get", "selected"], false],
+            4,
+            2
+          ]
+        }
+      });
+      map.addLayer({
+        id: "moving-control-point-highlight",
+        type: "circle",
+        source: sourceId,
+        filter: ["==", ["get", "moving"], true],
+        paint: {
+          "circle-radius": 17,
+          "circle-color": "#ffce47",
+          "circle-opacity": 0.65,
+          "circle-stroke-color": "#7c4a00",
+          "circle-stroke-width": 2
         }
       });
       map.addLayer({
@@ -239,11 +281,28 @@ export function ModernMapPane({
         paint: {
           "circle-radius": ["case", ["boolean", ["get", "selected"], false], 10, 8],
           "circle-color": ["match", ["get", "role"], "fit", "#0d6e68", "#b84a25"],
+          "circle-opacity": ["case", ["boolean", ["get", "enabled"], false], 1, 0.55],
           "circle-stroke-width": ["case", ["boolean", ["get", "selected"], false], 4, 2],
           "circle-stroke-color": "#ffffff"
         }
       });
-      updateControlPointSource(map, pointsRef.current, selectedComparisonIdRef.current);
+      map.addLayer({
+        id: "control-point-numbers",
+        type: "symbol",
+        source: sourceId,
+        layout: {
+          "icon-image": ["concat", "point-number-", ["to-string", ["get", "number"]]],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-rotation-alignment": "viewport"
+        }
+      });
+      updateControlPointSource(
+        map,
+        pointsRef.current,
+        selectedComparisonIdRef.current,
+        movingPointIdRef.current
+      );
       updateComparisonSource(map, residualVectorsRef.current, selectedComparisonIdRef.current);
       if (comparisonMode) {
         const selected = residualVectorsRef.current.find(
@@ -469,7 +528,7 @@ export function ModernMapPane({
       />
       <div className="pane-footer">
         <span>Green = fit point (builds transform)</span>
-        <span>Orange = independent check (tests transform)</span>
+        <span>Orange = independent check (separate numbering)</span>
       </div>
     </section>
   );
@@ -625,6 +684,11 @@ export function installComparisonDrag(options: ComparisonDragOptions): {
       panWasEnabled,
       transformAtStart
     };
+    if (side === "modern") {
+      updateControlPointSource(map, options.getPoints(), options.getSelectedId(), id);
+    } else {
+      updateComparisonSource(map, options.getVectors(), options.getSelectedId(), id);
+    }
     event.preventDefault();
     // Stop a prior row-selection ease so the view stays fixed while dragging.
     map.stop();
@@ -653,12 +717,17 @@ export function installComparisonDrag(options: ComparisonDragOptions): {
             ? { ...vector, predicted: previewPosition }
             : { ...vector, observed: previewPosition }
       );
-    updateComparisonSource(map, previewVectors, options.getSelectedId());
+    updateComparisonSource(
+      map,
+      previewVectors,
+      options.getSelectedId(),
+      drag.side === "historic" ? drag.id : undefined
+    );
     if (drag.side === "modern") {
       const previewPoints = options
         .getPoints()
         .map((point) => (point.id === drag?.id ? { ...point, modernLocation: location } : point));
-      updateControlPointSource(map, previewPoints, options.getSelectedId());
+      updateControlPointSource(map, previewPoints, options.getSelectedId(), drag.id);
     }
     event.preventDefault();
   }
@@ -718,23 +787,25 @@ export function installComparisonDrag(options: ComparisonDragOptions): {
 function updateControlPointSource(
   map: maplibregl.Map | null | undefined,
   points: GroundControlPoint[],
-  selectedId?: string
+  selectedId?: string,
+  movingPointId?: string
 ) {
   if (!map?.style) {
     return;
   }
   const source = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
-  source?.setData(controlPointGeoJson(points, selectedId));
+  source?.setData(controlPointGeoJson(points, selectedId, movingPointId));
 }
 
 function updateComparisonSource(
   map: maplibregl.Map | null | undefined,
   vectors: ResidualVector[],
-  selectedId?: string
+  selectedId?: string,
+  movingHistoricId?: string
 ) {
   if (!map?.style) return;
   const source = map.getSource(comparisonSourceId) as maplibregl.GeoJSONSource | undefined;
-  source?.setData(comparisonGeoJson(vectors, selectedId));
+  source?.setData(comparisonGeoJson(vectors, selectedId, movingHistoricId));
 }
 
 function updateOverlay(
@@ -851,18 +922,26 @@ function addHistoricOverlay(
   };
 }
 
-function controlPointGeoJson(points: GroundControlPoint[], selectedId?: string) {
+export function controlPointGeoJson(
+  points: GroundControlPoint[],
+  selectedId?: string,
+  movingPointId?: string
+) {
+  const numbers = controlPointNumbers(points);
   return {
     type: "FeatureCollection" as const,
     features: points
-      .filter((point) => point.enabled)
+      .filter((point) => point.enabled || point.id === movingPointId)
       .map((point) => ({
         type: "Feature" as const,
         properties: {
           id: point.id,
           label: point.label,
           role: point.role,
-          selected: point.id === selectedId
+          number: numbers.get(point.id),
+          selected: point.id === selectedId || point.id === movingPointId,
+          moving: point.id === movingPointId,
+          enabled: point.enabled
         },
         geometry: {
           type: "Point" as const,
@@ -873,4 +952,48 @@ function controlPointGeoJson(points: GroundControlPoint[], selectedId?: string) 
         }
       }))
   };
+}
+
+// Each digit is a compact 3 x 5 bitmap. Rendering these as local generated
+// images avoids making map-label rendering depend on a remote glyph server.
+const digits: Record<string, string[]> = {
+  "0": ["111", "101", "101", "101", "111"],
+  "1": ["010", "110", "010", "010", "111"],
+  "2": ["111", "001", "111", "100", "111"],
+  "3": ["111", "001", "111", "001", "111"],
+  "4": ["101", "101", "111", "001", "001"],
+  "5": ["111", "100", "111", "001", "111"],
+  "6": ["111", "100", "111", "101", "111"],
+  "7": ["111", "001", "010", "010", "010"],
+  "8": ["111", "101", "111", "101", "111"],
+  "9": ["111", "101", "111", "001", "111"]
+};
+
+function pointNumberImage(value: string) {
+  const size = 24;
+  const data = new Uint8Array(size * size * 4);
+  const scale = value.length <= 2 ? 2 : 1;
+  const width = (value.length * 4 - 1) * scale;
+  const left = Math.floor((size - width) / 2);
+  const top = Math.floor((size - 5 * scale) / 2);
+  for (const [index, digit] of [...value].entries()) {
+    for (let y = 0; y < 5; y += 1) {
+      for (let x = 0; x < 3; x += 1) {
+        if (digits[digit]?.[y]?.[x] !== "1") continue;
+        for (let sy = 0; sy < scale; sy += 1) {
+          for (let sx = 0; sx < scale; sx += 1) {
+            const px = left + (index * 4 + x) * scale + sx;
+            const py = top + y * scale + sy;
+            if (px < 0 || px >= size || py < 0 || py >= size) continue;
+            const offset = (py * size + px) * 4;
+            data[offset] = 255;
+            data[offset + 1] = 255;
+            data[offset + 2] = 255;
+            data[offset + 3] = 255;
+          }
+        }
+      }
+    }
+  }
+  return { width: size, height: size, data };
 }

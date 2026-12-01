@@ -60,6 +60,11 @@ three well-distributed, non-collinear fit points across the sheet.
 Their residuals test how well the transform predicts landmarks it did not use,
 so the same landmark must not serve as both a fit point and a check point.
 
+Fit and check points each have their own number sequence. The numbers and
+colors match between the historic map, modern map and control-point list.
+Temporarily excluding a point does not renumber the others. A point being
+moved is highlighted until its position is updated or the move is canceled.
+
 Use **Compare points** after fitting to inspect each enabled pair. It shows the
 historic point's predicted location, the selected modern location and their
 connecting residual; select a point from the list to inspect it. Residual
@@ -108,6 +113,15 @@ approximate historic extent** frames the full historic sheet on the modern
 reference map. This is a provisional view based on the current fit, including
 any margins on the sheet; the maps do not automatically synchronize their zoom
 or pan. Check the fit with independent points before relying on it.
+
+The **Map coordinates** panel shows the estimated WGS84 latitude and longitude
+of the four corners of the full scanned sheet, including its legend and
+margins. You can enter a known modern latitude and longitude to estimate its
+pixel position on that sheet. Both results depend on the current provisional
+fit; a point within the sheet can still be outside the mapped area. This does
+not geocode an address or identify a zoning district or ordinance. Address
+research also requires the correct historical jurisdiction, adopted map,
+ordinance, dates, and a human review of uncertainty.
 
 The **Done — review overlay** button uses the current fit to display a draft
 overlay in the browser. It does not approve landmarks, close the Issue, or
