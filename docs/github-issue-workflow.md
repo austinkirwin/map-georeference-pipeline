@@ -88,8 +88,10 @@ locations and the connecting residual. The residuals are EPSG:3857 projected
 metres, not ground distances. Independent check points remain outside the fit;
 review the landmark evidence rather than changing points only to reduce error.
 The legend distinguishes the predicted historic marker from the selected
-modern marker. A reviewer can choose which side of a pair to move and drag its
-marker in the comparison view, or use **Move historic** / **Move modern** and
+modern marker. A reviewer can drag either marker directly in the comparison
+view. If both symbols are equally close to the click, the comparison panel's
+preference chooses the side to move; select the intended pair first if different pairs overlap. The
+reviewer can also use **Move historic** / **Move modern** and
 click the corrected position on the corresponding map. A historic drag is
 converted back to the original image's pixel coordinates using the current
 fit. Moving a fit point recalculates that fit, so its predicted location can

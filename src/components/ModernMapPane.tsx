@@ -401,7 +401,7 @@ export function ModernMapPane({
       <div className="modern-map-description">
         <p className="pane-instruction">
           {comparisonMode
-            ? "Hollow circles show where the current fit places historic points; solid circles show selected modern locations. Lines run from predicted to selected at map scale."
+            ? "Drag a hollow ring to move its historic point, or a solid circle to move its modern point. The fit updates after release. For ambiguous overlaps, use the sidebar preference."
             : "Choose the same landmark. This reference map is for orientation; authoritative municipal layers belong here before publication."}
         </p>
         {basemapMessage ? (
@@ -496,6 +496,7 @@ interface ComparisonDragState {
   pointerType: string;
   id: string;
   side: "historic" | "modern";
+  preferenceAtStart: "historic" | "modern";
   startX: number;
   startY: number;
   moved: boolean;
@@ -539,7 +540,12 @@ export function installComparisonDrag(options: ComparisonDragOptions): {
     canvas.style.cursor = "";
     // Always restore real points first, including when the parent rejects a drop.
     resetPreview();
-    if (event && completed.moved && options.isEnabled() && options.getSide() === completed.side) {
+    if (
+      event &&
+      completed.moved &&
+      options.isEnabled() &&
+      options.getSide() === completed.preferenceAtStart
+    ) {
       options.onDrop(completed.id, completed.side, locationAt(event), completed.transformAtStart);
     }
   }
@@ -554,17 +560,49 @@ export function installComparisonDrag(options: ComparisonDragOptions): {
     ) {
       return;
     }
-    const side = options.getSide();
-    const layer = side === "historic" ? comparisonPredictedLayerId : sourceId;
-    if (!map.getLayer(layer)) return;
-    const candidates = map.queryRenderedFeatures(pixelAt(event), { layers: [layer] });
+    const preferenceAtStart = options.getSide();
+    const pixel = pixelAt(event);
+    const hitTolerance = 4;
+    const hitBounds: [[number, number], [number, number]] = [
+      [pixel[0] - hitTolerance, pixel[1] - hitTolerance],
+      [pixel[0] + hitTolerance, pixel[1] + hitTolerance]
+    ];
     const vectors = options.getVectors();
     const selectedId = options.getSelectedId();
-    const ids = candidates
-      .map((feature) => feature.properties?.id)
-      .filter((id): id is string => typeof id === "string" && vectors.some((v) => v.id === id));
-    const id = (selectedId && ids.includes(selectedId) ? selectedId : ids[0]) || undefined;
-    if (!id) return;
+    const candidates: { id: string; side: "historic" | "modern"; distance: number }[] = [];
+    for (const side of ["historic", "modern"] as const) {
+      const layer = side === "historic" ? comparisonPredictedLayerId : sourceId;
+      if (!map.getLayer(layer)) continue;
+      for (const feature of map.queryRenderedFeatures(hitBounds, { layers: [layer] })) {
+        const id = feature.properties?.id;
+        if (typeof id !== "string") continue;
+        const vector = vectors.find((item) => item.id === id);
+        if (!vector) continue;
+        const position = map.project(side === "historic" ? vector.predicted : vector.observed);
+        const distanceFromCenter = Math.hypot(pixel[0] - position.x, pixel[1] - position.y);
+        // A historic symbol is a ring, while a modern symbol is a filled disk.
+        // Score the distance to the visible part so either can be grabbed
+        // without first selecting a drag mode, even when their circles overlap.
+        const radius =
+          side === "historic" ? (id === selectedId ? 17 : 12) : id === selectedId ? 10 : 8;
+        const strokeWidth = id === selectedId ? 4 : 2;
+        const distance =
+          side === "historic"
+            ? Math.max(0, Math.abs(distanceFromCenter - radius) - strokeWidth / 2)
+            : Math.max(0, distanceFromCenter - radius - strokeWidth);
+        if (distance > hitTolerance) continue;
+        candidates.push({ id, side, distance });
+      }
+    }
+    if (candidates.length === 0) return;
+    const selectedCandidates = candidates.filter((candidate) => candidate.id === selectedId);
+    const available = selectedCandidates.length > 0 ? selectedCandidates : candidates;
+    available.sort((a, b) =>
+      Math.abs(a.distance - b.distance) > 0.01
+        ? a.distance - b.distance
+        : Number(b.side === preferenceAtStart) - Number(a.side === preferenceAtStart)
+    );
+    const { id, side } = available[0];
     const transform = options.getTransform();
     const transformAtStart = transform
       ? { parameters: [...transform.parameters] as AffineTransform["parameters"] }
@@ -580,6 +618,7 @@ export function installComparisonDrag(options: ComparisonDragOptions): {
       pointerType: event.pointerType,
       id,
       side,
+      preferenceAtStart,
       startX: event.clientX,
       startY: event.clientY,
       moved: false,
@@ -595,7 +634,7 @@ export function installComparisonDrag(options: ComparisonDragOptions): {
 
   function onPointerMove(event: PointerEvent) {
     if (!drag || drag.pointerId !== event.pointerId) return;
-    if (!options.isEnabled() || options.getSide() !== drag.side) {
+    if (!options.isEnabled() || options.getSide() !== drag.preferenceAtStart) {
       finish();
       return;
     }

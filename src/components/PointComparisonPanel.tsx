@@ -44,7 +44,7 @@ export function PointComparisonPanel({
         <span>Green: fit · Orange: independent check</span>
       </div>
       <fieldset className="comparison-drag-options">
-        <legend>Drag which position?</legend>
+        <legend>When symbols overlap, prefer</legend>
         <label>
           <input
             type="radio"
@@ -65,9 +65,9 @@ export function PointComparisonPanel({
         </label>
       </fieldset>
       <p className="panel-note">
-        Choose a position, then drag that symbol. When circles overlap, this choice determines which
-        one moves. If different pairs overlap, select the intended pair below first. The Move
-        buttons offer a non-drag alternative.
+        Drag a hollow historic ring or a solid modern point directly. If both are equally close to
+        your click, this setting chooses which one moves. If different pairs overlap, select the
+        intended pair below first. The Move buttons offer a non-drag alternative.
       </p>
       {dragDisabledReason ? (
         <p className="comparison-empty" role="status">

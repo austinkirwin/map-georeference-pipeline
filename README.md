@@ -69,9 +69,11 @@ fit residuals without being accurate elsewhere, so keep independent checks
 separate and investigate their errors.
 
 The comparison legend identifies the hollow predicted historic location and
-solid selected modern location. To adjust a pair directly, choose the historic
-or modern drag target and drag that marker to its corrected location. This
-changes only the chosen half of the pair; the historic destination is mapped
+solid selected modern location. Drag either marker directly to adjust that
+half of a pair. If both symbols are equally close to the click, the comparison
+panel's preference chooses which moves; if different pairs overlap, select the
+intended pair first.
+The historic destination is mapped
 back to a pixel on the source image using the current provisional fit. Moving a
 fit point recalculates the transform, so the predicted marker may move again
 after the drop. Check points remain separate from the fit. The **Move
