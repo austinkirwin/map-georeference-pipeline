@@ -17,7 +17,9 @@ import type {
   MapCoordinate
 } from "./domain/types";
 import { analyzeGeoreference } from "./lib/georeference";
+import type { AffineTransform } from "./lib/georeference";
 import { historicOverlayCorners } from "./lib/historicOverlay";
+import { resolveComparisonPointDrop } from "./lib/comparisonPointDrop";
 import { moveControlPoint } from "./lib/controlPointMoves";
 import { calculateResidualVectors } from "./lib/residualVectors";
 import type { HistoricOverlayStyle } from "./lib/overlayTransparency";
@@ -51,6 +53,7 @@ export default function App() {
   const [pendingHistoricPoint, setPendingHistoricPoint] = useState<HistoricPixel>();
   const [movingPoint, setMovingPoint] = useState<PointMove>();
   const [selectedComparisonId, setSelectedComparisonId] = useState<string>();
+  const [comparisonDragSide, setComparisonDragSide] = useState<PointMove["side"]>("modern");
   const [nextPointRole, setNextPointRole] = useState<ControlPointRole>("fit");
   const [historicInteractionMode, setHistoricInteractionMode] =
     useState<HistoricMapInteractionMode>("place");
@@ -151,6 +154,14 @@ export default function App() {
   const isDemoProject = activeProject.id === demoProject.id;
   const historicViewportAspectRatio =
     activeProject.historicMap.widthPx / activeProject.historicMap.heightPx;
+  const comparisonDragDisabledReason =
+    mapLoadState === "loading" || mapLoadState === "error"
+      ? "Open a map successfully before dragging points."
+      : movingPoint || pendingHistoricPoint
+        ? "Finish or cancel the current point edit before dragging in this view."
+        : !analysis.transform
+          ? "Add at least three usable fit points before dragging in this view."
+          : undefined;
 
   useEffect(() => {
     if (hydratedProjectId === activeProject.id && !localReviewActive) {
@@ -233,6 +244,48 @@ export default function App() {
       pendingHistoricPoint
         ? "Move cancelled. Select the modern counterpart for your pending new point."
         : "Move cancelled. Existing point positions are unchanged."
+    );
+  }
+
+  function handleComparisonPointDrop(
+    id: string,
+    side: PointMove["side"],
+    location: MapCoordinate,
+    transformAtStart: AffineTransform | undefined
+  ) {
+    const result = resolveComparisonPointDrop({
+      points: controlPoints,
+      id,
+      side,
+      location,
+      currentTransform: analysis.transform,
+      transformAtStart,
+      width: activeProject.historicMap.widthPx,
+      height: activeProject.historicMap.heightPx,
+      blocked: mode !== "comparison" || Boolean(comparisonDragDisabledReason)
+    });
+    if (!result.ok) {
+      const explanation: Record<typeof result.reason, string> = {
+        blocked: "Finish the current edit before dragging a point.",
+        "missing-point": "The point is no longer enabled or available.",
+        "stale-fit": "The fit changed during the drag; please try again.",
+        "invalid-location": "The drop location is outside the supported map range.",
+        "outside-image": "The drop is outside the historic image.",
+        "invalid-transform": "The historic position could not be calculated from this fit.",
+        "invalid-dimensions": "The historic image dimensions are invalid."
+      };
+      setNotice(explanation[result.reason] + " No point was moved.");
+      return;
+    }
+    setControlPoints((existing) =>
+      existing.some((point) => point.id === id && point.enabled)
+        ? moveControlPoint(existing, id, result.move)
+        : existing
+    );
+    setNotice(
+      side === "historic" && result.point.role === "fit"
+        ? "Historic fit point updated. The fit recalculated, so its predicted position may move again. Recheck the landmark and source."
+        : "Point position updated. Recheck the landmark and source; QA has been recalculated."
     );
   }
 
@@ -560,6 +613,9 @@ export default function App() {
             viewportAspectRatio={historicViewportAspectRatio}
             comparisonMode={true}
             allowMapPick={false}
+            comparisonDragSide={comparisonDragSide}
+            comparisonDragEnabled={!comparisonDragDisabledReason}
+            onComparisonPointDrop={handleComparisonPointDrop}
             residualVectors={residualResult.vectors}
             selectedComparisonId={selectedComparisonId}
           />
@@ -569,8 +625,11 @@ export default function App() {
               result={residualResult}
               hasTransform={Boolean(analysis.transform)}
               selectedId={selectedComparisonId}
+              dragSide={comparisonDragSide}
+              dragDisabledReason={comparisonDragDisabledReason}
               onSelect={setSelectedComparisonId}
               onMove={startPointMove}
+              onDragSideChange={setComparisonDragSide}
             />
             <QaPanel analysis={analysis} />
             <PointDataDownload

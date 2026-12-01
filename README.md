@@ -68,6 +68,18 @@ affine fit based on exactly three non-collinear fit points can have nearly zero
 fit residuals without being accurate elsewhere, so keep independent checks
 separate and investigate their errors.
 
+The comparison legend identifies the hollow predicted historic location and
+solid selected modern location. To adjust a pair directly, choose the historic
+or modern drag target and drag that marker to its corrected location. This
+changes only the chosen half of the pair; the historic destination is mapped
+back to a pixel on the source image using the current provisional fit. Moving a
+fit point recalculates the transform, so the predicted marker may move again
+after the drop. Check points remain separate from the fit. The **Move
+historic** and **Move modern** controls remain available as an alternative to
+dragging: select a point and then click its corrected position on the
+corresponding map. Review the source and landmark rationale after any change;
+moving a point does not approve it.
+
 ### Historic-map interaction
 
 Use the historic-map controls to select **Place points** before clicking a

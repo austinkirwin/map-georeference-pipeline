@@ -194,6 +194,62 @@ h2 {
   margin-top: 0.8rem;
 }
 
+.comparison-legend {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+  color: #345a55;
+  font-size: 0.83rem;
+  line-height: 1.35;
+}
+
+.comparison-legend span {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.comparison-legend-ring,
+.comparison-legend-solid {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid #0d6e68;
+  border-radius: 50%;
+}
+
+.comparison-legend-solid {
+  background: #0d6e68;
+}
+
+.comparison-legend-line {
+  flex: none;
+  width: 1rem;
+  border-top: 2px dashed #0d6e68;
+}
+
+.comparison-drag-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.9rem 0 0;
+  border: 1px solid #c4ceca;
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.6rem;
+  color: #274e4a;
+  font-size: 0.83rem;
+}
+
+.comparison-drag-options legend {
+  font-weight: 700;
+}
+
+.comparison-drag-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
 .comparison-point-button {
   display: grid;
   gap: 0.2rem;

@@ -87,6 +87,14 @@ record must be prepared separately before processing.
 locations and the connecting residual. The residuals are EPSG:3857 projected
 metres, not ground distances. Independent check points remain outside the fit;
 review the landmark evidence rather than changing points only to reduce error.
+The legend distinguishes the predicted historic marker from the selected
+modern marker. A reviewer can choose which side of a pair to move and drag its
+marker in the comparison view, or use **Move historic** / **Move modern** and
+click the corrected position on the corresponding map. A historic drag is
+converted back to the original image's pixel coordinates using the current
+fit. Moving a fit point recalculates that fit, so its predicted location can
+shift again after the drop. Changing a point does not approve it or alter its
+fit/check role.
 
 Once the reviewer has at least three usable fit pairs, **Done — review
 overlay** creates a provisional browser preview using the current affine fit.

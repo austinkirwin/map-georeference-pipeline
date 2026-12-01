@@ -6,8 +6,11 @@ interface PointComparisonPanelProps {
   result: ResidualVectorResult;
   hasTransform: boolean;
   selectedId?: string;
+  dragSide: "historic" | "modern";
+  dragDisabledReason?: string;
   onSelect: (id: string) => void;
   onMove: (id: string, side: "historic" | "modern") => void;
+  onDragSideChange: (side: "historic" | "modern") => void;
 }
 
 export function PointComparisonPanel({
@@ -15,17 +18,65 @@ export function PointComparisonPanel({
   result,
   hasTransform,
   selectedId,
+  dragSide,
+  dragDisabledReason,
   onSelect,
-  onMove
+  onMove,
+  onDragSideChange
 }: PointComparisonPanelProps) {
   const vectorById = new Map(result.vectors.map((vector) => [vector.id, vector]));
   return (
     <section className="panel comparison-panel" aria-label="Point comparison">
       <p className="eyebrow">Point comparison</p>
       <h2>Fit and check residuals</h2>
+      <div className="comparison-legend" aria-label="Point symbols">
+        <span>
+          <i className="comparison-legend-ring" aria-hidden="true" /> Hollow: predicted historic
+          position
+        </span>
+        <span>
+          <i className="comparison-legend-solid" aria-hidden="true" /> Solid: selected modern
+          position
+        </span>
+        <span>
+          <i className="comparison-legend-line" aria-hidden="true" /> Line: difference at map scale
+        </span>
+        <span>Green: fit · Orange: independent check</span>
+      </div>
+      <fieldset className="comparison-drag-options">
+        <legend>Drag which position?</legend>
+        <label>
+          <input
+            type="radio"
+            name="comparison-drag-side"
+            checked={dragSide === "modern"}
+            onChange={() => onDragSideChange("modern")}
+          />
+          Modern (solid)
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="comparison-drag-side"
+            checked={dragSide === "historic"}
+            onChange={() => onDragSideChange("historic")}
+          />
+          Historic (hollow)
+        </label>
+      </fieldset>
       <p className="panel-note">
-        Hollow circle: predicted historic position. Solid circle: selected modern position. The line
-        joins them at true map scale; zoom in to see small differences.
+        Choose a position, then drag that symbol. When circles overlap, this choice determines which
+        one moves. If different pairs overlap, select the intended pair below first. The Move
+        buttons offer a non-drag alternative.
+      </p>
+      {dragDisabledReason ? (
+        <p className="comparison-empty" role="status">
+          {dragDisabledReason}
+        </p>
+      ) : null}
+      <p className="panel-note">
+        Dragging a historic fit point changes its source-image pixel and refits the map, so its
+        predicted location may move again after release. Check the feature on the original scan.
       </p>
       <p className="panel-note">
         Residuals are Web Mercator projected metres, not ground distances. A large residual is a

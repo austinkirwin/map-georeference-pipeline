@@ -28,6 +28,14 @@ interface ModernMapPaneProps {
   residualVectors?: ResidualVector[];
   selectedComparisonId?: string;
   allowMapPick?: boolean;
+  comparisonDragSide?: "historic" | "modern";
+  comparisonDragEnabled?: boolean;
+  onComparisonPointDrop?: (
+    id: string,
+    side: "historic" | "modern",
+    location: MapCoordinate,
+    transformAtStart: AffineTransform | undefined
+  ) => void;
 }
 
 const sourceId = "control-points";
@@ -55,7 +63,10 @@ export function ModernMapPane({
   comparisonMode = false,
   residualVectors = noResidualVectors,
   selectedComparisonId,
-  allowMapPick = true
+  allowMapPick = true,
+  comparisonDragSide = "modern",
+  comparisonDragEnabled = true,
+  onComparisonPointDrop
 }: ModernMapPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -64,6 +75,11 @@ export function ModernMapPane({
   const residualVectorsRef = useRef(residualVectors);
   const selectedComparisonIdRef = useRef(selectedComparisonId);
   const allowMapPickRef = useRef(allowMapPick);
+  const comparisonDragSideRef = useRef(comparisonDragSide);
+  const comparisonDragEnabledRef = useRef(comparisonDragEnabled);
+  const historicTransformRef = useRef(historicTransform);
+  const comparisonPointDropRef = useRef(onComparisonPointDrop);
+  const cancelComparisonDragRef = useRef<(() => void) | undefined>(undefined);
   const showOverlayRef = useRef(showOverlay);
   const overlayOpacityRef = useRef(overlayOpacity);
   const overlayStyleRef = useRef(overlayStyle);
@@ -86,6 +102,14 @@ export function ModernMapPane({
   useEffect(() => {
     allowMapPickRef.current = allowMapPick;
   }, [allowMapPick]);
+
+  useEffect(() => {
+    comparisonDragSideRef.current = comparisonDragSide;
+    comparisonDragEnabledRef.current = comparisonDragEnabled;
+    historicTransformRef.current = historicTransform;
+    comparisonPointDropRef.current = onComparisonPointDrop;
+    if (!comparisonDragEnabled) cancelComparisonDragRef.current?.();
+  }, [comparisonDragSide, comparisonDragEnabled, historicTransform, onComparisonPointDrop]);
 
   useEffect(() => {
     pointsRef.current = controlPoints;
@@ -145,6 +169,21 @@ export function ModernMapPane({
     });
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+
+    const removeComparisonDrag = comparisonMode
+      ? installComparisonDrag({
+          map,
+          getSide: () => comparisonDragSideRef.current,
+          isEnabled: () => comparisonDragEnabledRef.current,
+          getTransform: () => historicTransformRef.current,
+          getPoints: () => pointsRef.current,
+          getVectors: () => residualVectorsRef.current,
+          getSelectedId: () => selectedComparisonIdRef.current,
+          onDrop: (id, side, location, transform) =>
+            comparisonPointDropRef.current?.(id, side, location, transform)
+        })
+      : undefined;
+    cancelComparisonDragRef.current = removeComparisonDrag?.cancel;
 
     const handleMapError = () => {
       setRuntimeBasemapError(
@@ -274,6 +313,8 @@ export function ModernMapPane({
 
     return () => {
       disposed = true;
+      cancelComparisonDragRef.current = undefined;
+      removeComparisonDrag?.dispose();
       restyleOverlayRef.current = undefined;
       cancelOverlayLoad?.();
       map.off("error", handleMapError);
@@ -432,6 +473,207 @@ export function ModernMapPane({
       </div>
     </section>
   );
+}
+
+interface ComparisonDragOptions {
+  map: maplibregl.Map;
+  getSide: () => "historic" | "modern";
+  isEnabled: () => boolean;
+  getTransform: () => AffineTransform | undefined;
+  getPoints: () => GroundControlPoint[];
+  getVectors: () => ResidualVector[];
+  getSelectedId: () => string | undefined;
+  onDrop: (
+    id: string,
+    side: "historic" | "modern",
+    location: MapCoordinate,
+    transformAtStart: AffineTransform | undefined
+  ) => void;
+}
+
+interface ComparisonDragState {
+  pointerId: number;
+  pointerType: string;
+  id: string;
+  side: "historic" | "modern";
+  startX: number;
+  startY: number;
+  moved: boolean;
+  panWasEnabled: boolean;
+  transformAtStart?: AffineTransform;
+}
+
+/** Preview a dragged endpoint locally; commit only once on a valid pointer release. */
+export function installComparisonDrag(options: ComparisonDragOptions): {
+  cancel: () => void;
+  dispose: () => void;
+} {
+  const { map } = options;
+  const canvas = map.getCanvas();
+  const container = map.getCanvasContainer();
+  let drag: ComparisonDragState | undefined;
+
+  function pixelAt(event: PointerEvent): [number, number] {
+    const bounds = canvas.getBoundingClientRect();
+    return [event.clientX - bounds.left, event.clientY - bounds.top];
+  }
+
+  function locationAt(event: PointerEvent): MapCoordinate {
+    const location = map.unproject(pixelAt(event)).wrap();
+    return { longitude: location.lng, latitude: location.lat, crs: "EPSG:4326" };
+  }
+
+  function resetPreview() {
+    updateControlPointSource(map, options.getPoints(), options.getSelectedId());
+    updateComparisonSource(map, options.getVectors(), options.getSelectedId());
+  }
+
+  function finish(event?: PointerEvent) {
+    if (!drag || (event && drag.pointerId !== event.pointerId)) return;
+    const completed = drag;
+    drag = undefined;
+    if (canvas.hasPointerCapture(completed.pointerId)) {
+      canvas.releasePointerCapture(completed.pointerId);
+    }
+    if (completed.panWasEnabled) map.dragPan.enable();
+    canvas.style.cursor = "";
+    // Always restore real points first, including when the parent rejects a drop.
+    resetPreview();
+    if (event && completed.moved && options.isEnabled() && options.getSide() === completed.side) {
+      options.onDrop(completed.id, completed.side, locationAt(event), completed.transformAtStart);
+    }
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    if (
+      drag ||
+      !options.isEnabled() ||
+      !event.isPrimary ||
+      event.button !== 0 ||
+      !options.getTransform()
+    ) {
+      return;
+    }
+    const side = options.getSide();
+    const layer = side === "historic" ? comparisonPredictedLayerId : sourceId;
+    if (!map.getLayer(layer)) return;
+    const candidates = map.queryRenderedFeatures(pixelAt(event), { layers: [layer] });
+    const vectors = options.getVectors();
+    const selectedId = options.getSelectedId();
+    const ids = candidates
+      .map((feature) => feature.properties?.id)
+      .filter((id): id is string => typeof id === "string" && vectors.some((v) => v.id === id));
+    const id = (selectedId && ids.includes(selectedId) ? selectedId : ids[0]) || undefined;
+    if (!id) return;
+    const transform = options.getTransform();
+    const transformAtStart = transform
+      ? { parameters: [...transform.parameters] as AffineTransform["parameters"] }
+      : undefined;
+    const panWasEnabled = map.dragPan.isEnabled();
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
+    drag = {
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      id,
+      side,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      panWasEnabled,
+      transformAtStart
+    };
+    event.preventDefault();
+    // Stop a prior row-selection ease so the view stays fixed while dragging.
+    map.stop();
+    if (panWasEnabled) map.dragPan.disable();
+    canvas.style.cursor = "grabbing";
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!options.isEnabled() || options.getSide() !== drag.side) {
+      finish();
+      return;
+    }
+    if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) {
+      return;
+    }
+    drag.moved = true;
+    const location = locationAt(event);
+    const previewPosition: [number, number] = [location.longitude, location.latitude];
+    const previewVectors = options
+      .getVectors()
+      .map((vector) =>
+        vector.id !== drag?.id
+          ? vector
+          : drag.side === "historic"
+            ? { ...vector, predicted: previewPosition }
+            : { ...vector, observed: previewPosition }
+      );
+    updateComparisonSource(map, previewVectors, options.getSelectedId());
+    if (drag.side === "modern") {
+      const previewPoints = options
+        .getPoints()
+        .map((point) => (point.id === drag?.id ? { ...point, modernLocation: location } : point));
+      updateControlPointSource(map, previewPoints, options.getSelectedId());
+    }
+    event.preventDefault();
+  }
+
+  function onPointerUp(event: PointerEvent) {
+    finish(event);
+  }
+
+  function onPointerCancel(event: PointerEvent) {
+    if (drag?.pointerId === event.pointerId) finish();
+  }
+
+  function onEscape(event: KeyboardEvent) {
+    if (drag && event.key === "Escape") {
+      event.preventDefault();
+      finish();
+    }
+  }
+
+  // MapLibre also listens to legacy touch events. Keep them from starting a
+  // separate pan or pinch while a captured touch pointer is moving a point.
+  function suppressTouch(event: TouchEvent) {
+    if (drag?.pointerType !== "touch") return;
+    if (event.cancelable) event.preventDefault();
+    event.stopPropagation();
+  }
+
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerCancel);
+  canvas.addEventListener("lostpointercapture", onPointerCancel);
+  window.addEventListener("keydown", onEscape);
+  container.addEventListener("touchstart", suppressTouch, { capture: true, passive: false });
+  container.addEventListener("touchmove", suppressTouch, { capture: true, passive: false });
+  container.addEventListener("touchend", suppressTouch, { capture: true, passive: false });
+  container.addEventListener("touchcancel", suppressTouch, { capture: true, passive: false });
+
+  return {
+    cancel: () => finish(),
+    dispose: () => {
+      finish();
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerCancel);
+      canvas.removeEventListener("lostpointercapture", onPointerCancel);
+      window.removeEventListener("keydown", onEscape);
+      container.removeEventListener("touchstart", suppressTouch, true);
+      container.removeEventListener("touchmove", suppressTouch, true);
+      container.removeEventListener("touchend", suppressTouch, true);
+      container.removeEventListener("touchcancel", suppressTouch, true);
+    }
+  };
 }
 
 function updateControlPointSource(
