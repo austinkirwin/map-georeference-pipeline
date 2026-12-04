@@ -1,6 +1,8 @@
 import type { GeoreferenceProject, GroundControlPoint } from "../domain/types";
 import type { GeoreferenceAnalysis } from "./georeference";
-import { buildPointDataExport } from "./pointDataExport";
+import { buildPointDataExport, redactExportText } from "./pointDataExport";
+
+export const MAX_REVIEW_GUIDANCE_LENGTH = 2000;
 
 interface ReviewSubmissionInput {
   project: GeoreferenceProject;
@@ -9,6 +11,7 @@ interface ReviewSubmissionInput {
   issueNumber?: number;
   round: number;
   image: { kind: "repository-review-copy" | "local-review-copy"; sha256?: string };
+  reviewerGuidance?: string;
   createdAt?: string;
 }
 
@@ -20,6 +23,7 @@ export function buildReviewSubmission({
   issueNumber,
   round,
   image,
+  reviewerGuidance,
   createdAt = new Date().toISOString()
 }: ReviewSubmissionInput) {
   assertMapId(project.id);
@@ -36,6 +40,13 @@ export function buildReviewSubmission({
   if (!Number.isFinite(Date.parse(createdAt))) {
     throw new Error("Submission timestamp must be a valid date.");
   }
+  if (
+    reviewerGuidance !== undefined &&
+    (typeof reviewerGuidance !== "string" || reviewerGuidance.length > MAX_REVIEW_GUIDANCE_LENGTH)
+  ) {
+    throw new Error(`Review suggestions must be at most ${MAX_REVIEW_GUIDANCE_LENGTH} characters.`);
+  }
+  const guidance = reviewerGuidance?.trim();
   return {
     format: "map-georeference-review-submission",
     version: "1.0",
@@ -44,6 +55,7 @@ export function buildReviewSubmission({
     issueNumber: issueNumber ?? null,
     round,
     createdAt,
+    ...(guidance ? { reviewerGuidance: redactExportText(guidance) } : {}),
     image: {
       kind: image.kind,
       sha256: image.sha256?.toLowerCase() ?? null,

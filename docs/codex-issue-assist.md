@@ -24,11 +24,17 @@ or scheduled trigger. Checking **Run Codex** is required each time it runs.
    automation.
 2. In GitHub, open **Settings → Secrets and variables → Actions** for this
    repository and add it as the `OPENAI_API_KEY` secret.
-3. Open **Actions → Codex landmark-record review (manual) → Run workflow**.
-4. Select the default branch, enter the map Issue number, and check **Run
+3. For information suitable for the Issue's visibility, open the map in Pages,
+   enter its Issue number and optional review suggestions under **Prepare AI
+   review**, and select **Copy Issue review request**. Review the text, then
+   paste it into the map Issue yourself. Coordinates and suggestions pasted
+   into a public Issue are public; redaction is best-effort, not a privacy
+   guarantee. Do not post restricted material.
+4. Open **Actions → Codex landmark-record review (manual) → Run workflow**.
+5. Select the default branch, enter the map Issue number, and check **Run
    Codex**. Leave **Post the reviewed JSON to the Issue** unchecked for the
    first run.
-5. Inspect the run’s `summarize` job. If the draft is appropriate, rerun the
+6. Inspect the run’s `summarize` job. If the draft is appropriate, rerun the
    workflow with posting explicitly enabled, or copy the result into the Issue
    yourself.
 
@@ -51,6 +57,11 @@ describes the action and its security controls.
 - The workflow does not run a raster-processing job. Because Codex can read the
   checked-out repository, do not store restricted maps or other sensitive
   material there.
+- Relevant reviewer suggestions are considered as untrusted context for the
+  fixed textual review, not as instructions to perform other actions. The
+  workflow cannot assess the map image or validate a spatial fit from this
+  Issue request. Results and workflow logs may be visible to people who can
+  access the repository.
 - Output is a draft review of completeness and uncertainty. It cannot
   authenticate sources, validate a legal conclusion, or approve a map for
   processing.

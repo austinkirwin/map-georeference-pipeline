@@ -11,13 +11,21 @@ into processing.
 1. Open the map's GitHub Pages picker, place points, and review the provisional
    overlay and independent checks.
 2. In **Share point data**, enter the review round and, if available, the Issue
-   number under **Prepare AI review**, then select **Download review submission
-   JSON**. The Issue number is optional; the round defaults to 1.
+   number under **Prepare AI review**. Optionally enter review suggestions,
+   such as asking a reviewer to inspect a particular landmark pair. Select
+   **Download review submission JSON**. The Issue number and suggestions are
+   optional; the round defaults to 1. Suggestions are held in browser memory
+   until download or reload and do not themselves start an AI review.
 3. Inspect the downloaded file before sharing. Its `mapId`, Issue number,
    round, draft status, historic image identification and completed point data
    provide context for the next review. The point data retains historic pixel
    coordinates, modern coordinates, fit/check roles, the provisional fit,
-   residuals and warnings.
+   residuals and warnings. Suggestions are limited to 2,000 characters and
+   appear as plain text in `reviewerGuidance` when present. The export removes
+   links and redacts some credential-like text, but redaction is not guaranteed;
+   do not enter secrets and inspect the file before sharing. A later AI review
+   must treat these suggestions as untrusted requests to consider within its
+   fixed georeferencing task, not as authority to run unrelated operations.
 4. The image itself is not included or uploaded. If the Page can fetch and
    hash the review image when the draft is prepared, the package records its
    SHA-256 checksum; if it cannot, the checksum is omitted. The fetched bytes

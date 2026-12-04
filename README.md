@@ -150,10 +150,20 @@ imported back into the picker.
 
 **Prepare AI review** can also download a versioned draft submission containing
 the point data, Issue number, review round, and an image checksum when
-available. A separate local command can upload the JSON to a Dropbox review
-folder. This is a manual handoff; it does not submit the image, run AI analysis,
-or change the Issue. See [Draft handoff for AI review](docs/review-handoff.md)
-for setup and the current limitations.
+available. Its optional review suggestions let you identify particular point
+pairs or questions for an AI-assisted review. Suggestions are included as
+plain text in the draft, with links and some credential-like text redacted;
+inspect it and do not enter secrets. A separate local command can upload the JSON to a Dropbox review
+folder. For public-safe data, **Copy Issue review request** prepares a textual
+record that the reviewer can paste into the Issue before manually running the
+Codex landmark-record review Action. Public Issues and workflow outputs can
+expose the point coordinates and notes. The Action reviews text only; it does
+not inspect the map image or produce an overlay. See
+[Draft handoff for AI review](docs/review-handoff.md) and
+[Codex Issue assistance](docs/codex-issue-assist.md) for setup and limitations.
+The planned direct submission and dedicated review chat are not deployed; see
+[Review submission service: integration work in progress](docs/review-service-integration.md)
+for the current building blocks and remaining service requirements.
 
 The overlay defaults to a transparent light background so darker historic
 features can be compared with the modern map. This display can also hide pale
@@ -256,7 +266,7 @@ tokens, or other credentials. See [`.env.example`](.env.example).
 5. Optional: the manual Codex landmark-record reviewer needs an
    `OPENAI_API_KEY` Actions secret before it can run. It is disabled by default
    and never runs on an Issue, push, or pull-request event. It requires a
-   separately supplied compatible landmark record in the Issue. See
+   compatible landmark record manually pasted into the Issue. See
    [`docs/codex-issue-assist.md`](docs/codex-issue-assist.md).
 6. Optional: configure the protected `dropbox-intake` environment and its three
    Dropbox OAuth secrets to use the manual Dropbox-to-review-PR workflow. See

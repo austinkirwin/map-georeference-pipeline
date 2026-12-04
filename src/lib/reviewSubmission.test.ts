@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { demoProject } from "../data/demoProject";
 import { analyzeGeoreference } from "./georeference";
-import { buildReviewSubmission, reviewSubmissionFileName } from "./reviewSubmission";
+import {
+  buildReviewSubmission,
+  MAX_REVIEW_GUIDANCE_LENGTH,
+  reviewSubmissionFileName
+} from "./reviewSubmission";
 
 const points = demoProject.controlPoints;
 const analysis = analyzeGeoreference(points, 4000, 3000);
@@ -48,6 +52,35 @@ describe("review submission handoff", () => {
     });
     expect(result.issueNumber).toBeNull();
     expect(result.image.sha256).toBeNull();
+    expect(result).not.toHaveProperty("reviewerGuidance");
+    expect(buildReviewSubmission({ ...input, reviewerGuidance: "  \n " })).not.toHaveProperty(
+      "reviewerGuidance"
+    );
+  });
+
+  it("retains directed review suggestions as redacted plain text", () => {
+    const result = buildReviewSubmission({
+      ...input,
+      reviewerGuidance:
+        "  Check Fit 2 at 52nd and Kalamazoo. token=private-value https://example.com/map?secret=hidden <script>not executed</script>  "
+    });
+    expect(result.reviewerGuidance).toBe(
+      "Check Fit 2 at 52nd and Kalamazoo. token=[redacted] [link omitted] <script>not executed</script>"
+    );
+    expect(JSON.stringify(result)).not.toContain("private-value");
+    expect(JSON.stringify(result)).not.toContain("example.com");
+  });
+
+  it("rejects overlong review suggestions rather than silently truncating them", () => {
+    expect(() =>
+      buildReviewSubmission({ ...input, reviewerGuidance: "x".repeat(MAX_REVIEW_GUIDANCE_LENGTH) })
+    ).not.toThrow();
+    expect(() =>
+      buildReviewSubmission({
+        ...input,
+        reviewerGuidance: "x".repeat(MAX_REVIEW_GUIDANCE_LENGTH + 1)
+      })
+    ).toThrow("Review suggestions");
   });
 
   it("rejects unsafe identifiers, rounds, issue numbers, and malformed digests", () => {

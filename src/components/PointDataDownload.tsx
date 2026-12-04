@@ -2,7 +2,12 @@ import { useEffect, useId, useState } from "react";
 import type { GeoreferenceProject, GroundControlPoint } from "../domain/types";
 import type { GeoreferenceAnalysis } from "../lib/georeference";
 import { buildPointDataExport } from "../lib/pointDataExport";
-import { buildReviewSubmission, reviewSubmissionFileName } from "../lib/reviewSubmission";
+import { buildIssueReviewRequest } from "../lib/issueReviewRequest";
+import {
+  buildReviewSubmission,
+  MAX_REVIEW_GUIDANCE_LENGTH,
+  reviewSubmissionFileName
+} from "../lib/reviewSubmission";
 
 interface PointDataDownloadProps {
   project: GeoreferenceProject;
@@ -13,6 +18,8 @@ interface PointDataDownloadProps {
   disabled?: boolean;
   issueNumber?: number;
   localReviewActive?: boolean;
+  reviewSuggestions: string;
+  onReviewSuggestionsChange: (value: string) => void;
 }
 
 export function PointDataDownload({
@@ -23,10 +30,13 @@ export function PointDataDownload({
   isMovePending = false,
   disabled = false,
   issueNumber,
-  localReviewActive = false
+  localReviewActive = false,
+  reviewSuggestions,
+  onReviewSuggestionsChange
 }: PointDataDownloadProps) {
   const [message, setMessage] = useState("");
   const [submissionMessage, setSubmissionMessage] = useState("");
+  const [issueRequestMessage, setIssueRequestMessage] = useState("");
   const [submissionIssue, setSubmissionIssue] = useState(issueNumber ? String(issueNumber) : "");
   const [round, setRound] = useState("1");
   const [preparing, setPreparing] = useState(false);
@@ -101,6 +111,7 @@ export function PointDataDownload({
         analysis,
         issueNumber: issueInput ? Number(issueInput) : undefined,
         round: Number(round),
+        reviewerGuidance: reviewSuggestions,
         image: { kind: localReviewActive ? "local-review-copy" : "repository-review-copy", sha256 }
       });
       objectUrl = URL.createObjectURL(
@@ -125,6 +136,51 @@ export function PointDataDownload({
       setSubmissionMessage("The review submission could not be prepared. Please try again.");
     } finally {
       setPreparing(false);
+    }
+  }
+
+  async function prepareIssueReviewRequest() {
+    if (disabled || controlPoints.length === 0 || isMovePending || preparing) return;
+    const issueInput = submissionIssue.trim();
+    if (!/^[1-9]\d*$/.test(issueInput) || !Number.isSafeInteger(Number(issueInput))) {
+      setIssueRequestMessage("Enter the Issue number before preparing a request.");
+      return;
+    }
+    let request: string;
+    try {
+      request = buildIssueReviewRequest({
+        project,
+        points: controlPoints,
+        analysis,
+        issueNumber: Number(issueInput),
+        reviewerGuidance: reviewSuggestions
+      });
+    } catch (error) {
+      setIssueRequestMessage(
+        error instanceof Error ? error.message : "Could not prepare the request."
+      );
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(request);
+      setIssueRequestMessage("Copied. Review the text before pasting it into the Issue.");
+    } catch {
+      const url = URL.createObjectURL(new Blob([request], { type: "text/markdown" }));
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = project.id + "-issue-review-request.md";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setIssueRequestMessage(
+          "Clipboard unavailable. Request downloaded for you to review and paste."
+        );
+      } catch {
+        URL.revokeObjectURL(url);
+        setIssueRequestMessage("Could not copy or download the review request.");
+      }
     }
   }
 
@@ -190,6 +246,23 @@ export function PointDataDownload({
         type="text"
         value={round}
       />
+      <label className="field-label" htmlFor={roundFieldId + "-guidance"}>
+        Review suggestions for Codex (optional)
+      </label>
+      <textarea
+        id={roundFieldId + "-guidance"}
+        disabled={preparing}
+        maxLength={MAX_REVIEW_GUIDANCE_LENGTH}
+        onChange={(event) => onReviewSuggestionsChange(event.target.value)}
+        placeholder="For example: check whether Fit 2 matches 52nd and Kalamazoo."
+        rows={3}
+        value={reviewSuggestions}
+      />
+      <p className="panel-note">
+        Suggestions stay in this browser session and are saved as text in the downloaded draft. Omit
+        secrets and private links, and review the file before sharing. No AI review is started
+        automatically.
+      </p>
       <button
         className="text-button"
         disabled={disabled || controlPoints.length === 0 || isMovePending || preparing}
@@ -201,6 +274,25 @@ export function PointDataDownload({
       {submissionMessage ? (
         <p className="panel-note" role="status">
           {submissionMessage}
+        </p>
+      ) : null}
+      <p className="panel-note">
+        For the existing text-only Codex Action, you can prepare a request to paste into the map
+        Issue yourself. Public Issues and their Action outputs may expose point coordinates and
+        suggestions; only use this for information you are authorized to share publicly. The image
+        is not included, and this does not post or run the review.
+      </p>
+      <button
+        className="text-button"
+        disabled={disabled || controlPoints.length === 0 || isMovePending || preparing}
+        onClick={() => void prepareIssueReviewRequest()}
+        type="button"
+      >
+        Copy Issue review request
+      </button>
+      {issueRequestMessage ? (
+        <p className="panel-note" role="status">
+          {issueRequestMessage}
         </p>
       ) : null}
     </section>

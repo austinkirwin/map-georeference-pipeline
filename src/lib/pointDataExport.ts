@@ -103,3 +103,6 @@ function safeText(value: string): string {
       "$1=[redacted]"
     );
 }
+
+// Reuse the same best-effort redaction for other shareable draft fields.
+export { safeText as redactExportText };

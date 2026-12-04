@@ -14,6 +14,7 @@ describe("review handoff between Pages and Dropbox", () => {
       analysis: analyzeGeoreference(points, 4000, 3000),
       issueNumber: 12,
       round: 1,
+      reviewerGuidance: "Check the Fit 2 street intersection.",
       image: { kind: "repository-review-copy", sha256: "ab".repeat(32) },
       createdAt: "2026-01-01T00:00:00.000Z"
     });
@@ -24,6 +25,7 @@ describe("review handoff between Pages and Dropbox", () => {
       dryRun: true
     });
     expect(result.dryRun).toBe(true);
+    expect(submission.reviewerGuidance).toBe("Check the Fit 2 street intersection.");
     expect(result.path).toContain(`/review-submissions/${demoProject.id}/round-1-`);
     expect(fetchImplementation).not.toHaveBeenCalled();
   });

@@ -55,6 +55,7 @@ export default function App() {
   const [movingPoint, setMovingPoint] = useState<PointMove>();
   const [selectedEditId, setSelectedEditId] = useState<string>();
   const [selectedComparisonId, setSelectedComparisonId] = useState<string>();
+  const [reviewSuggestions, setReviewSuggestions] = useState("");
   const [comparisonDragSide, setComparisonDragSide] = useState<PointMove["side"]>("modern");
   const [nextPointRole, setNextPointRole] = useState<ControlPointRole>("fit");
   const [historicInteractionMode, setHistoricInteractionMode] =
@@ -128,6 +129,7 @@ export default function App() {
     setMovingPoint(undefined);
     setSelectedEditId(undefined);
     setSelectedComparisonId(undefined);
+    setReviewSuggestions("");
     setMode("edit");
   }, [activeProject, localReviewActive]);
 
@@ -649,6 +651,8 @@ export default function App() {
             />
             <PointDataDownload
               project={activeProject}
+              reviewSuggestions={reviewSuggestions}
+              onReviewSuggestionsChange={setReviewSuggestions}
               controlPoints={controlPoints}
               analysis={analysis}
               issueNumber={activeIssueNumber}
@@ -707,9 +711,16 @@ export default function App() {
               onMove={startPointMove}
               onDragSideChange={setComparisonDragSide}
             />
+          </aside>
+          <aside
+            className="review-sidebar comparison-review-sidebar"
+            aria-label="Quality assurance and sharing"
+          >
             <QaPanel analysis={analysis} />
             <PointDataDownload
               project={activeProject}
+              reviewSuggestions={reviewSuggestions}
+              onReviewSuggestionsChange={setReviewSuggestions}
               controlPoints={controlPoints}
               analysis={analysis}
               issueNumber={activeIssueNumber}
@@ -791,6 +802,8 @@ export default function App() {
             <QaPanel analysis={analysis} />
             <PointDataDownload
               project={activeProject}
+              reviewSuggestions={reviewSuggestions}
+              onReviewSuggestionsChange={setReviewSuggestions}
               controlPoints={controlPoints}
               analysis={analysis}
               issueNumber={activeIssueNumber}

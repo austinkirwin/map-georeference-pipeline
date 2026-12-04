@@ -85,9 +85,12 @@ those points are lost when the page reloads or the tab closes. A reviewer may
 download completed point pairs and provisional analysis as a draft JSON for
 sharing. The download does not include or upload the image; coordinates and
 notes may be sensitive, and the file should be reviewed before sharing. The
-picker cannot import the JSON. It does not currently copy an Issue-formatted
-landmark record or produce a reviewed processing manifest; a complete reviewed
-record must be prepared separately before processing.
+picker cannot import the JSON or produce a reviewed processing manifest; a
+complete reviewed record must be prepared separately before processing.
+For information suitable for the Issue's visibility, **Copy Issue review
+request** prepares a textual record with reviewer suggestions for manual
+pasting; it does not post the record or run Codex. A public Issue exposes
+the pasted coordinates and notes publicly, and the map image is not included.
 
 **Compare points** shows enabled points' predicted historic and selected modern
 locations and the connecting residual. The residuals are EPSG:3857 projected
@@ -137,9 +140,9 @@ The workflow runs only when a trusted collaborator manually dispatches it from
 the default branch and checks its explicit run control. It selects the latest
 comment whose picker marker matches both the map and Issue, then produces a
 structured draft. A separate, opt-in job may post that draft back to the Issue.
-The model job has no GitHub write permission. Because the picker no longer
-copies a landmark record, this workflow requires a separately supplied
-compatible marker-bearing record in the Issue.
+The model job has no GitHub write permission. A reviewer can prepare a
+marker-bearing record in the picker and manually paste it into an Issue when
+the data is appropriate for that Issue's visibility.
 
 This is a review aid, not an automated approval mechanism. It must not trigger
 from raw Issue text, close an Issue, apply labels, create a manifest, or assert
