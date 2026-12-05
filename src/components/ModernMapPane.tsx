@@ -647,49 +647,6 @@ export function ModernMapPane({
         {toolbarContent}
         {showOverlay ? (
           <>
-            <div className="overlay-suggestion-controls">
-              <button
-                className={placingSuggestion ? "primary-button" : "text-button"}
-                aria-pressed={placingSuggestion}
-                disabled={!suggestionEditingEnabled || !historicTransform || !overlayReady}
-                onClick={() => setPlacingSuggestion((value) => !value)}
-                type="button"
-              >
-                Place suggestion pins
-              </button>{" "}
-              <button
-                className="text-button"
-                disabled={
-                  !suggestionEditingEnabled ||
-                  !historicTransform ||
-                  !overlayReady ||
-                  Boolean(editingSuggestion)
-                }
-                onClick={() => {
-                  const center = mapRef.current?.getCenter().wrap();
-                  if (center)
-                    startSuggestion({
-                      longitude: center.lng,
-                      latitude: center.lat,
-                      crs: "EPSG:4326"
-                    });
-                }}
-                type="button"
-              >
-                Pin map center
-              </button>
-              <p className="panel-note">
-                Select Place suggestion pins, then click the historic image in the overlay. Select a
-                red numbered pin to edit or delete its comment. Pin map center is available for
-                keyboard use. Pins follow the current provisional fit; recheck their locations when
-                the image or fit changes. Repository notes stay in this browser profile; local-image
-                notes stay in this tab.
-              </p>
-              <p className="panel-note" role="status">
-                {suggestionMessage ||
-                  `${suggestionPins.length} of ${MAX_SUGGESTION_PINS} pins saved.`}
-              </p>
-            </div>
             <button
               className="text-button"
               disabled={!overlayReady || downloading || Boolean(overlayError)}
@@ -710,98 +667,184 @@ export function ModernMapPane({
           </>
         ) : null}
       </div>
-      <div
-        className="modern-map-stage"
-        ref={stageRef}
-        style={{ aspectRatio: viewportAspectRatio, position: "relative", overflow: "hidden" }}
-      >
-        <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
-        {showOverlay
-          ? suggestionPins.map((pin, index) => {
-              const position = pinPosition(pin);
-              if (!position) return null;
-              return (
-                <button
-                  key={pin.id}
-                  type="button"
-                  className="suggestion-pin"
-                  style={{ left: position.x, top: position.y }}
-                  aria-label={`Edit suggestion pin ${index + 1}`}
-                  title={`Suggestion ${index + 1}`}
-                  disabled={
-                    !suggestionEditingEnabled ||
-                    Boolean(editingSuggestion && editingSuggestion.id !== pin.id)
-                  }
-                  onClick={() => onEditingSuggestionChange?.({ ...pin })}
-                >
-                  {index + 1}
-                </button>
-              );
-            })
-          : null}
-        {showOverlay &&
-        editingSuggestion &&
-        editorPoint &&
-        !suggestionPins.some((pin) => pin.id === editingSuggestion.id) ? (
-          <span
-            className="suggestion-pin"
-            aria-hidden="true"
-            style={{ left: editorPoint.x, top: editorPoint.y }}
-          >
-            {suggestionPins.length + 1}
-          </span>
-        ) : null}
-        {showOverlay && editingSuggestion && editorPoint ? (
-          <div
-            className="suggestion-editor"
-            style={{
-              left: editorLeft,
-              top: editorTop,
-              width: editorWidth,
-              maxHeight: Math.max(80, stageHeight - editorTop - 4)
-            }}
-          >
-            <label htmlFor="overlay-suggestion-comment">Suggestion at this location</label>
-            <textarea
-              id="overlay-suggestion-comment"
-              maxLength={2000}
-              autoFocus
-              value={editingSuggestion.comment}
-              onChange={(event) =>
-                onEditingSuggestionChange?.({ ...editingSuggestion, comment: event.target.value })
+      <div className={showOverlay ? "overlay-map-layout" : undefined}>
+        {showOverlay ? (
+          <aside className="overlay-suggestion-sidebar" aria-label="Map suggestions">
+            <h3>Map suggestions</h3>
+            <button
+              className={placingSuggestion ? "primary-button" : "text-button"}
+              aria-pressed={placingSuggestion}
+              disabled={!suggestionEditingEnabled || !historicTransform || !overlayReady}
+              onClick={() => setPlacingSuggestion((value) => !value)}
+              type="button"
+            >
+              Place suggestion pins
+            </button>
+            <button
+              className="text-button"
+              disabled={
+                !suggestionEditingEnabled ||
+                !historicTransform ||
+                !overlayReady ||
+                Boolean(editingSuggestion)
               }
-            />
-            <div className="suggestion-editor-actions">
-              {suggestionPins.some((pin) => pin.id === editingSuggestion.id) ? (
+              onClick={() => {
+                const center = mapRef.current?.getCenter().wrap();
+                if (center)
+                  startSuggestion({
+                    longitude: center.lng,
+                    latitude: center.lat,
+                    crs: "EPSG:4326"
+                  });
+              }}
+              type="button"
+            >
+              Pin map center
+            </button>
+            <p className="panel-note">
+              Place a pin on the historic image. Select a numbered suggestion below or on the map to
+              edit it. Pins follow the provisional fit; recheck them if the image or fit changes.
+              Repository notes stay in this browser profile; local-image notes stay in this tab.
+            </p>
+            <p className="panel-note" role="status">
+              {suggestionMessage ||
+                `${suggestionPins.length} of ${MAX_SUGGESTION_PINS} pins saved.`}
+            </p>
+            {suggestionPins.length === 0 ? (
+              <p className="panel-note">No suggestions yet.</p>
+            ) : (
+              <ol className="overlay-suggestion-list" aria-label="Saved suggestions">
+                {suggestionPins.map((pin, index) => (
+                  <li key={pin.id}>
+                    <button
+                      type="button"
+                      className="overlay-suggestion-item"
+                      disabled={!suggestionEditingEnabled || Boolean(editingSuggestion)}
+                      onClick={() => {
+                        const location = historicTransform
+                          ? fromWebMercator(
+                              applyAffineTransform(historicTransform, pin.historicPixel)
+                            )
+                          : undefined;
+                        if (
+                          location &&
+                          Number.isFinite(location.longitude) &&
+                          Number.isFinite(location.latitude)
+                        ) {
+                          mapRef.current?.jumpTo({
+                            center: [location.longitude, location.latitude]
+                          });
+                        }
+                        onEditingSuggestionChange?.({ ...pin });
+                      }}
+                    >
+                      <span className="overlay-suggestion-number" aria-hidden="true">
+                        {index + 1}
+                      </span>
+                      <span>
+                        <strong>Suggestion {index + 1}</strong>
+                        <span className="overlay-suggestion-comment">{pin.comment}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </aside>
+        ) : null}
+        <div
+          className="modern-map-stage"
+          ref={stageRef}
+          style={{ aspectRatio: viewportAspectRatio, position: "relative", overflow: "hidden" }}
+        >
+          <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
+          {showOverlay
+            ? suggestionPins.map((pin, index) => {
+                const position = pinPosition(pin);
+                if (!position) return null;
+                return (
+                  <button
+                    key={pin.id}
+                    type="button"
+                    className="suggestion-pin"
+                    style={{ left: position.x, top: position.y }}
+                    aria-label={`Edit suggestion pin ${index + 1}`}
+                    title={`Suggestion ${index + 1}`}
+                    disabled={
+                      !suggestionEditingEnabled ||
+                      Boolean(editingSuggestion && editingSuggestion.id !== pin.id)
+                    }
+                    onClick={() => onEditingSuggestionChange?.({ ...pin })}
+                  >
+                    {index + 1}
+                  </button>
+                );
+              })
+            : null}
+          {showOverlay &&
+          editingSuggestion &&
+          editorPoint &&
+          !suggestionPins.some((pin) => pin.id === editingSuggestion.id) ? (
+            <span
+              className="suggestion-pin"
+              aria-hidden="true"
+              style={{ left: editorPoint.x, top: editorPoint.y }}
+            >
+              {suggestionPins.length + 1}
+            </span>
+          ) : null}
+          {showOverlay && editingSuggestion && editorPoint ? (
+            <div
+              className="suggestion-editor"
+              style={{
+                left: editorLeft,
+                top: editorTop,
+                width: editorWidth,
+                maxHeight: Math.max(80, stageHeight - editorTop - 4)
+              }}
+            >
+              <label htmlFor="overlay-suggestion-comment">Suggestion at this location</label>
+              <textarea
+                id="overlay-suggestion-comment"
+                maxLength={2000}
+                autoFocus
+                value={editingSuggestion.comment}
+                onChange={(event) =>
+                  onEditingSuggestionChange?.({ ...editingSuggestion, comment: event.target.value })
+                }
+              />
+              <div className="suggestion-editor-actions">
+                {suggestionPins.some((pin) => pin.id === editingSuggestion.id) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteSuggestion?.(editingSuggestion.id);
+                      onEditingSuggestionChange?.(undefined);
+                    }}
+                  >
+                    Delete
+                  </button>
+                ) : null}
+                <button type="button" onClick={() => onEditingSuggestionChange?.(undefined)}>
+                  Cancel
+                </button>
                 <button
                   type="button"
+                  disabled={!editingSuggestion.comment.trim()}
                   onClick={() => {
-                    onDeleteSuggestion?.(editingSuggestion.id);
+                    onSaveSuggestion?.({
+                      ...editingSuggestion,
+                      comment: editingSuggestion.comment.trim()
+                    });
                     onEditingSuggestionChange?.(undefined);
                   }}
                 >
-                  Delete
+                  Save
                 </button>
-              ) : null}
-              <button type="button" onClick={() => onEditingSuggestionChange?.(undefined)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!editingSuggestion.comment.trim()}
-                onClick={() => {
-                  onSaveSuggestion?.({
-                    ...editingSuggestion,
-                    comment: editingSuggestion.comment.trim()
-                  });
-                  onEditingSuggestionChange?.(undefined);
-                }}
-              >
-                Save
-              </button>
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
       <div className="pane-footer">
         <span>Green = fit point (builds transform)</span>

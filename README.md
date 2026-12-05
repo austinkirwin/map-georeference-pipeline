@@ -123,12 +123,14 @@ overlay in the browser. It does not approve landmarks, close the Issue, or
 create a reviewed processing artifact. Local review images remain in the
 browser session.
 
-In **Overlay review**, select **Place suggestion pins**, then click a location
-within the historic scan on the overlaid map and write a comment. Alternatively,
-use **Pin map center**. Save the note, or select a numbered pin later to edit
-or delete it. Save or cancel an open note before sharing. The pin is tied to
-the original historic image using the current
-provisional fit. Recheck its position after changing the fit. A note can contain
+In **Overlay review**, use the sidebar to the left of the map to select
+**Place suggestion pins**, then click a location within the historic scan on
+the overlaid map and write a comment. Alternatively, use **Pin map center**.
+Saved pins and their comments appear in the sidebar, while numbered markers
+remain on the map. Select a sidebar entry or a map marker to edit or delete
+its note. Save or cancel an open note before sharing. The pin is tied to the
+original historic image using the current provisional fit. Recheck its position
+after changing the fit. A note can contain
 up to 2,000 characters, and a map can have up to 100 pins. When browser storage
 is available, saved repository-map pins remain in this browser profile for the
 map and Issue. Their comments are stored as entered, so do not put secrets in

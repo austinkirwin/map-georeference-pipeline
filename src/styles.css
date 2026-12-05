@@ -692,6 +692,82 @@ h2 {
   background: #d8e5e1;
 }
 
+.overlay-map-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+  margin: 0 1rem;
+}
+
+.overlay-map-layout .modern-map-stage {
+  min-width: 0;
+  margin: 0;
+}
+
+.overlay-suggestion-sidebar {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid #d8e2dc;
+  border-radius: 0.4rem;
+  background: #f7faf8;
+}
+
+.overlay-suggestion-sidebar h3,
+.overlay-suggestion-sidebar p {
+  margin: 0;
+}
+
+.overlay-suggestion-list {
+  display: grid;
+  gap: 0.4rem;
+  max-height: 24rem;
+  overflow-y: auto;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.overlay-suggestion-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid #c4ceca;
+  border-radius: 0.35rem;
+  background: white;
+  color: #173535;
+  text-align: left;
+  cursor: pointer;
+}
+
+.overlay-suggestion-item:disabled {
+  cursor: not-allowed;
+}
+
+.overlay-suggestion-number {
+  display: inline-flex;
+  flex: 0 0 1.5rem;
+  justify-content: center;
+  align-items: center;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #bb3d39;
+  color: white;
+  font-weight: 700;
+}
+
+.overlay-suggestion-comment {
+  display: block;
+  margin-top: 0.2rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+
 .historic-extent-button {
   display: block;
   max-width: calc(100% - 2rem);
@@ -1379,5 +1455,15 @@ td small {
 
   .pane-footer {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 620px) {
+  .overlay-map-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .overlay-suggestion-list {
+    max-height: 12rem;
   }
 }
