@@ -32,6 +32,9 @@ describe("offline dedicated review flow", () => {
         issueNumber: 12,
         round: 1,
         reviewerGuidance: "Please review Fit 2.",
+        suggestionPins: [
+          { id: "note-1", historicPixel: { x: 25, y: 75 }, comment: "Check this intersection." }
+        ],
         image: { kind: "repository-review-copy", sha256: imageHash },
         createdAt: "2026-01-01T00:00:00.000Z"
       });
@@ -177,6 +180,17 @@ describe("offline dedicated review flow", () => {
       expect(
         providerFetch.mock.calls.filter(([url]) => url.endsWith("/agents/sessions"))
       ).toHaveLength(1);
+      const createRequest = providerFetch.mock.calls.find(([url]) =>
+        url.endsWith("/agents/sessions")
+      );
+      const sent = JSON.parse(createRequest[1].body);
+      const draftFile = sent.environment.files.find((file) =>
+        file.path.endsWith("review-submission.json")
+      );
+      const deliveredDraft = JSON.parse(Buffer.from(draftFile.data, "base64").toString("utf8"));
+      expect(deliveredDraft.suggestionPins).toEqual([
+        { id: "note-1", historicPixel: { x: 25, y: 75 }, comment: "Check this intersection." }
+      ]);
       const chat = await getReviewChat(service, submissionId, browserFetch);
       expect(chat.kind).toBe("snapshot");
       expect(chat.snapshot.messages[0]).toMatchObject({

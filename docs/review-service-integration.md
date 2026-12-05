@@ -1,5 +1,32 @@
 # Review submission service: integration work in progress
 
+## Intended review loop
+
+The requested workflow is an iterative exchange, not a single approval:
+
+1. A person places initial fit and independent check landmarks in the Pages
+   picker and explicitly submits the initial attempt for AI review.
+2. A service authenticates the person and delivers the authorized map, point
+   data, and any pinned comments to a dedicated review session. After delivery
+   is confirmed, it attempts the Issue closure the person requested. The
+   service must report partial failures instead of presenting an uncertain
+   submission as complete.
+3. The AI assesses the attempt and proposes a revised alignment for human
+   review. A separately authorized writer opens a new Issue for that revision,
+   linking it to the earlier Issue, the specific source image and the review
+   round. The new Issue must make the proposed points, overlay and uncertainty
+   available to the picker without treating them as approved.
+4. The person opens the new Issue, inspects the proposed alignment, and places
+   location-specific suggestion pins or edits points. An explicit submission
+   sends that round to the review session and requests closure of its Issue;
+   the review cycle can then repeat. A human ultimately decides whether a
+   record is ready for later processing.
+
+**This loop is planned, not operational.** The existing **Done — review
+overlay** control only opens a local preview. It does not submit a review,
+close an Issue, run a visual model review, or open the next Issue. No connected
+Codex chat or automatic revised-Issue publisher is currently deployed.
+
 The intended flow starts when a reviewer explicitly chooses to submit the
 current draft and close its Issue. A service must authenticate the reviewer,
 verify their permission and the Issue-to-map association, durably save the
@@ -59,6 +86,11 @@ Before deployment, the service needs real, tested implementations of:
 5. A separate, narrowly scoped GitHub Issue writer with recorded user intent,
    a tested partial-failure/reconciliation path and human review of all
    proposed changes. The AI analysis job must not have Issue-write powers.
+6. A verifiable AI revision format and a way to load that revision in Pages;
+   image identity, point roles, uncertainty, parent Issue, and round must
+   remain linked. A separate authorized writer must create a single next-round
+   Issue only once the revision is available, and must handle retries and
+   partial failures without duplicating Issues. No such publisher is present.
 
 The current GitHub Actions text review and manual Dropbox handoff remain
 separate from this planned service. API access and a hosting environment must

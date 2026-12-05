@@ -3,6 +3,7 @@ import type { GeoreferenceAnalysis } from "./georeference";
 import { buildPointDataExport, redactExportText } from "./pointDataExport";
 import { MAX_REVIEW_GUIDANCE_LENGTH } from "./reviewSubmission";
 import { formatIssueLandmarkRecord } from "./reviewExports";
+import type { SuggestionPin } from "./suggestionPins";
 
 interface IssueReviewRequestInput {
   project: GeoreferenceProject;
@@ -10,6 +11,7 @@ interface IssueReviewRequestInput {
   analysis: GeoreferenceAnalysis;
   issueNumber: number;
   reviewerGuidance?: string;
+  suggestionPins?: SuggestionPin[];
 }
 
 /** Prepare an Issue comment for a human to review and post; this does not post it. */
@@ -18,7 +20,8 @@ export function buildIssueReviewRequest({
   points,
   analysis,
   issueNumber,
-  reviewerGuidance
+  reviewerGuidance,
+  suggestionPins = []
 }: IssueReviewRequestInput): string {
   if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) {
     throw new Error("A valid Issue number is required for an Issue review request.");
@@ -30,7 +33,7 @@ export function buildIssueReviewRequest({
     throw new Error(`Review suggestions must be at most ${MAX_REVIEW_GUIDANCE_LENGTH} characters.`);
   }
 
-  const exported = buildPointDataExport(project, points, analysis);
+  const exported = buildPointDataExport(project, points, analysis, undefined, suggestionPins);
   const safeProject = { ...project, title: escapeText(exported.map.title) };
   const safePoints: GroundControlPoint[] = exported.controlPoints.map((point) => ({
     ...point,
@@ -48,11 +51,16 @@ export function buildIssueReviewRequest({
   );
   const markerEnd = landmarkRecord.indexOf("\n");
   const suggestions = reviewerGuidance?.trim();
+  const pinLines = exported.suggestionPins.map(
+    (pin, index) =>
+      `- Pin ${index + 1}, historic image pixel (${pin.historicPixel.x}, ${pin.historicPixel.y}): ${escapeText(pin.comment).replaceAll("\n", " ")}`
+  );
   const section = [
     "",
     "## Reviewer suggestions for the textual review",
     "",
-    suggestions ? escapeText(suggestions) : "No additional suggestions supplied.",
+    suggestions ? escapeText(suggestions) : "No general suggestion supplied.",
+    ...(pinLines.length ? ["", "### Pinned map suggestions", "", ...pinLines] : []),
     "",
     "The image is not included in this request. The current automated review assesses text only.",
     "Modern coordinates are longitude and latitude in WGS84 (EPSG:4326).",
@@ -63,7 +71,9 @@ export function buildIssueReviewRequest({
     landmarkRecord.slice(0, markerEnd) + "\n" + section + landmarkRecord.slice(markerEnd);
   // The existing workflow only reads the first 16,000 characters of an Issue comment.
   if (result.length > 16000) {
-    throw new Error("The review request exceeds the 16,000-character Issue review limit.");
+    throw new Error(
+      "The review request exceeds the 16,000-character Issue review limit. Shorten or remove some pin comments and try again."
+    );
   }
   return result;
 }

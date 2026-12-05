@@ -15,6 +15,53 @@ function positiveInteger(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
+// Pin positions are source-image pixels, not geographic coordinates. Comments
+// remain untrusted text wherever a draft is displayed or sent for analysis.
+function validSuggestionPins(pins, map) {
+  if (pins === undefined) return true;
+  if (!Array.isArray(pins) || pins.length > 100) return false;
+  if (pins.length === 0) return true;
+  if (!positiveInteger(map.widthPx) || !positiveInteger(map.heightPx)) return false;
+  const ids = new Set();
+  for (const pin of pins) {
+    if (
+      !record(pin) ||
+      typeof pin.id !== "string" ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(pin.id) ||
+      ids.has(pin.id) ||
+      !record(pin.historicPixel) ||
+      !Number.isFinite(pin.historicPixel.x) ||
+      !Number.isFinite(pin.historicPixel.y) ||
+      pin.historicPixel.x < 0 ||
+      pin.historicPixel.y < 0 ||
+      pin.historicPixel.x > map.widthPx ||
+      pin.historicPixel.y > map.heightPx ||
+      typeof pin.comment !== "string" ||
+      !pin.comment.trim() ||
+      pin.comment.length > 2000
+    )
+      return false;
+    ids.add(pin.id);
+  }
+  return true;
+}
+
+function matchingPinCopies(first, second) {
+  if (first === undefined || second === undefined) return true;
+  return (
+    first.length === second.length &&
+    first.every((pin, index) => {
+      const other = second[index];
+      return (
+        pin.id === other.id &&
+        pin.historicPixel.x === other.historicPixel.x &&
+        pin.historicPixel.y === other.historicPixel.y &&
+        pin.comment === other.comment
+      );
+    })
+  );
+}
+
 /** Validate the submission without trusting any map metadata as a path or command. */
 export function validateReviewSubmission(bytes) {
   if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > MAX_SUBMISSION_BYTES) {
@@ -44,6 +91,9 @@ export function validateReviewSubmission(bytes) {
     !record(draft.pointData.map) ||
     draft.pointData.map.id !== draft.mapId ||
     !Array.isArray(draft.pointData.controlPoints) ||
+    !validSuggestionPins(draft.suggestionPins, draft.pointData.map) ||
+    !validSuggestionPins(draft.pointData.suggestionPins, draft.pointData.map) ||
+    !matchingPinCopies(draft.suggestionPins, draft.pointData.suggestionPins) ||
     !record(draft.image) ||
     !["repository-review-copy", "local-review-copy"].includes(draft.image.kind) ||
     !(draft.image.sha256 === null || /^[a-f0-9]{64}$/i.test(draft.image.sha256))

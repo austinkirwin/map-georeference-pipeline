@@ -1,25 +1,26 @@
 import { useEffect, useId, useState } from "react";
 import type { GeoreferenceProject, GroundControlPoint } from "../domain/types";
 import type { GeoreferenceAnalysis } from "../lib/georeference";
-import { buildPointDataExport } from "../lib/pointDataExport";
+import { buildPointDataExport, SUGGESTION_REDACTION_LENGTH_ERROR } from "../lib/pointDataExport";
 import { buildIssueReviewRequest } from "../lib/issueReviewRequest";
 import {
   buildReviewSubmission,
-  MAX_REVIEW_GUIDANCE_LENGTH,
+  REVIEW_SUBMISSION_SIZE_ERROR,
   reviewSubmissionFileName
 } from "../lib/reviewSubmission";
+import type { SuggestionPin } from "../lib/suggestionPins";
 
 interface PointDataDownloadProps {
   project: GeoreferenceProject;
   controlPoints: GroundControlPoint[];
   analysis: GeoreferenceAnalysis;
   hasPendingPoint?: boolean;
+  hasPendingSuggestion?: boolean;
   isMovePending?: boolean;
   disabled?: boolean;
   issueNumber?: number;
   localReviewActive?: boolean;
-  reviewSuggestions: string;
-  onReviewSuggestionsChange: (value: string) => void;
+  suggestionPins: SuggestionPin[];
 }
 
 export function PointDataDownload({
@@ -27,12 +28,12 @@ export function PointDataDownload({
   controlPoints,
   analysis,
   hasPendingPoint = false,
+  hasPendingSuggestion = false,
   isMovePending = false,
   disabled = false,
   issueNumber,
   localReviewActive = false,
-  reviewSuggestions,
-  onReviewSuggestionsChange
+  suggestionPins
 }: PointDataDownloadProps) {
   const [message, setMessage] = useState("");
   const [submissionMessage, setSubmissionMessage] = useState("");
@@ -48,10 +49,16 @@ export function PointDataDownload({
   }, [issueNumber, project.id]);
 
   function downloadPointData() {
-    if (disabled || controlPoints.length === 0 || isMovePending) return;
+    if (disabled || controlPoints.length === 0 || isMovePending || hasPendingSuggestion) return;
     let objectUrl: string | undefined;
     try {
-      const data = buildPointDataExport(project, controlPoints, analysis);
+      const data = buildPointDataExport(
+        project,
+        controlPoints,
+        analysis,
+        undefined,
+        suggestionPins
+      );
       objectUrl = URL.createObjectURL(
         new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })
       );
@@ -65,14 +72,25 @@ export function PointDataDownload({
       window.setTimeout(() => URL.revokeObjectURL(urlToRelease), 1000);
       objectUrl = undefined;
       setMessage("Point data downloaded. Share the source image separately for map review.");
-    } catch {
+    } catch (error) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
-      setMessage("The point data could not be downloaded. Please try again.");
+      setMessage(
+        error instanceof Error && error.message === SUGGESTION_REDACTION_LENGTH_ERROR
+          ? SUGGESTION_REDACTION_LENGTH_ERROR
+          : "The point data could not be downloaded. Please try again."
+      );
     }
   }
 
   async function downloadReviewSubmission() {
-    if (disabled || controlPoints.length === 0 || isMovePending || preparing) return;
+    if (
+      disabled ||
+      controlPoints.length === 0 ||
+      isMovePending ||
+      hasPendingSuggestion ||
+      preparing
+    )
+      return;
     const issueInput = submissionIssue.trim();
     if (
       issueInput &&
@@ -111,7 +129,7 @@ export function PointDataDownload({
         analysis,
         issueNumber: issueInput ? Number(issueInput) : undefined,
         round: Number(round),
-        reviewerGuidance: reviewSuggestions,
+        suggestionPins,
         image: { kind: localReviewActive ? "local-review-copy" : "repository-review-copy", sha256 }
       });
       objectUrl = URL.createObjectURL(
@@ -131,16 +149,28 @@ export function PointDataDownload({
           ? "Draft downloaded with a review-image checksum. The map image is separate; nothing was uploaded."
           : "Draft downloaded without an image checksum. Verify the review image separately; nothing was uploaded."
       );
-    } catch {
+    } catch (error) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
-      setSubmissionMessage("The review submission could not be prepared. Please try again.");
+      setSubmissionMessage(
+        error instanceof Error &&
+          [REVIEW_SUBMISSION_SIZE_ERROR, SUGGESTION_REDACTION_LENGTH_ERROR].includes(error.message)
+          ? error.message
+          : "The review submission could not be prepared. Please try again."
+      );
     } finally {
       setPreparing(false);
     }
   }
 
   async function prepareIssueReviewRequest() {
-    if (disabled || controlPoints.length === 0 || isMovePending || preparing) return;
+    if (
+      disabled ||
+      controlPoints.length === 0 ||
+      isMovePending ||
+      hasPendingSuggestion ||
+      preparing
+    )
+      return;
     const issueInput = submissionIssue.trim();
     if (!/^[1-9]\d*$/.test(issueInput) || !Number.isSafeInteger(Number(issueInput))) {
       setIssueRequestMessage("Enter the Issue number before preparing a request.");
@@ -153,7 +183,7 @@ export function PointDataDownload({
         points: controlPoints,
         analysis,
         issueNumber: Number(issueInput),
-        reviewerGuidance: reviewSuggestions
+        suggestionPins
       });
     } catch (error) {
       setIssueRequestMessage(
@@ -198,12 +228,17 @@ export function PointDataDownload({
       {isMovePending ? (
         <p className="panel-note">Finish or cancel the active point move before downloading.</p>
       ) : null}
+      {hasPendingSuggestion ? (
+        <p className="panel-note" role="status">
+          Save or cancel the open map suggestion before downloading or copying a review.
+        </p>
+      ) : null}
       {disabled ? (
         <p className="panel-note">Open a map successfully before downloading point data.</p>
       ) : null}
       <button
         className="text-button"
-        disabled={disabled || controlPoints.length === 0 || isMovePending}
+        disabled={disabled || controlPoints.length === 0 || isMovePending || hasPendingSuggestion}
         onClick={downloadPointData}
         type="button"
       >
@@ -246,26 +281,21 @@ export function PointDataDownload({
         type="text"
         value={round}
       />
-      <label className="field-label" htmlFor={roundFieldId + "-guidance"}>
-        Review suggestions for Codex (optional)
-      </label>
-      <textarea
-        id={roundFieldId + "-guidance"}
-        disabled={preparing}
-        maxLength={MAX_REVIEW_GUIDANCE_LENGTH}
-        onChange={(event) => onReviewSuggestionsChange(event.target.value)}
-        placeholder="For example: check whether Fit 2 matches 52nd and Kalamazoo."
-        rows={3}
-        value={reviewSuggestions}
-      />
       <p className="panel-note">
-        Suggestions stay in this browser session and are saved as text in the downloaded draft. Omit
-        secrets and private links, and review the file before sharing. No AI review is started
-        automatically.
+        {suggestionPins.length} saved map{" "}
+        {suggestionPins.length === 1 ? "suggestion" : "suggestions"} will be included with
+        image-pixel coordinates. Omit secrets and private links, and review the file before sharing.
+        No AI review is started automatically.
       </p>
       <button
         className="text-button"
-        disabled={disabled || controlPoints.length === 0 || isMovePending || preparing}
+        disabled={
+          disabled ||
+          controlPoints.length === 0 ||
+          isMovePending ||
+          hasPendingSuggestion ||
+          preparing
+        }
         onClick={() => void downloadReviewSubmission()}
         type="button"
       >
@@ -284,7 +314,13 @@ export function PointDataDownload({
       </p>
       <button
         className="text-button"
-        disabled={disabled || controlPoints.length === 0 || isMovePending || preparing}
+        disabled={
+          disabled ||
+          controlPoints.length === 0 ||
+          isMovePending ||
+          hasPendingSuggestion ||
+          preparing
+        }
         onClick={() => void prepareIssueReviewRequest()}
         type="button"
       >

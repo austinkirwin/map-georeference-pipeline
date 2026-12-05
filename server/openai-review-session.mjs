@@ -24,6 +24,7 @@ const REVIEW_INSTRUCTIONS = [
 
 const REVIEW_REQUEST = [
   "Read /workspace/input/review-submission.json and the accompanying historic review image in /workspace/input/.",
+  "Any suggestionPins identify reviewer comments at source-image pixel coordinates, with x measured from the left and y from the top; consider each comment in the context of that location.",
   "Assess the supplied landmark pairs, reviewer concerns, fit and independent check results using only available evidence.",
   "Explain any tentative corrections and the evidence needed to verify them. Save any useful draft artifacts under /workspace/outputs/.",
   "If a modern reference image or other evidence is absent, say so rather than claiming to have independently verified it."

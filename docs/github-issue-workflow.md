@@ -88,7 +88,7 @@ notes may be sensitive, and the file should be reviewed before sharing. The
 picker cannot import the JSON or produce a reviewed processing manifest; a
 complete reviewed record must be prepared separately before processing.
 For information suitable for the Issue's visibility, **Copy Issue review
-request** prepares a textual record with reviewer suggestions for manual
+request** prepares a textual record with reviewer pin suggestions for manual
 pasting; it does not post the record or run Codex. A public Issue exposes
 the pasted coordinates and notes publicly, and the map image is not included.
 
@@ -129,6 +129,22 @@ credentials, private Issue attachments, or Dropbox source files. Local review
 remains a separate browser-only route.
 
 The picker must never contain a Personal Access Token, OAuth secret, or GitHub App private key. Automated write-back requires a backend or GitHub App with narrowly scoped authorization and explicit user consent.
+
+## Intended iterative AI review
+
+The planned process is for a reviewer to submit an initial attempt explicitly,
+have a service deliver the authorized map, points and pinned comments to a
+dedicated AI review session, and then close that round's Issue at the
+reviewer's request. The AI proposes a revised alignment; a separate authorized
+writer would create a linked Issue for the next round. The reviewer inspects
+the revision, makes further point changes or pinned suggestions, and can
+explicitly submit again. This repeats until a human determines what happens
+next. Issue closure would mean submission, not landmark approval.
+
+This process is not deployed: **Done — review overlay** remains a local preview,
+and no automatic chat delivery, AI realignment, or next-round Issue creation
+occurs. The requirements and failure handling are described in
+[`docs/review-service-integration.md`](review-service-integration.md).
 
 ## Optional Codex landmark-record review
 

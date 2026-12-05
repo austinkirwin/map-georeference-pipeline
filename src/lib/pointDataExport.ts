@@ -1,5 +1,13 @@
 import type { GeoreferenceProject, GroundControlPoint, SourceCitation } from "../domain/types";
 import type { GeoreferenceAnalysis } from "./georeference";
+import {
+  MAX_SUGGESTION_COMMENT_LENGTH,
+  validateSuggestionPins,
+  type SuggestionPin
+} from "./suggestionPins";
+
+export const SUGGESTION_REDACTION_LENGTH_ERROR =
+  "A suggestion is too long after redaction. Shorten the comment and try again.";
 
 /**
  * A shareable draft of completed point pairs. The source image and runtime
@@ -10,9 +18,19 @@ export function buildPointDataExport(
   project: GeoreferenceProject,
   points: GroundControlPoint[],
   analysis: GeoreferenceAnalysis,
-  exportedAt = new Date().toISOString()
+  exportedAt = new Date().toISOString(),
+  suggestionPins: SuggestionPin[] = []
 ) {
   const map = project.historicMap;
+  const safePins = validateSuggestionPins(suggestionPins, map.widthPx, map.heightPx).map((pin) => ({
+    ...pin,
+    comment: safeText(pin.comment)
+  }));
+  // Redaction can expand text (e.g. token=x -> token=[redacted]). Reject a
+  // result the receiver would refuse instead of exporting an unusable draft.
+  if (safePins.some((pin) => pin.comment.length > MAX_SUGGESTION_COMMENT_LENGTH)) {
+    throw new Error(SUGGESTION_REDACTION_LENGTH_ERROR);
+  }
   return {
     format: "map-georeference-point-data",
     version: "1.0",
@@ -35,6 +53,7 @@ export function buildPointDataExport(
       historic: "Image pixels from top-left origin; x increases right, y increases down.",
       modern: "Longitude and latitude in the CRS stated for each point."
     },
+    suggestionPins: safePins,
     controlPoints: points.map((point) => ({
       id: safeText(point.id),
       label: safeText(point.label),

@@ -56,6 +56,30 @@ describe("Dropbox review submission", () => {
     expect(() => validateReviewSubmission(Buffer.alloc(MAX_SUBMISSION_BYTES + 1))).toThrow("1 MiB");
   });
 
+  it("validates pin locations, comments and consistent copies against the source image", () => {
+    const pin = { id: "note-1", historicPixel: { x: 25, y: 75 }, comment: "Check this road." };
+    const withPins = {
+      ...draft,
+      suggestionPins: [pin],
+      pointData: {
+        ...draft.pointData,
+        map: { id: "sample-map", widthPx: 100, heightPx: 100 },
+        suggestionPins: [pin]
+      }
+    };
+    expect(validateReviewSubmission(bytes(withPins))).toMatchObject({ mapId: "sample-map" });
+    for (const invalid of [
+      { ...withPins, suggestionPins: [{ ...pin, historicPixel: { x: 101, y: 75 } }] },
+      { ...withPins, suggestionPins: [{ ...pin, comment: " " }] },
+      { ...withPins, suggestionPins: [{ ...pin, id: "../bad" }] },
+      { ...withPins, suggestionPins: [pin, pin] },
+      { ...withPins, suggestionPins: [{ ...pin, comment: "different" }] },
+      { ...withPins, suggestionPins: Array.from({ length: 101 }, () => pin) }
+    ])
+      expect(() => validateReviewSubmission(bytes(invalid))).toThrow();
+    expect(() => validateReviewSubmission(bytes(draft))).not.toThrow();
+  });
+
   it("rejects folder traversal or a configured intake overlapping the review output", () => {
     const submission = validateReviewSubmission(bytes());
     const path = (reviewRoot, intakeRoot) =>

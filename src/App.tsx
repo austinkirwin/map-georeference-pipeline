@@ -23,6 +23,7 @@ import { historicOverlayCorners } from "./lib/historicOverlay";
 import { resolveComparisonPointDrop } from "./lib/comparisonPointDrop";
 import { moveControlPoint } from "./lib/controlPointMoves";
 import { calculateResidualVectors } from "./lib/residualVectors";
+import { validateSuggestionPins, type SuggestionPin } from "./lib/suggestionPins";
 import type { HistoricOverlayStyle } from "./lib/overlayTransparency";
 import {
   getIssueContext,
@@ -40,6 +41,7 @@ export default function App() {
   const [mode, setMode] = useState<WorkspaceMode>("edit");
   const [activeProject, setActiveProject] = useState<GeoreferenceProject>(demoProject);
   const [requestedMapId, setRequestedMapId] = useState(initialIssueContext.mapId);
+  const [mapLoadRevision, setMapLoadRevision] = useState(0);
   const [activeIssueNumber, setActiveIssueNumber] = useState(initialIssueContext.issueNumber);
   const [localReviewActive, setLocalReviewActive] = useState(false);
   const [localImageUrl, setLocalImageUrl] = useState<string>();
@@ -55,7 +57,9 @@ export default function App() {
   const [movingPoint, setMovingPoint] = useState<PointMove>();
   const [selectedEditId, setSelectedEditId] = useState<string>();
   const [selectedComparisonId, setSelectedComparisonId] = useState<string>();
-  const [reviewSuggestions, setReviewSuggestions] = useState("");
+  const [suggestionPins, setSuggestionPins] = useState<SuggestionPin[]>([]);
+  const [editingSuggestion, setEditingSuggestion] = useState<SuggestionPin>();
+  const [hydratedSuggestionKey, setHydratedSuggestionKey] = useState("");
   const [comparisonDragSide, setComparisonDragSide] = useState<PointMove["side"]>("modern");
   const [nextPointRole, setNextPointRole] = useState<ControlPointRole>("fit");
   const [historicInteractionMode, setHistoricInteractionMode] =
@@ -108,7 +112,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [requestedMapId]);
+  }, [requestedMapId, mapLoadRevision]);
 
   useEffect(() => {
     return () => {
@@ -129,9 +133,61 @@ export default function App() {
     setMovingPoint(undefined);
     setSelectedEditId(undefined);
     setSelectedComparisonId(undefined);
-    setReviewSuggestions("");
     setMode("edit");
   }, [activeProject, localReviewActive]);
+
+  const suggestionKey = suggestionStorageKey(activeProject, activeIssueNumber);
+  const suggestionIdentity =
+    suggestionKey +
+    ":" +
+    activeProject.historicMap.widthPx +
+    "x" +
+    activeProject.historicMap.heightPx +
+    (localReviewActive ? ":local:" + activeProject.historicMap.rawImageUrl : ":repository");
+  useEffect(() => {
+    if (!editingSuggestion) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [editingSuggestion]);
+  useEffect(() => {
+    let pins: SuggestionPin[] = [];
+    if (!localReviewActive) {
+      try {
+        const saved = window.localStorage.getItem(suggestionKey);
+        if (saved)
+          pins = validateSuggestionPins(
+            JSON.parse(saved),
+            activeProject.historicMap.widthPx,
+            activeProject.historicMap.heightPx
+          );
+      } catch {
+        // Invalid or unavailable browser storage must not load another map's notes.
+      }
+    }
+    setSuggestionPins(pins);
+    setEditingSuggestion(undefined);
+    setHydratedSuggestionKey(suggestionIdentity);
+  }, [
+    suggestionIdentity,
+    suggestionKey,
+    localReviewActive,
+    activeProject.historicMap.widthPx,
+    activeProject.historicMap.heightPx
+  ]);
+
+  useEffect(() => {
+    if (!localReviewActive && hydratedSuggestionKey === suggestionIdentity) {
+      try {
+        window.localStorage.setItem(suggestionKey, JSON.stringify(suggestionPins));
+      } catch {
+        /* Browser storage may be unavailable. */
+      }
+    }
+  }, [suggestionIdentity, suggestionKey, hydratedSuggestionKey, suggestionPins, localReviewActive]);
 
   const analysis = useMemo(
     () =>
@@ -214,7 +270,9 @@ export default function App() {
             : "Move around the historic scan, then switch to Place points to finish the move."
           : nextMode === "place"
             ? "Historic map point placement is enabled. Scroll to zoom, then click a landmark."
-            : "Historic map navigation is enabled. Scroll to zoom, then drag or use the arrow keys to move around the scan."
+            : nextMode === "suggest"
+              ? "Click the historic map to add a suggestion pin, then save its comment."
+              : "Historic map navigation is enabled. Scroll to zoom, then drag or use the arrow keys to move around the scan."
     );
   }
 
@@ -426,9 +484,16 @@ export default function App() {
   }
 
   function handleOpenRepositoryMap(input: { mapId: string; issueNumber?: number }) {
+    if (
+      editingSuggestion &&
+      !window.confirm("Discard the unsaved suggestion before opening another map?")
+    )
+      return;
     setMovingPoint(undefined);
+    setEditingSuggestion(undefined);
     setLocalImageUrl(undefined);
     setRequestedMapId(input.mapId);
+    setMapLoadRevision((revision) => revision + 1);
     setActiveIssueNumber(input.issueNumber);
     setLocalReviewActive(false);
     setMapLoadState("loading");
@@ -437,6 +502,11 @@ export default function App() {
   }
 
   async function handleOpenLocalReview(input: { file: File; issueNumber?: number }) {
+    if (
+      editingSuggestion &&
+      !window.confirm("Discard the unsaved suggestion before opening another map?")
+    )
+      return;
     const imageUrl = URL.createObjectURL(input.file);
     setNotice("Preparing the private local review copy in this browser session.");
     try {
@@ -541,6 +611,12 @@ export default function App() {
       <p className="notice" role="status">
         {notice}
       </p>
+      {editingSuggestion && mode !== "edit" ? (
+        <p className="notice" role="status">
+          You have an unsaved suggestion. Return to Side-by-side edit and save or cancel it before
+          sharing.
+        </p>
+      ) : null}
 
       {showLauncher ? (
         <PrivateReviewLauncher
@@ -589,6 +665,7 @@ export default function App() {
           <div className="edit-workspace">
             <div className="map-pair">
               <HistoricMapPane
+                key={suggestionIdentity}
                 controlPoints={controlPoints}
                 interactionMode={historicInteractionMode}
                 map={activeProject.historicMap}
@@ -599,6 +676,7 @@ export default function App() {
                 pointDragEnabled={
                   !pendingHistoricPoint &&
                   !movingPoint &&
+                  historicInteractionMode !== "suggest" &&
                   mapLoadState !== "loading" &&
                   mapLoadState !== "error"
                 }
@@ -608,6 +686,24 @@ export default function App() {
                 onPick={handleHistoricPick}
                 onPointRoleChange={setNextPointRole}
                 pendingPoint={pendingHistoricPoint}
+                suggestionPins={suggestionPins}
+                editingSuggestion={editingSuggestion}
+                onEditingSuggestionChange={setEditingSuggestion}
+                suggestionEditingEnabled={
+                  mapLoadState !== "loading" &&
+                  mapLoadState !== "error" &&
+                  hydratedSuggestionKey === suggestionIdentity
+                }
+                onSaveSuggestion={(pin) =>
+                  setSuggestionPins((pins) =>
+                    pins.some((item) => item.id === pin.id)
+                      ? pins.map((item) => (item.id === pin.id ? pin : item))
+                      : [...pins, pin]
+                  )
+                }
+                onDeleteSuggestion={(id) =>
+                  setSuggestionPins((pins) => pins.filter((pin) => pin.id !== id))
+                }
               />
               <ModernMapPane
                 controlPoints={controlPoints}
@@ -651,8 +747,8 @@ export default function App() {
             />
             <PointDataDownload
               project={activeProject}
-              reviewSuggestions={reviewSuggestions}
-              onReviewSuggestionsChange={setReviewSuggestions}
+              suggestionPins={suggestionPins}
+              hasPendingSuggestion={Boolean(editingSuggestion)}
               controlPoints={controlPoints}
               analysis={analysis}
               issueNumber={activeIssueNumber}
@@ -719,8 +815,8 @@ export default function App() {
             <QaPanel analysis={analysis} />
             <PointDataDownload
               project={activeProject}
-              reviewSuggestions={reviewSuggestions}
-              onReviewSuggestionsChange={setReviewSuggestions}
+              suggestionPins={suggestionPins}
+              hasPendingSuggestion={Boolean(editingSuggestion)}
               controlPoints={controlPoints}
               analysis={analysis}
               issueNumber={activeIssueNumber}
@@ -802,8 +898,8 @@ export default function App() {
             <QaPanel analysis={analysis} />
             <PointDataDownload
               project={activeProject}
-              reviewSuggestions={reviewSuggestions}
-              onReviewSuggestionsChange={setReviewSuggestions}
+              suggestionPins={suggestionPins}
+              hasPendingSuggestion={Boolean(editingSuggestion)}
               controlPoints={controlPoints}
               analysis={analysis}
               issueNumber={activeIssueNumber}
@@ -841,6 +937,22 @@ export default function App() {
 
 function storageKeyFor(projectId: string): string {
   return "map-georeference-pipeline.control-points.v1." + projectId;
+}
+
+function suggestionStorageKey(project: GeoreferenceProject, issueNumber?: number): string {
+  const map = project.historicMap;
+  return (
+    "map-georeference-pipeline.suggestion-pins.v1." +
+    project.id +
+    "." +
+    (issueNumber ?? "no-issue") +
+    "." +
+    map.widthPx +
+    "x" +
+    map.heightPx +
+    "." +
+    encodeURIComponent(map.rawImageUrl)
+  );
 }
 
 function readStoredControlPoints(project: GeoreferenceProject): GroundControlPoint[] {

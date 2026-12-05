@@ -1,8 +1,13 @@
 import type { GeoreferenceProject, GroundControlPoint } from "../domain/types";
 import type { GeoreferenceAnalysis } from "./georeference";
 import { buildPointDataExport, redactExportText } from "./pointDataExport";
+import type { SuggestionPin } from "./suggestionPins";
 
 export const MAX_REVIEW_GUIDANCE_LENGTH = 2000;
+// Leave space for HTTP request metadata under the service's 1 MiB body limit.
+export const MAX_REVIEW_SUBMISSION_BYTES = 900 * 1024;
+export const REVIEW_SUBMISSION_SIZE_ERROR =
+  "The review draft is too large. Shorten or remove some pin comments and try again.";
 
 interface ReviewSubmissionInput {
   project: GeoreferenceProject;
@@ -12,6 +17,7 @@ interface ReviewSubmissionInput {
   round: number;
   image: { kind: "repository-review-copy" | "local-review-copy"; sha256?: string };
   reviewerGuidance?: string;
+  suggestionPins?: SuggestionPin[];
   createdAt?: string;
 }
 
@@ -24,6 +30,7 @@ export function buildReviewSubmission({
   round,
   image,
   reviewerGuidance,
+  suggestionPins = [],
   createdAt = new Date().toISOString()
 }: ReviewSubmissionInput) {
   assertMapId(project.id);
@@ -47,7 +54,8 @@ export function buildReviewSubmission({
     throw new Error(`Review suggestions must be at most ${MAX_REVIEW_GUIDANCE_LENGTH} characters.`);
   }
   const guidance = reviewerGuidance?.trim();
-  return {
+  const pointData = buildPointDataExport(project, points, analysis, createdAt, suggestionPins);
+  const submission = {
     format: "map-georeference-review-submission",
     version: "1.0",
     status: "draft",
@@ -56,13 +64,20 @@ export function buildReviewSubmission({
     round,
     createdAt,
     ...(guidance ? { reviewerGuidance: redactExportText(guidance) } : {}),
+    suggestionPins: pointData.suggestionPins,
     image: {
       kind: image.kind,
       sha256: image.sha256?.toLowerCase() ?? null,
       note: "Image is not included; share an authorized copy separately. The digest, when provided, describes bytes fetched when this draft was prepared, which may differ from a previously displayed image."
     },
-    pointData: buildPointDataExport(project, points, analysis, createdAt)
+    pointData
   };
+  if (
+    new TextEncoder().encode(JSON.stringify(submission)).byteLength > MAX_REVIEW_SUBMISSION_BYTES
+  ) {
+    throw new Error(REVIEW_SUBMISSION_SIZE_ERROR);
+  }
+  return submission;
 }
 
 export function reviewSubmissionFileName(mapId: string, round: number): string {

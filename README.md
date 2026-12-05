@@ -96,6 +96,16 @@ the view; stored historic coordinates remain in the map's native pixel space.
 Keyboard users can focus the scan in **Move around** mode and pan with the
 arrow keys; hold Shift for a larger move.
 
+Select **Add suggestion pins** and click the historic scan to attach a comment
+to a location. Save the note, or select a numbered pin later to edit or delete
+it. A note can contain up to 2,000 characters, and a map can have up to 100
+pins. Return to **Side-by-side edit** to add or inspect them. When browser
+storage is available, saved repository-map pins remain in this browser profile
+for the map and Issue. Their comments are stored as entered, so do not put
+secrets in them. Local review-image pins last only for the current page
+session. Recheck pin locations if a source image is replaced; a matching URL
+and image size do not prove the image is unchanged.
+
 To correct an existing pair in the side-by-side editor, select or drag its
 numbered marker on either map. Its counterpart is highlighted on the other
 map. A selected historic marker can also be nudged with the arrow keys; hold
@@ -150,10 +160,11 @@ imported back into the picker.
 
 **Prepare AI review** can also download a versioned draft submission containing
 the point data, Issue number, review round, and an image checksum when
-available. Its optional review suggestions let you identify particular point
-pairs or questions for an AI-assisted review. Suggestions are included as
-plain text in the draft, with links and some credential-like text redacted;
-inspect it and do not enter secrets. A separate local command can upload the JSON to a Dropbox review
+available. Location-specific suggestion pins identify parts of the historic
+scan for a future AI-assisted review. Their comments and native image-pixel
+locations are included in the draft, with links and some credential-like text
+redacted; inspect it and do not enter secrets. A separate local command can
+upload the JSON to a Dropbox review
 folder. For public-safe data, **Copy Issue review request** prepares a textual
 record that the reviewer can paste into the Issue before manually running the
 Codex landmark-record review Action. Public Issues and workflow outputs can
@@ -164,6 +175,14 @@ not inspect the map image or produce an overlay. See
 The planned direct submission and dedicated review chat are not deployed; see
 [Review submission service: integration work in progress](docs/review-service-integration.md)
 for the current building blocks and remaining service requirements.
+
+The intended later workflow repeats across Issues: a person submits their
+initial attempt, the service delivers it to the review chat and closes that
+Issue at the person's explicit request, and an AI-assisted revision is made
+available in a new Issue. The person can then add location-specific suggestions
+and submit another round. A separate authorized Issue writer and a way to load
+the AI revision are still needed. Today's **Done — review overlay** button
+only opens the local preview; it does not start that loop.
 
 The overlay defaults to a transparent light background so darker historic
 features can be compared with the modern map. This display can also hide pale

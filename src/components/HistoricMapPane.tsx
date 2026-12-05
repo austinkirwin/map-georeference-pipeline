@@ -15,13 +15,14 @@ import type {
 } from "../domain/types";
 import { controlPointNumbers } from "../lib/controlPointNumbers";
 import { historicPixelAfterDrag, releaseHistoricMarkerCapture } from "../lib/historicPointDrag";
+import type { SuggestionPin } from "../lib/suggestionPins";
 
 const minimumHistoricZoom = 1;
 const maximumHistoricZoom = 4;
 const historicZoomStep = 0.25;
 const pointPlacementDragThreshold = 8;
 
-export type HistoricMapInteractionMode = "place" | "navigate";
+export type HistoricMapInteractionMode = "place" | "navigate" | "suggest";
 
 interface HistoricMapPaneProps {
   map: HistoricMap;
@@ -38,6 +39,12 @@ interface HistoricMapPaneProps {
   onSelectPoint?: (id: string) => void;
   onMovePoint?: (id: string, point: HistoricPixel) => void;
   onPick: (point: HistoricPixel) => void;
+  suggestionPins: SuggestionPin[];
+  suggestionEditingEnabled: boolean;
+  editingSuggestion?: SuggestionPin;
+  onEditingSuggestionChange: (pin: SuggestionPin | undefined) => void;
+  onSaveSuggestion: (pin: SuggestionPin) => void;
+  onDeleteSuggestion: (id: string) => void;
 }
 
 interface ViewportAnchor {
@@ -87,12 +94,25 @@ export function HistoricMapPane({
   pointDragEnabled = true,
   onSelectPoint,
   onMovePoint,
-  onPick
+  onPick,
+  suggestionPins,
+  suggestionEditingEnabled,
+  editingSuggestion,
+  onEditingSuggestionChange: setEditingSuggestion,
+  onSaveSuggestion,
+  onDeleteSuggestion
 }: HistoricMapPaneProps) {
   const [zoom, setZoom] = useState(minimumHistoricZoom);
   const [isPanning, setIsPanning] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
+  const suggestionEditorRef = useRef<HTMLDivElement>(null);
+  const [suggestionEditorPosition, setSuggestionEditorPosition] = useState<{
+    left: number;
+    top: number;
+    maxHeight: number;
+    maxWidth: number;
+  }>();
   const markerDragRef = useRef<MarkerDragState | undefined>(undefined);
   const [markerPreview, setMarkerPreview] = useState<{ id: string; pixel: HistoricPixel }>();
   const zoomRef = useRef(minimumHistoricZoom);
@@ -103,6 +123,43 @@ export function HistoricMapPane({
   const resetViewRef = useRef(false);
   const pointNumberById = controlPointNumbers(controlPoints);
   const zoomPercent = Math.round(zoom * 100);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const image = imageRef.current;
+    const editor = suggestionEditorRef.current;
+    if (!editingSuggestion || !stage || !image || !editor) return;
+    function positionEditor() {
+      if (!stage || !image || !editor || !editingSuggestion) return;
+      const x = (image.clientWidth * editingSuggestion.historicPixel.x) / map.widthPx;
+      const y = (image.clientHeight * editingSuggestion.historicPixel.y) / map.heightPx;
+      const leftEdge = stage.scrollLeft + 4;
+      const topEdge = stage.scrollTop + 4;
+      const rightEdge = stage.scrollLeft + stage.clientWidth - editor.offsetWidth - 4;
+      const bottomEdge = stage.scrollTop + stage.clientHeight - editor.offsetHeight - 4;
+      const desiredLeft =
+        x + editor.offsetWidth + 16 > stage.scrollLeft + stage.clientWidth
+          ? x - editor.offsetWidth - 12
+          : x + 12;
+      const desiredTop =
+        y + editor.offsetHeight + 16 > stage.scrollTop + stage.clientHeight
+          ? y - editor.offsetHeight - 12
+          : y + 12;
+      setSuggestionEditorPosition({
+        left: clamp(desiredLeft, leftEdge, Math.max(leftEdge, rightEdge)),
+        top: clamp(desiredTop, topEdge, Math.max(topEdge, bottomEdge)),
+        maxHeight: Math.max(50, stage.clientHeight - 8),
+        maxWidth: Math.max(0, stage.clientWidth - 8)
+      });
+    }
+    positionEditor();
+    stage.addEventListener("scroll", positionEditor);
+    window.addEventListener("resize", positionEditor);
+    return () => {
+      stage.removeEventListener("scroll", positionEditor);
+      window.removeEventListener("resize", positionEditor);
+    };
+  }, [editingSuggestion, map.heightPx, map.widthPx, zoom]);
 
   useEffect(() => {
     function cancelMarkerDrag() {
@@ -183,6 +240,7 @@ export function HistoricMapPane({
     const wheelTarget = stage;
 
     function handleNativeWheel(event: WheelEvent) {
+      if (event.target instanceof Element && event.target.closest(".suggestion-editor")) return;
       if (event.deltaY === 0) {
         return;
       }
@@ -213,18 +271,50 @@ export function HistoricMapPane({
     return () => wheelTarget.removeEventListener("wheel", handleNativeWheel);
   }, []);
 
+  function beginSuggestion(pixel: HistoricPixel) {
+    if (!suggestionEditingEnabled || editingSuggestion || suggestionPins.length >= 100) return;
+    setEditingSuggestion({ id: crypto.randomUUID(), historicPixel: pixel, comment: "" });
+  }
+
+  function pinViewportCenter() {
+    const stage = stageRef.current;
+    const image = imageRef.current;
+    if (!stage || !image || image.clientWidth <= 0 || image.clientHeight <= 0) return;
+    beginSuggestion({
+      x: Math.round(
+        clamp(
+          ((stage.scrollLeft + stage.clientWidth / 2) / image.clientWidth) * map.widthPx,
+          0,
+          map.widthPx
+        )
+      ),
+      y: Math.round(
+        clamp(
+          ((stage.scrollTop + stage.clientHeight / 2) / image.clientHeight) * map.heightPx,
+          0,
+          map.heightPx
+        )
+      )
+    });
+  }
+
   function handleImageClick(event: MouseEvent<HTMLImageElement>) {
     if (suppressNextImageClickRef.current) {
       suppressNextImageClickRef.current = false;
       return;
     }
-    if (interactionMode !== "place") {
+    if (interactionMode !== "place" && interactionMode !== "suggest") {
       return;
     }
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = clamp(((event.clientX - bounds.left) / bounds.width) * map.widthPx, 0, map.widthPx);
     const y = clamp(((event.clientY - bounds.top) / bounds.height) * map.heightPx, 0, map.heightPx);
-    onPick({ x: Math.round(x), y: Math.round(y) });
+    const pixel = { x: Math.round(x), y: Math.round(y) };
+    if (interactionMode === "suggest") {
+      beginSuggestion(pixel);
+    } else {
+      onPick(pixel);
+    }
   }
 
   function markerDragPixel(event: PointerEvent<HTMLButtonElement>, drag: MarkerDragState) {
@@ -358,7 +448,7 @@ export function HistoricMapPane({
       return;
     }
 
-    if (interactionMode === "place") {
+    if (interactionMode !== "navigate") {
       pointPlacementPointerRef.current = {
         pointerId: event.pointerId,
         clientX: event.clientX,
@@ -482,7 +572,9 @@ export function HistoricMapPane({
       <p className="pane-instruction" id="historic-map-interaction-help">
         {interactionMode === "place"
           ? "Place-points mode: scroll to zoom, then click a durable landmark and choose its counterpart on the modern map. Drag an existing marker to move it."
-          : "Move-around mode: scroll to zoom and drag the map to pan. Drag an existing marker to move it. Switch to Place points to add a landmark."}
+          : interactionMode === "suggest"
+            ? "Suggestion mode: click the historic map to add a pin and write a comment about that location. Select a pin to edit or delete it."
+            : "Move-around mode: scroll to zoom and drag the map to pan. Drag an existing marker to move it. Switch to Place points to add a landmark."}
       </p>
       <div className="historic-map-toolbar">
         <div className="historic-map-mode-control">
@@ -499,6 +591,19 @@ export function HistoricMapPane({
               type="button"
             >
               Place points
+            </button>
+            <button
+              aria-pressed={interactionMode === "suggest"}
+              disabled={!suggestionEditingEnabled}
+              className={
+                interactionMode === "suggest"
+                  ? "historic-interaction-button active"
+                  : "historic-interaction-button"
+              }
+              onClick={() => onInteractionModeChange("suggest")}
+              type="button"
+            >
+              Add suggestion pins
             </button>
             <button
               aria-pressed={interactionMode === "navigate"}
@@ -532,6 +637,29 @@ export function HistoricMapPane({
               landmarks. Independent checks stay out of the fit and test its accuracy.
             </p>
           </div>
+        ) : null}
+        {interactionMode === "suggest" ? (
+          <>
+            <p className="historic-point-role-help">
+              Save or cancel the open note before starting another. Saved notes for repository maps
+              stay in this browser profile; avoid entering secrets. Local map notes stay in this tab
+              only. If the image changes, recheck each pin location. {suggestionPins.length} of 100
+              pins saved. To place a pin without a mouse, move the map and select Pin viewport
+              center.
+            </p>
+            <button
+              className="text-button"
+              disabled={
+                !suggestionEditingEnabled ||
+                Boolean(editingSuggestion) ||
+                suggestionPins.length >= 100
+              }
+              onClick={pinViewportCenter}
+              type="button"
+            >
+              Pin viewport center
+            </button>
+          </>
         ) : null}
         <div className="historic-map-controls" role="group" aria-label="Historic map zoom controls">
           <span className="historic-zoom-label">Zoom</span>
@@ -577,7 +705,9 @@ export function HistoricMapPane({
         aria-label={
           interactionMode === "place"
             ? "Historic map in point-placement mode"
-            : "Historic map in move-around mode"
+            : interactionMode === "suggest"
+              ? "Historic map in suggestion-pin mode"
+              : "Historic map in move-around mode"
         }
         aria-describedby="historic-map-interaction-help"
         className={
@@ -631,19 +761,32 @@ export function HistoricMapPane({
                     100 +
                   "%"
               }}
-              aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. Select or use arrow keys to move.`}
+              aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. ${interactionMode === "suggest" ? "Select to add a suggestion at this point." : "Select or use arrow keys to move."}`}
               aria-pressed={controlPoint.id === selectedPointId}
-              aria-disabled={!pointDragEnabled}
+              aria-disabled={
+                interactionMode === "suggest"
+                  ? !suggestionEditingEnabled ||
+                    Boolean(editingSuggestion) ||
+                    suggestionPins.length >= 100
+                  : !pointDragEnabled
+              }
               onClick={(event) => {
                 event.stopPropagation();
-                if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
+                if (interactionMode === "suggest") beginSuggestion(controlPoint.historicPixel);
+                else if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
               }}
-              onPointerDown={(event) => startMarkerDrag(event, controlPoint)}
+              onPointerDown={(event) => {
+                if (interactionMode === "suggest") event.stopPropagation();
+                else startMarkerDrag(event, controlPoint);
+              }}
               onPointerMove={moveMarkerDrag}
               onPointerUp={(event) => finishMarkerDrag(event)}
               onPointerCancel={(event) => finishMarkerDrag(event, true)}
               onLostPointerCapture={(event) => finishMarkerDrag(event, true)}
-              onKeyDown={(event) => handleMarkerKeyDown(event, controlPoint)}
+              onKeyDown={(event) => {
+                if (interactionMode === "suggest") event.stopPropagation();
+                else handleMarkerKeyDown(event, controlPoint);
+              }}
               title={
                 controlPoint.label +
                 (controlPoint.id === movingPointId ? " (moving)" : "") +
@@ -653,6 +796,98 @@ export function HistoricMapPane({
               {pointNumberById.get(controlPoint.id)}
             </button>
           ))}
+          {suggestionPins.map((pin, index) => (
+            <button
+              key={pin.id}
+              type="button"
+              className="suggestion-pin"
+              style={{
+                left: (pin.historicPixel.x / map.widthPx) * 100 + "%",
+                top: (pin.historicPixel.y / map.heightPx) * 100 + "%"
+              }}
+              aria-label={`Edit suggestion pin ${index + 1}`}
+              title={`Suggestion ${index + 1}`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (
+                  suggestionEditingEnabled &&
+                  (!editingSuggestion || editingSuggestion.id === pin.id)
+                )
+                  setEditingSuggestion({ ...pin });
+              }}
+            >
+              {index + 1}
+            </button>
+          ))}
+          {editingSuggestion && !suggestionPins.some((pin) => pin.id === editingSuggestion.id) ? (
+            <span
+              className="suggestion-pin"
+              aria-hidden="true"
+              style={{
+                left: (editingSuggestion.historicPixel.x / map.widthPx) * 100 + "%",
+                top: (editingSuggestion.historicPixel.y / map.heightPx) * 100 + "%"
+              }}
+            >
+              {suggestionPins.length + 1}
+            </span>
+          ) : null}
+          {editingSuggestion ? (
+            <div
+              className="suggestion-editor"
+              ref={suggestionEditorRef}
+              style={
+                suggestionEditorPosition ?? {
+                  left: (editingSuggestion.historicPixel.x / map.widthPx) * 100 + "%",
+                  top: (editingSuggestion.historicPixel.y / map.heightPx) * 100 + "%"
+                }
+              }
+              onPointerDown={(event) => event.stopPropagation()}
+              onPointerMove={(event) => event.stopPropagation()}
+              onPointerUp={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <label htmlFor="suggestion-pin-comment">Suggestion at this location</label>
+              <textarea
+                id="suggestion-pin-comment"
+                maxLength={2000}
+                autoFocus
+                value={editingSuggestion.comment}
+                onChange={(event) =>
+                  setEditingSuggestion({ ...editingSuggestion, comment: event.target.value })
+                }
+              />
+              <div className="suggestion-editor-actions">
+                {suggestionPins.some((pin) => pin.id === editingSuggestion.id) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteSuggestion(editingSuggestion.id);
+                      setEditingSuggestion(undefined);
+                    }}
+                  >
+                    Delete
+                  </button>
+                ) : null}
+                <button type="button" onClick={() => setEditingSuggestion(undefined)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!editingSuggestion.comment.trim()}
+                  onClick={() => {
+                    onSaveSuggestion({
+                      ...editingSuggestion,
+                      comment: editingSuggestion.comment.trim()
+                    });
+                    setEditingSuggestion(undefined);
+                  }}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          ) : null}
           {pendingPoint ? (
             <span
               className="point-marker pending"
