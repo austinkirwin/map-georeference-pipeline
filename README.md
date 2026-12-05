@@ -96,16 +96,6 @@ the view; stored historic coordinates remain in the map's native pixel space.
 Keyboard users can focus the scan in **Move around** mode and pan with the
 arrow keys; hold Shift for a larger move.
 
-Select **Add suggestion pins** and click the historic scan to attach a comment
-to a location. Save the note, or select a numbered pin later to edit or delete
-it. A note can contain up to 2,000 characters, and a map can have up to 100
-pins. Return to **Side-by-side edit** to add or inspect them. When browser
-storage is available, saved repository-map pins remain in this browser profile
-for the map and Issue. Their comments are stored as entered, so do not put
-secrets in them. Local review-image pins last only for the current page
-session. Recheck pin locations if a source image is replaced; a matching URL
-and image size do not prove the image is unchanged.
-
 To correct an existing pair in the side-by-side editor, select or drag its
 numbered marker on either map. Its counterpart is highlighted on the other
 map. A selected historic marker can also be nudged with the arrow keys; hold
@@ -128,19 +118,23 @@ reference map. This is a provisional view based on the current fit, including
 any margins on the sheet; the maps do not automatically synchronize their zoom
 or pan. Check the fit with independent points before relying on it.
 
-The **Map coordinates** panel shows the estimated WGS84 latitude and longitude
-of the four corners of the full scanned sheet, including its legend and
-margins. You can enter a known modern latitude and longitude to estimate its
-pixel position on that sheet. Both results depend on the current provisional
-fit; a point within the sheet can still be outside the mapped area. This does
-not geocode an address or identify a zoning district or ordinance. Address
-research also requires the correct historical jurisdiction, adopted map,
-ordinance, dates, and a human review of uncertainty.
-
 The **Done — review overlay** button uses the current fit to display a draft
 overlay in the browser. It does not approve landmarks, close the Issue, or
 create a reviewed processing artifact. Local review images remain in the
 browser session.
+
+In **Overlay review**, select **Place suggestion pins**, then click a location
+within the historic scan on the overlaid map and write a comment. Alternatively,
+use **Pin map center**. Save the note, or select a numbered pin later to edit
+or delete it. Save or cancel an open note before sharing. The pin is tied to
+the original historic image using the current
+provisional fit. Recheck its position after changing the fit. A note can contain
+up to 2,000 characters, and a map can have up to 100 pins. When browser storage
+is available, saved repository-map pins remain in this browser profile for the
+map and Issue. Their comments are stored as entered, so do not put secrets in
+them. Local review-image pins last only for the current page session. Recheck
+pin locations if a source image is replaced; a matching URL and image size do
+not prove the image is unchanged.
 
 In overlay review, **Download overlay PNG** saves the currently visible map,
 including the historic overlay, point markers and reference-map attribution.

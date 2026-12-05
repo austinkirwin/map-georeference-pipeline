@@ -5,7 +5,9 @@ import type { GroundControlPoint, MapCoordinate, ModernMapView } from "../domain
 import { resolveReferenceBasemap } from "../lib/basemap";
 import { comparisonGeoJson } from "../lib/comparisonMapData";
 import { controlPointNumbers } from "../lib/controlPointNumbers";
-import type { AffineTransform } from "../lib/georeference";
+import { applyAffineTransform, fromWebMercator, type AffineTransform } from "../lib/georeference";
+import { historicPixelFromMapCoordinate } from "../lib/inverseAffine";
+import { MAX_SUGGESTION_PINS, type SuggestionPin } from "../lib/suggestionPins";
 import { historicExtentBounds } from "../lib/historicExtent";
 import type { HistoricOverlayCorners } from "../lib/historicOverlay";
 import { fadeLightBackground, type HistoricOverlayStyle } from "../lib/overlayTransparency";
@@ -36,6 +38,12 @@ interface ModernMapPaneProps {
   onMovePoint?: (id: string, location: MapCoordinate) => void;
   toolbarContent?: ReactNode;
   allowMapPick?: boolean;
+  suggestionPins?: SuggestionPin[];
+  editingSuggestion?: SuggestionPin;
+  suggestionEditingEnabled?: boolean;
+  onEditingSuggestionChange?: (pin: SuggestionPin | undefined) => void;
+  onSaveSuggestion?: (pin: SuggestionPin) => void;
+  onDeleteSuggestion?: (id: string) => void;
   comparisonDragSide?: "historic" | "modern";
   comparisonDragEnabled?: boolean;
   onComparisonPointDrop?: (
@@ -54,6 +62,7 @@ const overlaySourceId = "historical-overlay";
 const overlayLayerId = "historical-overlay-layer";
 const referenceBasemap = resolveReferenceBasemap(import.meta.env);
 const noResidualVectors: ResidualVector[] = [];
+const noSuggestionPins: SuggestionPin[] = [];
 
 export function ModernMapPane({
   controlPoints,
@@ -78,11 +87,18 @@ export function ModernMapPane({
   onMovePoint,
   toolbarContent,
   allowMapPick = true,
+  suggestionPins = noSuggestionPins,
+  editingSuggestion,
+  suggestionEditingEnabled = false,
+  onEditingSuggestionChange,
+  onSaveSuggestion,
+  onDeleteSuggestion,
   comparisonDragSide = "modern",
   comparisonDragEnabled = true,
   onComparisonPointDrop
 }: ModernMapPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const onPickRef = useRef(onPick);
   const pointsRef = useRef(controlPoints);
@@ -111,9 +127,57 @@ export function ModernMapPane({
   const [overlayReady, setOverlayReady] = useState(false);
   const [downloadMessage, setDownloadMessage] = useState<string>();
   const [downloading, setDownloading] = useState(false);
+  const [placingSuggestion, setPlacingSuggestion] = useState(false);
+  const [suggestionMessage, setSuggestionMessage] = useState("");
+  const [, setMapFrame] = useState(0);
+  const suggestionStateRef = useRef({
+    placingSuggestion,
+    suggestionEditingEnabled,
+    editingSuggestion,
+    suggestionPins,
+    historicTransform,
+    historicWidth,
+    historicHeight,
+    onEditingSuggestionChange
+  });
+  suggestionStateRef.current = {
+    placingSuggestion,
+    suggestionEditingEnabled,
+    editingSuggestion,
+    suggestionPins,
+    historicTransform,
+    historicWidth,
+    historicHeight,
+    onEditingSuggestionChange
+  };
   const basemapMessage = runtimeBasemapError ?? referenceBasemap.configurationNotice;
   const historicBounds = historicExtentBounds(historicTransform, historicWidth, historicHeight);
   const overlayCornersKey = showOverlay && overlayCorners ? JSON.stringify(overlayCorners) : "";
+
+  function startSuggestion(location: MapCoordinate) {
+    const state = suggestionStateRef.current;
+    if (!state.suggestionEditingEnabled || state.editingSuggestion) return;
+    if (state.suggestionPins.length >= MAX_SUGGESTION_PINS) {
+      setSuggestionMessage("The limit of 100 suggestion pins has been reached.");
+      return;
+    }
+    const result = historicPixelFromMapCoordinate(
+      state.historicTransform,
+      location,
+      state.historicWidth,
+      state.historicHeight
+    );
+    if (!result.ok) {
+      setSuggestionMessage("Choose a location inside the historic image overlay.");
+      return;
+    }
+    setSuggestionMessage("");
+    state.onEditingSuggestionChange?.({
+      id: crypto.randomUUID(),
+      historicPixel: result.pixel,
+      comment: ""
+    });
+  }
 
   useEffect(() => {
     onPickRef.current = onPick;
@@ -202,6 +266,10 @@ export function ModernMapPane({
       canvasContextAttributes: { preserveDrawingBuffer: showOverlay }
     });
     mapRef.current = map;
+    const updateSuggestionPositions = () => setMapFrame((frame) => frame + 1);
+    map.on("move", updateSuggestionPositions);
+    map.on("resize", updateSuggestionPositions);
+    updateSuggestionPositions();
     map.addControl(new maplibregl.NavigationControl(), "top-right");
 
     const removeComparisonDrag = comparisonMode
@@ -405,6 +473,14 @@ export function ModernMapPane({
     });
 
     map.on("click", (event) => {
+      if (showOverlay && suggestionStateRef.current.placingSuggestion) {
+        startSuggestion({
+          longitude: event.lngLat.wrap().lng,
+          latitude: event.lngLat.lat,
+          crs: "EPSG:4326"
+        });
+        return;
+      }
       if (showOverlay || comparisonMode || !allowMapPickRef.current) return;
       if (removeModernDrag?.isMarkerAt([event.point.x, event.point.y])) return;
       onPickRef.current({
@@ -423,6 +499,8 @@ export function ModernMapPane({
       restyleOverlayRef.current = undefined;
       cancelOverlayLoad?.();
       map.off("error", handleMapError);
+      map.off("move", updateSuggestionPositions);
+      map.off("resize", updateSuggestionPositions);
       map.remove();
       mapRef.current = null;
     };
@@ -492,6 +570,25 @@ export function ModernMapPane({
     }
   }
 
+  function pinPosition(pin: SuggestionPin) {
+    if (!showOverlay || !historicTransform || !mapRef.current) return undefined;
+    const location = fromWebMercator(applyAffineTransform(historicTransform, pin.historicPixel));
+    if (!Number.isFinite(location.longitude) || !Number.isFinite(location.latitude))
+      return undefined;
+    return mapRef.current.project([location.longitude, location.latitude]);
+  }
+
+  const editorPoint = editingSuggestion ? pinPosition(editingSuggestion) : undefined;
+  const stageWidth = stageRef.current?.clientWidth ?? 300;
+  const stageHeight = stageRef.current?.clientHeight ?? 300;
+  const editorWidth = Math.min(288, Math.max(120, stageWidth - 16));
+  const editorLeft = editorPoint
+    ? Math.max(0, Math.min(editorPoint.x + 14, stageWidth - editorWidth - 4))
+    : 0;
+  const editorTop = editorPoint
+    ? Math.max(0, Math.min(editorPoint.y + 14, stageHeight - Math.min(stageHeight, 220)))
+    : 0;
+
   return (
     <section className="map-pane modern-pane" aria-label="Modern reference map">
       <div className="pane-heading">
@@ -550,6 +647,49 @@ export function ModernMapPane({
         {toolbarContent}
         {showOverlay ? (
           <>
+            <div className="overlay-suggestion-controls">
+              <button
+                className={placingSuggestion ? "primary-button" : "text-button"}
+                aria-pressed={placingSuggestion}
+                disabled={!suggestionEditingEnabled || !historicTransform || !overlayReady}
+                onClick={() => setPlacingSuggestion((value) => !value)}
+                type="button"
+              >
+                Place suggestion pins
+              </button>{" "}
+              <button
+                className="text-button"
+                disabled={
+                  !suggestionEditingEnabled ||
+                  !historicTransform ||
+                  !overlayReady ||
+                  Boolean(editingSuggestion)
+                }
+                onClick={() => {
+                  const center = mapRef.current?.getCenter().wrap();
+                  if (center)
+                    startSuggestion({
+                      longitude: center.lng,
+                      latitude: center.lat,
+                      crs: "EPSG:4326"
+                    });
+                }}
+                type="button"
+              >
+                Pin map center
+              </button>
+              <p className="panel-note">
+                Select Place suggestion pins, then click the historic image in the overlay. Select a
+                red numbered pin to edit or delete its comment. Pin map center is available for
+                keyboard use. Pins follow the current provisional fit; recheck their locations when
+                the image or fit changes. Repository notes stay in this browser profile; local-image
+                notes stay in this tab.
+              </p>
+              <p className="panel-note" role="status">
+                {suggestionMessage ||
+                  `${suggestionPins.length} of ${MAX_SUGGESTION_PINS} pins saved.`}
+              </p>
+            </div>
             <button
               className="text-button"
               disabled={!overlayReady || downloading || Boolean(overlayError)}
@@ -572,9 +712,97 @@ export function ModernMapPane({
       </div>
       <div
         className="modern-map-stage"
-        ref={containerRef}
-        style={{ aspectRatio: viewportAspectRatio }}
-      />
+        ref={stageRef}
+        style={{ aspectRatio: viewportAspectRatio, position: "relative", overflow: "hidden" }}
+      >
+        <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
+        {showOverlay
+          ? suggestionPins.map((pin, index) => {
+              const position = pinPosition(pin);
+              if (!position) return null;
+              return (
+                <button
+                  key={pin.id}
+                  type="button"
+                  className="suggestion-pin"
+                  style={{ left: position.x, top: position.y }}
+                  aria-label={`Edit suggestion pin ${index + 1}`}
+                  title={`Suggestion ${index + 1}`}
+                  disabled={
+                    !suggestionEditingEnabled ||
+                    Boolean(editingSuggestion && editingSuggestion.id !== pin.id)
+                  }
+                  onClick={() => onEditingSuggestionChange?.({ ...pin })}
+                >
+                  {index + 1}
+                </button>
+              );
+            })
+          : null}
+        {showOverlay &&
+        editingSuggestion &&
+        editorPoint &&
+        !suggestionPins.some((pin) => pin.id === editingSuggestion.id) ? (
+          <span
+            className="suggestion-pin"
+            aria-hidden="true"
+            style={{ left: editorPoint.x, top: editorPoint.y }}
+          >
+            {suggestionPins.length + 1}
+          </span>
+        ) : null}
+        {showOverlay && editingSuggestion && editorPoint ? (
+          <div
+            className="suggestion-editor"
+            style={{
+              left: editorLeft,
+              top: editorTop,
+              width: editorWidth,
+              maxHeight: Math.max(80, stageHeight - editorTop - 4)
+            }}
+          >
+            <label htmlFor="overlay-suggestion-comment">Suggestion at this location</label>
+            <textarea
+              id="overlay-suggestion-comment"
+              maxLength={2000}
+              autoFocus
+              value={editingSuggestion.comment}
+              onChange={(event) =>
+                onEditingSuggestionChange?.({ ...editingSuggestion, comment: event.target.value })
+              }
+            />
+            <div className="suggestion-editor-actions">
+              {suggestionPins.some((pin) => pin.id === editingSuggestion.id) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteSuggestion?.(editingSuggestion.id);
+                    onEditingSuggestionChange?.(undefined);
+                  }}
+                >
+                  Delete
+                </button>
+              ) : null}
+              <button type="button" onClick={() => onEditingSuggestionChange?.(undefined)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!editingSuggestion.comment.trim()}
+                onClick={() => {
+                  onSaveSuggestion?.({
+                    ...editingSuggestion,
+                    comment: editingSuggestion.comment.trim()
+                  });
+                  onEditingSuggestionChange?.(undefined);
+                }}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
       <div className="pane-footer">
         <span>Green = fit point (builds transform)</span>
         <span>Orange = independent check (separate numbering)</span>

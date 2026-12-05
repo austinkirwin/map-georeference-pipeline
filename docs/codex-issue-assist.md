@@ -25,7 +25,7 @@ or scheduled trigger. Checking **Run Codex** is required each time it runs.
 2. In GitHub, open **Settings → Secrets and variables → Actions** for this
    repository and add it as the `OPENAI_API_KEY` secret.
 3. For information suitable for the Issue's visibility, open the map in Pages,
-   add optional location-specific suggestion pins, enter its Issue number
+   optionally add location-specific suggestion pins in **Overlay review**, enter its Issue number
    under **Prepare AI review**, and select **Copy Issue review request**.
    Review the text, then paste it into the map Issue yourself. Coordinates and
    suggestions pasted into a public Issue are public; redaction is best-effort,

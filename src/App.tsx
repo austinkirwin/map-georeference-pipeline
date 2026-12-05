@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { HistoricMapPane, type HistoricMapInteractionMode } from "./components/HistoricMapPane";
 import { LandmarkSuggestions } from "./components/LandmarkSuggestions";
-import { MapCoordinates } from "./components/MapCoordinates";
 import { ModernMapPane } from "./components/ModernMapPane";
 import { PointComparisonPanel } from "./components/PointComparisonPanel";
 import { PointDataDownload } from "./components/PointDataDownload";
@@ -270,9 +269,7 @@ export default function App() {
             : "Move around the historic scan, then switch to Place points to finish the move."
           : nextMode === "place"
             ? "Historic map point placement is enabled. Scroll to zoom, then click a landmark."
-            : nextMode === "suggest"
-              ? "Click the historic map to add a suggestion pin, then save its comment."
-              : "Historic map navigation is enabled. Scroll to zoom, then drag or use the arrow keys to move around the scan."
+            : "Historic map navigation is enabled. Scroll to zoom, then drag or use the arrow keys to move around the scan."
     );
   }
 
@@ -611,9 +608,9 @@ export default function App() {
       <p className="notice" role="status">
         {notice}
       </p>
-      {editingSuggestion && mode !== "edit" ? (
+      {editingSuggestion && mode !== "review" ? (
         <p className="notice" role="status">
-          You have an unsaved suggestion. Return to Side-by-side edit and save or cancel it before
+          You have an unsaved suggestion. Return to Overlay review and save or cancel it before
           sharing.
         </p>
       ) : null}
@@ -676,7 +673,6 @@ export default function App() {
                 pointDragEnabled={
                   !pendingHistoricPoint &&
                   !movingPoint &&
-                  historicInteractionMode !== "suggest" &&
                   mapLoadState !== "loading" &&
                   mapLoadState !== "error"
                 }
@@ -686,24 +682,6 @@ export default function App() {
                 onPick={handleHistoricPick}
                 onPointRoleChange={setNextPointRole}
                 pendingPoint={pendingHistoricPoint}
-                suggestionPins={suggestionPins}
-                editingSuggestion={editingSuggestion}
-                onEditingSuggestionChange={setEditingSuggestion}
-                suggestionEditingEnabled={
-                  mapLoadState !== "loading" &&
-                  mapLoadState !== "error" &&
-                  hydratedSuggestionKey === suggestionIdentity
-                }
-                onSaveSuggestion={(pin) =>
-                  setSuggestionPins((pins) =>
-                    pins.some((item) => item.id === pin.id)
-                      ? pins.map((item) => (item.id === pin.id ? pin : item))
-                      : [...pins, pin]
-                  )
-                }
-                onDeleteSuggestion={(id) =>
-                  setSuggestionPins((pins) => pins.filter((pin) => pin.id !== id))
-                }
               />
               <ModernMapPane
                 controlPoints={controlPoints}
@@ -831,6 +809,25 @@ export default function App() {
         <section className="review-workbench" aria-label="Overlay review">
           <ModernMapPane
             controlPoints={controlPoints}
+            allowMapPick={false}
+            suggestionPins={suggestionPins}
+            editingSuggestion={editingSuggestion}
+            onEditingSuggestionChange={setEditingSuggestion}
+            suggestionEditingEnabled={
+              mapLoadState !== "loading" &&
+              mapLoadState !== "error" &&
+              hydratedSuggestionKey === suggestionIdentity
+            }
+            onSaveSuggestion={(pin) =>
+              setSuggestionPins((pins) =>
+                pins.some((item) => item.id === pin.id)
+                  ? pins.map((item) => (item.id === pin.id ? pin : item))
+                  : [...pins, pin]
+              )
+            }
+            onDeleteSuggestion={(id) =>
+              setSuggestionPins((pins) => pins.filter((pin) => pin.id !== id))
+            }
             historicHeight={activeProject.historicMap.heightPx}
             historicImageUrl={activeProject.historicMap.rawImageUrl}
             historicTransform={analysis.transform}
@@ -912,12 +909,7 @@ export default function App() {
         </section>
       )}
 
-      <section className={mode === "edit" ? "lower-panels edit-lower-panels" : "lower-panels"}>
-        <MapCoordinates
-          transform={analysis.transform}
-          width={activeProject.historicMap.widthPx}
-          height={activeProject.historicMap.heightPx}
-        />
+      <section className="lower-panels edit-lower-panels">
         <ResearchFinding
           evidence={activeProject.zoningEvidence}
           finding={activeProject.sampleFinding}

@@ -10,8 +10,12 @@ into processing.
 
 1. Open the map's GitHub Pages picker, place points, and review the provisional
    overlay and independent checks.
-2. Optionally add suggestion pins to locations on the historic map and enter
-   a comment for each location. In **Share point data**, enter the review
+2. In **Overlay review**, optionally select **Place suggestion pins**, click
+   locations within the historic scan on the overlaid map, and enter a comment
+   for each location. **Pin map center** provides a keyboard alternative.
+   Save or cancel an open note before sharing. The locations are recorded as
+   source-image pixels using the current provisional fit, so recheck them
+   after changing the fit. In **Share point data**, enter the review
    round and, if available, the Issue number under **Prepare AI review**.
    Select **Download review submission JSON**. The Issue number and pins are
    optional; the round defaults to 1. A pin does not itself start AI review.
