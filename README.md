@@ -1,7 +1,10 @@
 # Historical Map Georeferencing Pipeline
 
 This project uses GitHub as the intake and human-review record for historical
-map georeferencing. Its browser interface is a GitHub Pages static site.
+map georeferencing. Its current browser interface is a GitHub Pages static site.
+A Render-hosted replacement is being prepared; the existing site remains in use
+until a maintainer deploys and verifies the replacement and updates Issue links.
+See [Render migration and deployment](docs/render-deployment.md).
 
 Each map has a GitHub Issue for source information, landmark-review discussion,
 quality checks, and the reviewed record. When a `map.json` intake record reaches
@@ -201,10 +204,11 @@ https://<owner>.github.io/<repository>/
 ```
 
 The map-intake Action derives that URL and adds
-`?map=<map-id>&issue=<issue-number>` to each new Issue. For a custom domain or
-nonstandard Pages URL, set the `PAGES_REVIEW_URL` repository variable to its
-credential-free HTTPS base URL. It is a variable, not a secret; do not put
-tokens, credentials, or private URLs in it.
+`?map=<map-id>&issue=<issue-number>` to each new Issue. To use a verified
+Render or custom picker URL for future Issues, set the `PICKER_REVIEW_URL`
+repository variable to its credential-free HTTPS base URL. The existing
+`PAGES_REVIEW_URL` variable remains a fallback for compatibility. These are
+variables, not secrets; do not put tokens, credentials, or private URLs in them.
 
 Existing Issues are intentionally not rewritten. After Pages is live, their
 reviewer can open the same URL pattern manually, or a maintainer can update the
@@ -249,9 +253,9 @@ history. See [Dropbox map intake](docs/dropbox-intake.md) for setup and run
 instructions.
 
 GitHub Pages is static and is not a Dropbox webhook receiver. The checked-in
-[`render.yaml`](render.yaml) is retained only as a deferred, manual-deployment
-template for a future broker or alternative interface; Render is not part of
-the active review path.
+[`render.yaml`](render.yaml) prepares a Render-hosted picker as part of the
+planned migration. It is not a deployed Dropbox receiver or an automatic AI
+review service. See [Render migration and deployment](docs/render-deployment.md).
 
 ## Reference basemap
 
@@ -276,8 +280,9 @@ tokens, or other credentials. See [`.env.example`](.env.example).
    policy.
 3. Enable branch protection or a ruleset for the default branch, including the
    Quality check and human PR review.
-4. Optional: set the `PAGES_REVIEW_URL` repository variable only when the
-   actual Pages base URL differs from the standard project-site URL.
+4. Optional: set the `PICKER_REVIEW_URL` repository variable when future Issues
+   should link to a verified Render or custom picker URL. Without it, the
+   `PAGES_REVIEW_URL` fallback or standard Pages URL is used.
 5. Optional: the manual Codex landmark-record reviewer needs an
    `OPENAI_API_KEY` Actions secret before it can run. It is disabled by default
    and never runs on an Issue, push, or pull-request event. It requires a
@@ -326,7 +331,7 @@ copied or cached private again.
 
 ## Developer commands
 
-Node.js 22 or newer and pnpm 11 are required for local development.
+Node.js 22.13 or newer and pnpm 11 are required for local development.
 
 ```powershell
 corepack enable

@@ -104,7 +104,7 @@ export default function App() {
         setNotice(
           "The requested map intake record could not be loaded. Check that maps/inbox/" +
             mapId +
-            "/map.json exists on the deployed Pages site, or open a local review copy instead."
+            "/map.json exists on the deployed site, or open a local review copy instead."
         );
       });
 
@@ -636,9 +636,9 @@ export default function App() {
               {activeIssueNumber ? " · Issue #" + activeIssueNumber : ""}
             </p>
             <p className="panel-note">
-              Pick landmarks and review the provisional overlay here. This GitHub Pages workspace
-              never stores a GitHub token or posts on your behalf. The overlay is a browser preview,
-              not an approved georeferenced artifact.
+              Pick landmarks and review the provisional overlay here. This browser workspace never
+              stores a GitHub token or posts on your behalf. The overlay is a browser preview, not
+              an approved georeferenced artifact.
             </p>
             {localReviewActive ? (
               <p className="panel-note">

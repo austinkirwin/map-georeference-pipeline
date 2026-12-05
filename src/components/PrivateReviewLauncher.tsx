@@ -56,7 +56,7 @@ export function PrivateReviewLauncher({
           <p className="eyebrow">Review workspace</p>
           <h2>Open the map linked to your Issue</h2>
         </div>
-        <span className="source-badge">GitHub Pages</span>
+        <span className="source-badge">Browser workspace</span>
       </div>
       <p className="panel-note">
         This browser workspace receives no GitHub or Dropbox credentials and never writes to an
@@ -67,7 +67,7 @@ export function PrivateReviewLauncher({
         <form className="private-review-form" onSubmit={handleRepositorySubmit}>
           <h3>Repository review copy</h3>
           <p>
-            Use the map ID from the Issue. GitHub Pages loads the small review copy from
+            Use the map ID from the Issue. The picker loads the small review copy from
             <code> maps/inbox</code>; it never receives a GitHub or Dropbox credential.
           </p>
           <label className="field-label" htmlFor="map-id">
