@@ -1,8 +1,18 @@
-# Review submission service: integration work in progress
+# Experimental review submission service
 
-## Intended review loop
+The current direction uses **one GitHub Issue per map** as the review queue,
+with a trusted operator manually starting Codex. The picker prepares a comment
+for a reviewer to inspect and paste; it does not post or start an agent. See
+[GitHub Issue workflow](github-issue-workflow.md) for that workflow.
 
-The requested workflow is an iterative exchange, not a single approval:
+The service described below is retained as experimental groundwork for a
+possible future direct-submission service. Its separate-Issue and hosted-chat
+design is superseded by the current same-Issue, manual-agent direction. None of
+these components is configured or exposed by the picker-only Render host.
+
+## Earlier proposed service loop
+
+The earlier service design described an iterative exchange:
 
 1. A person places initial fit and independent check landmarks in the Render
    picker and explicitly submits the initial attempt for AI review.
@@ -27,8 +37,8 @@ overlay** control only opens a local preview. It does not submit a review,
 close an Issue, run a visual model review, or open the next Issue. No connected
 Codex chat or automatic revised-Issue publisher is currently deployed.
 
-The intended flow starts when a reviewer explicitly chooses to submit the
-current draft and close its Issue. A service must authenticate the reviewer,
+That earlier flow would start when a reviewer explicitly chose to submit the
+current draft and close its Issue. A service would need to authenticate the reviewer,
 verify their permission and the Issue-to-map association, durably save the
 draft, and confirm that the authorized map image and point data were delivered
 to a dedicated review session. A queue receipt alone is not delivery. Only

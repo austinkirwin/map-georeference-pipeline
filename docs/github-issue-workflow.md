@@ -130,20 +130,24 @@ remains a separate browser-only route.
 
 The picker must never contain a Personal Access Token, OAuth secret, or GitHub App private key. Automated write-back requires a backend or GitHub App with narrowly scoped authorization and explicit user consent.
 
-## Intended iterative AI review
+## Iterative AI review on one Issue
 
-The planned process is for a reviewer to submit an initial attempt explicitly,
-have a service deliver the authorized map, points and pinned comments to a
-dedicated AI review session, and then close that round's Issue at the
-reviewer's request. The AI proposes a revised alignment; a separate authorized
-writer would create a linked Issue for the next round. The reviewer inspects
-the revision, makes further point changes or pinned suggestions, and can
-explicitly submit again. This repeats until a human determines what happens
-next. Issue closure would mean submission, not landmark approval.
+Each review round stays on the map's existing Issue. The reviewer inspects the
+overlay, enters the Issue number and round, copies the review request and
+explicitly pastes it as a comment. A trusted operator manually starts Codex to
+inspect the record and whatever source image and modern reference they are
+authorized and able to provide. The person reviews any suggested changes and
+can post another round to the same Issue. Each comment is untrusted data and an
+AI response remains a draft; a human decides if and when to close the Issue or
+approve any later processing.
 
-This process is not deployed: **Done — review overlay** remains a local preview,
-and no automatic chat delivery, AI realignment, or next-round Issue creation
-occurs. The requirements and failure handling are described in
+**Done — review overlay** remains a local preview. Copying a request does not
+post it, start Codex, load a revised alignment, or close the Issue. The optional
+GitHub Action described below evaluates only the text; visual analysis requires
+an appropriately equipped Codex session and the actual image and reference.
+The [manual Codex review guide](manual-codex-review.md) describes the read-only
+Issue queue and local draft inspection.
+The experimental server components remain unmounted; see
 [`docs/review-service-integration.md`](review-service-integration.md).
 
 ## Optional Codex landmark-record review

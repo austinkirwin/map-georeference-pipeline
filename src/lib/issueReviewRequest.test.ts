@@ -11,13 +11,19 @@ describe("manual Issue review request", () => {
   it("produces the matching marker, both point roles and reviewer suggestions", () => {
     const result = buildIssueReviewRequest({
       ...input,
-      reviewerGuidance: "Inspect whether Fit 2 matches the named intersection."
+      reviewRound: 2,
+      reviewerGuidance: "Inspect whether Fit 2 matches the named intersection.",
+      suggestionPins: [
+        { id: "p1", historicPixel: { x: 130, y: 250 }, comment: "Check this crossing." }
+      ]
     });
     expect(
       result.startsWith("<!-- georef-control-points:map=riverton-1930-demo;issue=42 -->")
     ).toBe(true);
     expect(result).toContain("## Reviewer suggestions for the textual review");
+    expect(result).toContain("**Review round:** 2");
     expect(result).toContain("Inspect whether Fit 2 matches the named intersection.");
+    expect(result).toContain("Pin 1, historic image pixel (130, 250): Check this crossing.");
     expect(result).toContain("| fit |");
     expect(result).toContain("| check |");
     expect(result).toContain("text only");
@@ -41,6 +47,8 @@ describe("manual Issue review request", () => {
 
   it("rejects invalid identifiers and oversized requests instead of letting the workflow truncate them", () => {
     expect(() => buildIssueReviewRequest({ ...input, issueNumber: 0 })).toThrow();
+    expect(() => buildIssueReviewRequest({ ...input, reviewRound: 0 })).toThrow();
+    expect(() => buildIssueReviewRequest({ ...input, reviewRound: 10000 })).toThrow();
     expect(() =>
       buildIssueReviewRequest({ ...input, issueNumber: Number.MAX_SAFE_INTEGER + 1 })
     ).toThrow();

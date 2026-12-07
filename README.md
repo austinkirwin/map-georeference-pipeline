@@ -1,10 +1,8 @@
 # Historical Map Georeferencing Pipeline
 
 This project uses GitHub as the intake and human-review record for historical
-map georeferencing. Its current browser interface is a GitHub Pages static site.
-A Render-hosted replacement is being prepared; the existing site remains in use
-until a maintainer deploys and verifies the replacement and updates Issue links.
-See [Render migration and deployment](docs/render-deployment.md).
+map georeferencing. The browser interface is a GitHub Pages static site; map
+Issues hold the review queue and a trusted operator starts Codex manually.
 
 Each map has a GitHub Issue for source information, landmark-review discussion,
 quality checks, and the reviewed record. When a `map.json` intake record reaches
@@ -34,9 +32,12 @@ authoritative zoning determinations.
 6. Select **Done — review overlay** to generate a provisional browser overlay.
    Inspect the alignment, fit-point coverage, and independent check residuals;
    return to **Side-by-side edit** to correct or add points as needed.
-7. Review source information and manually document review notes and the human
-   decision in the Issue. The point-data JSON is a draft to share for review;
-   a complete reviewed record must be prepared separately before processing.
+7. Enter the Issue number and review round in **Prepare a review round**, copy the
+   Issue review request, inspect it, and paste it into the same map Issue. A
+   reviewer can also download the versioned JSON and share it with the operator.
+   Share only material authorized for the Issue's audience; the source image is
+   separate. A trusted operator manually starts Codex to review the queued
+   material and the map evidence available to that session.
 8. Save a separately prepared, reviewed record under `maps/manifests/` for
    later GDAL, COG, and spatial-database processing.
 
@@ -49,7 +50,9 @@ GitHub Action creates a map Issue
         ->
 GitHub Pages landmark picker
         ->
-reviewer records review notes in Issue
+reviewer posts each draft and suggestions to the same Issue
+        ->
+operator manually starts Codex and shares an AI-assisted draft for review
         ->
 reviewed manifest and reproducible processing
 ```
@@ -157,7 +160,7 @@ share the image separately when authorized. Coordinates, labels and notes can
 be sensitive, so review the file before sharing. The JSON cannot currently be
 imported back into the picker.
 
-**Prepare AI review** can also download a versioned draft submission containing
+**Prepare a review round** can also download a versioned draft submission containing
 the point data, Issue number, review round, and an image checksum when
 available. Location-specific suggestion pins identify parts of the historic
 scan for a future AI-assisted review. Their comments and native image-pixel
@@ -171,17 +174,20 @@ expose the point coordinates and notes. The Action reviews text only; it does
 not inspect the map image or produce an overlay. See
 [Draft handoff for AI review](docs/review-handoff.md) and
 [Codex Issue assistance](docs/codex-issue-assist.md) for setup and limitations.
-The planned direct submission and dedicated review chat are not deployed; see
-[Review submission service: integration work in progress](docs/review-service-integration.md)
-for the current building blocks and remaining service requirements.
+An operator can find matching requests with the read-only GitHub CLI queue and
+inspect a downloaded draft and optional source image using the commands in
+[Manual Codex review queue](docs/manual-codex-review.md). The queue identifies
+requests; it does not prove whether an operator has already handled them.
+The experimental direct-submission service and dedicated review chat are not
+deployed or required for this manual workflow; see
+[Experimental review submission service](docs/review-service-integration.md).
 
-The intended later workflow repeats across Issues: a person submits their
-initial attempt, the service delivers it to the review chat and closes that
-Issue at the person's explicit request, and an AI-assisted revision is made
-available in a new Issue. The person can then add location-specific suggestions
-and submit another round. A separate authorized Issue writer and a way to load
-the AI revision are still needed. Today's **Done — review overlay** button
-only opens the local preview; it does not start that loop.
+The intended workflow repeats on the same map Issue: the person posts their
+initial draft or another round, an operator manually starts Codex to review it,
+and the person inspects any proposed adjustments. The Issue stays open during
+the review cycle; a human decides what happens next. Today's **Done — review
+overlay** button only opens the local preview: it does not post to GitHub,
+start Codex, close the Issue, or load an AI revision into the picker.
 
 The overlay defaults to a transparent light background so darker historic
 features can be compared with the modern map. This display can also hide pale
@@ -204,10 +210,10 @@ https://<owner>.github.io/<repository>/
 ```
 
 The map-intake Action derives that URL and adds
-`?map=<map-id>&issue=<issue-number>` to each new Issue. To use a verified
-Render or custom picker URL for future Issues, set the `PICKER_REVIEW_URL`
-repository variable to its credential-free HTTPS base URL. The existing
-`PAGES_REVIEW_URL` variable remains a fallback for compatibility. These are
+`?map=<map-id>&issue=<issue-number>` to each new Issue. If a
+`PICKER_REVIEW_URL` repository variable is already configured, it takes
+precedence: remove it or set it to the verified Pages base URL to use Pages for
+future Issues. `PAGES_REVIEW_URL` is a fallback for compatibility. These are
 variables, not secrets; do not put tokens, credentials, or private URLs in them.
 
 Existing Issues are intentionally not rewritten. After Pages is live, their
@@ -252,10 +258,9 @@ tiles, restricted scans, or other material prohibited from ordinary Git
 history. See [Dropbox map intake](docs/dropbox-intake.md) for setup and run
 instructions.
 
-GitHub Pages is static and is not a Dropbox webhook receiver. The checked-in
-[`render.yaml`](render.yaml) prepares a Render-hosted picker as part of the
-planned migration. It is not a deployed Dropbox receiver or an automatic AI
-review service. See [Render migration and deployment](docs/render-deployment.md).
+GitHub Pages is static and is not a Dropbox webhook receiver. The retained
+[`render.yaml`](render.yaml) is an optional experiment, not a deployed Dropbox
+receiver or a requirement for the Pages review workflow.
 
 ## Reference basemap
 
@@ -280,9 +285,9 @@ tokens, or other credentials. See [`.env.example`](.env.example).
    policy.
 3. Enable branch protection or a ruleset for the default branch, including the
    Quality check and human PR review.
-4. Optional: set the `PICKER_REVIEW_URL` repository variable when future Issues
-   should link to a verified Render or custom picker URL. Without it, the
-   `PAGES_REVIEW_URL` fallback or standard Pages URL is used.
+4. If `PICKER_REVIEW_URL` is already configured, remove it or set it to the
+   verified Pages base URL so future Issues do not keep using an old host. If it
+   is unset, the `PAGES_REVIEW_URL` fallback or standard Pages URL is used.
 5. Optional: the manual Codex landmark-record reviewer needs an
    `OPENAI_API_KEY` Actions secret before it can run. It is disabled by default
    and never runs on an Issue, push, or pull-request event. It requires a

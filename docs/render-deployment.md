@@ -1,11 +1,10 @@
-# Render migration and deployment
+# Optional Render experiment
 
-Render is the intended replacement host for the picker and a future review
-service. The repository currently includes a **picker-only** Render web-service
-preparation. It does not sign users in, accept review submissions, run an AI
-review, close Issues, or create the next review Issue. The existing GitHub Pages
-site and Issue links continue to work until a maintainer intentionally changes
-them. Nothing in this repository creates or deploys a Render service by itself.
+The active picker uses GitHub Pages, and the review queue uses one GitHub Issue
+per map with a manually started Codex session. Render is not needed for this
+workflow. This document preserves an optional **picker-only** Render experiment;
+it does not sign users in, accept review submissions, run an AI review, close
+Issues, or create a review Issue. Nothing here creates or deploys a Render service.
 
 ## What the prepared service does
 
@@ -23,7 +22,10 @@ them. Nothing in this repository creates or deploys a Render service by itself.
   retrieve those assets. Do not deploy restricted maps or credentials in the
   bundle. The public-release gate does not replace human provenance review.
 
-## Evaluation and cutover
+## Optional evaluation
+
+These steps are retained for a future experiment. They are not part of the
+current Pages workflow and do not need to be performed now.
 
 1. Review the code and changes, run `pnpm run public:check` and
    `pnpm run check`, and commit and push the intended revision. Review any
@@ -51,15 +53,16 @@ The Render URL is public unless the application implements authentication and
 access control. Keeping the repository private does not by itself make a
 deployed web service or its static assets private.
 
-## Remaining work for the intended review cycle
+## Future service work
 
-Before enabling submissions, implement and test GitHub user sign-in and
+The manual Issue-based workflow does not require a Render review service.
+Before enabling any direct submissions, implement and test GitHub user sign-in and
 authorization, durable private draft and image storage, image identity checks,
 an authenticated chat and OpenAI session delivery, and a separately authorized
 Issue writer. The service must not close an Issue merely because a request was
 queued; it must confirm that the image and point data were delivered to the
 review session. Replays and ambiguous failures need durable reconciliation.
-The AI revision must have a validated format and a way for the next Issue and
+The AI revision must have a validated format and a way for the existing Issue and
 picker to load it. See [review service integration](review-service-integration.md)
 for the detailed status and safeguards.
 

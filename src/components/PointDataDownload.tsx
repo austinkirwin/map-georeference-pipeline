@@ -176,6 +176,10 @@ export function PointDataDownload({
       setIssueRequestMessage("Enter the Issue number before preparing a request.");
       return;
     }
+    if (!/^[1-9]\d*$/.test(round) || Number(round) > 9999) {
+      setIssueRequestMessage("Enter a whole review round from 1 to 9999.");
+      return;
+    }
     let request: string;
     try {
       request = buildIssueReviewRequest({
@@ -183,6 +187,7 @@ export function PointDataDownload({
         points: controlPoints,
         analysis,
         issueNumber: Number(issueInput),
+        reviewRound: Number(round),
         suggestionPins
       });
     } catch (error) {
@@ -193,7 +198,9 @@ export function PointDataDownload({
     }
     try {
       await navigator.clipboard.writeText(request);
-      setIssueRequestMessage("Copied. Review the text before pasting it into the Issue.");
+      setIssueRequestMessage(
+        "Copied. Review the text, paste it into the existing map Issue, and ask the Codex operator to process the queue."
+      );
     } catch {
       const url = URL.createObjectURL(new Blob([request], { type: "text/markdown" }));
       try {
@@ -205,7 +212,7 @@ export function PointDataDownload({
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         setIssueRequestMessage(
-          "Clipboard unavailable. Request downloaded for you to review and paste."
+          "Clipboard unavailable. Review the downloaded request, paste it into the existing map Issue, and ask the Codex operator to process the queue."
         );
       } catch {
         URL.revokeObjectURL(url);
@@ -249,10 +256,10 @@ export function PointDataDownload({
           {message}
         </p>
       ) : null}
-      <h3>Prepare AI review</h3>
+      <h3>Prepare a review round</h3>
       <p className="panel-note">
-        Download a versioned draft for the Dropbox review handoff. The image is not included or
-        uploaded. The draft does not submit a review, close the Issue, or approve points.
+        Download a versioned draft to share with the Codex operator. The image is not included or
+        uploaded. This does not post to GitHub, close the Issue, or approve points.
       </p>
       <p className="panel-note">
         The checksum uses image bytes fetched when you download; if a repository image changed since
@@ -307,10 +314,10 @@ export function PointDataDownload({
         </p>
       ) : null}
       <p className="panel-note">
-        For the existing text-only Codex Action, you can prepare a request to paste into the map
-        Issue yourself. Public Issues and their Action outputs may expose point coordinates and
-        suggestions; only use this for information you are authorized to share publicly. The image
-        is not included, and this does not post or run the review.
+        Copy the current round and paste it as a comment in this map's existing Issue, then ask the
+        Codex operator to process the queue. Nothing is posted or run automatically. The image is
+        not included; share an authorized copy separately. Public Issues and Action outputs may
+        expose coordinates and suggestions, so only post information suitable for that audience.
       </p>
       <button
         className="text-button"

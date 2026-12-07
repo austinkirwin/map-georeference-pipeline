@@ -10,6 +10,7 @@ interface IssueReviewRequestInput {
   points: GroundControlPoint[];
   analysis: GeoreferenceAnalysis;
   issueNumber: number;
+  reviewRound?: number;
   reviewerGuidance?: string;
   suggestionPins?: SuggestionPin[];
 }
@@ -20,6 +21,7 @@ export function buildIssueReviewRequest({
   points,
   analysis,
   issueNumber,
+  reviewRound = 1,
   reviewerGuidance,
   suggestionPins = []
 }: IssueReviewRequestInput): string {
@@ -28,6 +30,9 @@ export function buildIssueReviewRequest({
   }
   if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(project.id)) {
     throw new Error("A valid map ID is required for an Issue review request.");
+  }
+  if (!Number.isSafeInteger(reviewRound) || reviewRound < 1 || reviewRound > 9999) {
+    throw new Error("Review round must be a whole number from 1 to 9999.");
   }
   if (reviewerGuidance !== undefined && reviewerGuidance.length > MAX_REVIEW_GUIDANCE_LENGTH) {
     throw new Error(`Review suggestions must be at most ${MAX_REVIEW_GUIDANCE_LENGTH} characters.`);
@@ -56,6 +61,8 @@ export function buildIssueReviewRequest({
       `- Pin ${index + 1}, historic image pixel (${pin.historicPixel.x}, ${pin.historicPixel.y}): ${escapeText(pin.comment).replaceAll("\n", " ")}`
   );
   const section = [
+    "",
+    `**Review round:** ${reviewRound}`,
     "",
     "## Reviewer suggestions for the textual review",
     "",

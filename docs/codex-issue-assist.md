@@ -26,7 +26,7 @@ or scheduled trigger. Checking **Run Codex** is required each time it runs.
    repository and add it as the `OPENAI_API_KEY` secret.
 3. For information suitable for the Issue's visibility, open the map in Pages,
    optionally add location-specific suggestion pins in **Overlay review**, enter its Issue number
-   under **Prepare AI review**, and select **Copy Issue review request**.
+   under **Prepare a review round**, and select **Copy Issue review request**.
    Review the text, then paste it into the map Issue yourself. Coordinates and
    suggestions pasted into a public Issue are public; redaction is best-effort,
    not a privacy guarantee. Do not post restricted material.
