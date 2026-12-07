@@ -57,12 +57,14 @@ function publicOrigin(value) {
  * With no integration configured, every /v1 route fails closed with 503.
  * A healthy process is not evidence that review submission is available.
  */
-export function createRenderHandler({ distDir, reviewHandler, origin } = {}) {
+export function createRenderHandler({ distDir, reviewHandler, authHandler, origin } = {}) {
   if (!isAbsolute(distDir ?? "")) throw new Error("An absolute frontend directory is required.");
-  if (reviewHandler !== undefined && typeof reviewHandler !== "function") {
-    throw new Error("Invalid review handler.");
-  }
-  const trustedOrigin = reviewHandler ? publicOrigin(origin) : undefined;
+  if (
+    (reviewHandler !== undefined && typeof reviewHandler !== "function") ||
+    (authHandler !== undefined && typeof authHandler !== "function")
+  )
+    throw new Error("Invalid service handler.");
+  const trustedOrigin = reviewHandler || authHandler ? publicOrigin(origin) : undefined;
   const root = realpathSync(distDir);
 
   return async function handleRequest(request, response) {
@@ -98,13 +100,14 @@ export function createRenderHandler({ distDir, reviewHandler, origin } = {}) {
         response.end(request.method === "HEAD" ? undefined : "ok\n");
         return;
       }
-      if (pathname === "/auth" || pathname.startsWith("/auth/")) {
-        json(response, 503, { error: "authentication_not_configured" });
-        return;
-      }
-      if (pathname === "/v1" || pathname.startsWith("/v1/")) {
-        if (!reviewHandler) {
-          json(response, 503, { error: "review_service_not_configured" });
+      const isAuthRoute = pathname === "/auth" || pathname.startsWith("/auth/");
+      const isReviewRoute = pathname === "/v1" || pathname.startsWith("/v1/");
+      if (isAuthRoute || isReviewRoute) {
+        const handler = isAuthRoute ? authHandler : reviewHandler;
+        if (!handler) {
+          json(response, 503, {
+            error: isAuthRoute ? "authentication_not_configured" : "review_service_not_configured"
+          });
           return;
         }
         // The origin is server-configured, never inferred from a Host or
@@ -120,7 +123,7 @@ export function createRenderHandler({ distDir, reviewHandler, origin } = {}) {
           headers,
           ...(hasBody ? { body: Readable.toWeb(request), duplex: "half" } : {})
         });
-        const result = await reviewHandler(input);
+        const result = await handler(input);
         response.statusCode = result.status;
         for (const [name, value] of result.headers) {
           if (name !== "set-cookie") response.setHeader(name, value);

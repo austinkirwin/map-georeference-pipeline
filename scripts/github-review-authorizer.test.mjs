@@ -1,3 +1,4 @@
+/* global AbortSignal, ReadableStream, Response */
 import { describe, expect, it, vi } from "vitest";
 import { createGithubReviewAuthorizer } from "./github-review-authorizer.mjs";
 
@@ -15,7 +16,8 @@ const issue = {
   repository_url: "https://api.github.com/repos/owner/repo"
 };
 const permission = { permission: "write", role_name: "write" };
-const response = (value, ok = true) => ({ ok, text: async () => JSON.stringify(value) });
+const response = (value, ok = true) =>
+  new Response(JSON.stringify(value), { status: ok ? 200 : 500 });
 
 function fixture() {
   const getUserToken = vi.fn(async () => "private-token");
@@ -51,7 +53,34 @@ describe("read-only GitHub review authorization", () => {
     for (const [, options] of f.fetchImplementation.mock.calls) {
       expect(options.method).toBe("GET");
       expect(options.redirect).toBe("error");
+      expect(options.signal).toBeInstanceOf(AbortSignal);
     }
+  });
+
+  it("stops oversized streamed and declared responses before accepting authorization", async () => {
+    const f = fixture();
+    const cancel = vi.fn();
+    let chunks = 0;
+    const stream = new ReadableStream({
+      pull(controller) {
+        chunks++;
+        controller.enqueue(new Uint8Array(256 * 1024));
+      },
+      cancel
+    });
+    f.fetchImplementation.mockReset().mockResolvedValueOnce(new Response(stream));
+    expect(await f.authorize(context)).toEqual({ allowed: false, mapMatches: false });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(chunks).toBeLessThanOrEqual(4);
+    expect(f.fetchImplementation).toHaveBeenCalledTimes(1);
+
+    f.fetchImplementation
+      .mockReset()
+      .mockResolvedValueOnce(
+        new Response("{}", { headers: { "content-length": String(512 * 1024 + 1) } })
+      );
+    expect(await f.authorize(context)).toEqual({ allowed: false, mapMatches: false });
+    expect(f.fetchImplementation).toHaveBeenCalledTimes(1);
   });
 
   it("rejects wrong repository, untrusted map binding and malformed identifiers before GitHub calls", async () => {

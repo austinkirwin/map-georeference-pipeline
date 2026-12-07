@@ -6,6 +6,7 @@ const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const ACTOR_ID = /^[1-9][0-9]{0,19}$/;
 const MAP_ID = /^[a-z0-9][a-z0-9-]{1,80}$/;
 const MAX_RESPONSE_BYTES = 512 * 1024;
+const REQUEST_TIMEOUT_MS = 10000;
 
 function record(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -58,14 +59,34 @@ export function createGithubReviewAuthorizer({
         Authorization: `Bearer ${token}`,
         "X-GitHub-Api-Version": "2022-11-28"
       },
-      redirect: "error"
+      redirect: "error",
+      signal: globalThis.AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });
     if (!response.ok) throw new Error("GitHub authorization could not be verified.");
-    const text = await response.text();
-    if (Buffer.byteLength(text, "utf8") > MAX_RESPONSE_BYTES) {
+    const declared = response.headers.get("content-length");
+    if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_RESPONSE_BYTES)) {
+      await response.body?.cancel();
       throw new Error("GitHub authorization could not be verified.");
     }
-    return JSON.parse(text);
+    if (!response.body) throw new Error("GitHub authorization could not be verified.");
+    const reader = response.body.getReader();
+    const chunks = [];
+    let length = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        length += value.byteLength;
+        if (length > MAX_RESPONSE_BYTES) {
+          await reader.cancel();
+          throw new Error("GitHub authorization could not be verified.");
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return JSON.parse(Buffer.concat(chunks, length).toString("utf8"));
   }
 
   return async function authorizeIssue({ actorId, repository: target, issueNumber, mapId }) {

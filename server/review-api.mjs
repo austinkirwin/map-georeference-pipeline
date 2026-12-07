@@ -114,7 +114,13 @@ async function readJson(request) {
  * Creates an HTTP-facing handler around injected, server-only adapters. This
  * module is not a deployable service: signed sessions, authorization, durable
  * storage, chat ownership, handoff and Issue writes must be supplied by the
- * host. Chat adapters MUST enforce actor ownership before returning data and
+ * host. Production callers MUST use createRequestAdapters, which is invoked
+ * only after authentication and binds any server-side credentials to that
+ * one request, never to a mutable actor-wide token map. Legacy static adapter
+ * injection exists for test compatibility and must not be used for a live
+ * credential-bearing integration. authorizeChat MUST recheck current
+ * repository permission and submission ownership for every read and send.
+ * Chat adapters MUST enforce actor ownership before returning data and
  * map a 64-character hex application cursor to any provider-side cursor in
  * private storage; never return a raw provider cursor or session ID.
  * sendMessage MUST atomically bind each idempotency key to the authenticated
@@ -125,16 +131,22 @@ async function readJson(request) {
 export function createReviewApi({
   allowedOrigin,
   authenticate,
+  createRequestAdapters,
   submissionAdapters,
+  authorizeChat,
   getChat,
   sendMessage
 }) {
   const origin = validateOrigin(allowedOrigin);
   if (
     typeof authenticate !== "function" ||
-    !submissionAdapters ||
-    typeof getChat !== "function" ||
-    typeof sendMessage !== "function"
+    (createRequestAdapters !== undefined && typeof createRequestAdapters !== "function") ||
+    (createRequestAdapters && (submissionAdapters || authorizeChat || getChat || sendMessage)) ||
+    (!createRequestAdapters &&
+      (!submissionAdapters ||
+        typeof authorizeChat !== "function" ||
+        typeof getChat !== "function" ||
+        typeof sendMessage !== "function"))
   ) {
     throw new Error("Review API adapters are not configured.");
   }
@@ -189,6 +201,15 @@ export function createReviewApi({
     if (request.method === "GET" && path === "/v1/session") {
       return reply(200, { authenticated: true, csrfToken: session.csrfToken });
     }
+    let requestAdapters;
+    async function scopedAdapters() {
+      if (!requestAdapters) {
+        requestAdapters = createRequestAdapters
+          ? Promise.resolve(createRequestAdapters({ request, actorId: session.actorId }))
+          : Promise.resolve({ submissionAdapters, authorizeChat, getChat, sendMessage });
+      }
+      return requestAdapters;
+    }
     const chat = /^\/v1\/review-sessions\/([a-f0-9]{64})(\/messages)?$/.exec(path);
     if (request.method === "GET" && chat && !chat[2]) {
       const cursors = requestUrl.searchParams.getAll("after");
@@ -196,7 +217,21 @@ export function createReviewApi({
         return reply(400, { error: "invalid_request" });
       }
       try {
-        const snapshot = await getChat({
+        const adapters = await scopedAdapters();
+        if (
+          typeof adapters?.authorizeChat !== "function" ||
+          typeof adapters?.getChat !== "function"
+        )
+          return reply(503, { error: "unavailable" });
+        if (
+          (await adapters.authorizeChat({
+            actorId: session.actorId,
+            submissionId: chat[1],
+            action: "read"
+          })) !== true
+        )
+          return reply(404, { error: "not_found" });
+        const snapshot = await adapters.getChat({
           actorId: session.actorId,
           submissionId: chat[1],
           ...(cursors.length ? { after: cursors[0] } : {})
@@ -229,6 +264,8 @@ export function createReviewApi({
         return reply(400, { error: "invalid_request" });
       }
       try {
+        const adapters = await scopedAdapters();
+        if (!adapters?.submissionAdapters) return reply(503, { error: "unavailable" });
         const result = await submitReviewSubmission(
           {
             request,
@@ -236,7 +273,10 @@ export function createReviewApi({
             idempotencyKey: key,
             closeRequested: body.closeRequested
           },
-          { ...submissionAdapters, authenticateRequest: async () => ({ id: session.actorId }) }
+          {
+            ...adapters.submissionAdapters,
+            authenticateRequest: async () => ({ id: session.actorId })
+          }
         );
         return reply(200, result);
       } catch (error) {
@@ -257,7 +297,21 @@ export function createReviewApi({
         return reply(400, { error: "invalid_request" });
       }
       try {
-        const result = await sendMessage({
+        const adapters = await scopedAdapters();
+        if (
+          typeof adapters?.authorizeChat !== "function" ||
+          typeof adapters?.sendMessage !== "function"
+        )
+          return reply(503, { error: "unavailable" });
+        if (
+          (await adapters.authorizeChat({
+            actorId: session.actorId,
+            submissionId: chat[1],
+            action: "send"
+          })) !== true
+        )
+          return reply(404, { error: "not_found" });
+        const result = await adapters.sendMessage({
           actorId: session.actorId,
           submissionId: chat[1],
           message: body.message,

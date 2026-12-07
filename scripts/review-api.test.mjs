@@ -70,14 +70,25 @@ function fixture() {
       : undefined
   );
   const sendMessage = vi.fn(async ({ actorId }) => ({ accepted: actorId === "reviewer-1" }));
+  const authorizeChat = vi.fn(async ({ actorId }) => actorId === "reviewer-1");
   const handle = createReviewApi({
     allowedOrigin: origin,
     authenticate,
     submissionAdapters,
+    authorizeChat,
     getChat,
     sendMessage
   });
-  return { state, effects, authenticate, submissionAdapters, getChat, sendMessage, handle };
+  return {
+    state,
+    effects,
+    authenticate,
+    submissionAdapters,
+    authorizeChat,
+    getChat,
+    sendMessage,
+    handle
+  };
 }
 
 function request(
@@ -133,6 +144,7 @@ describe("review API transport", () => {
       allowedOrigin: api,
       authenticate: async () => ({ actorId: "r", csrfToken }),
       submissionAdapters: {},
+      authorizeChat: async () => false,
       getChat: async () => null,
       sendMessage: async () => null
     });
@@ -251,6 +263,141 @@ describe("review API transport", () => {
     expect(
       (await handle(request(path + "/messages", { method: "POST", body: { message: " " } }))).status
     ).toBe(400);
+  });
+
+  it("rechecks current authorization for every chat read and send", async () => {
+    const { handle, authorizeChat, getChat, sendMessage } = fixture();
+    const path = `/v1/review-sessions/${submissionId}`;
+    expect((await handle(request(path))).status).toBe(200);
+    expect(authorizeChat).toHaveBeenLastCalledWith({
+      actorId: "reviewer-1",
+      submissionId,
+      action: "read"
+    });
+    authorizeChat.mockResolvedValue(false);
+    expect((await handle(request(path))).status).toBe(404);
+    expect(
+      (await handle(request(path + "/messages", { method: "POST", body: { message: "Review" } })))
+        .status
+    ).toBe(404);
+    expect(authorizeChat).toHaveBeenLastCalledWith({
+      actorId: "reviewer-1",
+      submissionId,
+      action: "send"
+    });
+    expect(getChat).toHaveBeenCalledTimes(1);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("binds concurrent requests for the same actor to their own authenticated session", async () => {
+    const authenticate = vi.fn(async (req) => {
+      if (!req.headers.get("x-test-session")) return undefined;
+      return { actorId: "same-reviewer", csrfToken };
+    });
+    let release;
+    const bothReady = new Promise((resolve) => {
+      release = resolve;
+    });
+    let arrived = 0;
+    const used = [];
+    const createRequestAdapters = vi.fn(({ request: boundRequest, actorId }) => {
+      const session = boundRequest.headers.get("x-test-session");
+      expect(actorId).toBe("same-reviewer");
+      return {
+        authorizeChat: async () => {
+          arrived += 1;
+          if (arrived === 2) release();
+          await bothReady;
+          used.push(session);
+          return session === "session-a";
+        },
+        getChat: async () => ({
+          status: "completed",
+          messages: [{ id: "item", role: "assistant", text: "Authorized draft" }],
+          nextCursor: null
+        })
+      };
+    });
+    const handle = createReviewApi({ allowedOrigin: origin, authenticate, createRequestAdapters });
+    const denied = await handle(request(`/v1/review-sessions/${submissionId}`));
+    expect(denied.status).toBe(401);
+    expect(createRequestAdapters).not.toHaveBeenCalled();
+    const [first, second] = await Promise.all([
+      handle(
+        request(`/v1/review-sessions/${submissionId}`, {
+          headers: { "x-test-session": "session-a" }
+        })
+      ),
+      handle(
+        request(`/v1/review-sessions/${submissionId}`, {
+          headers: { "x-test-session": "session-b" }
+        })
+      )
+    ]);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(404);
+    expect(used.sort()).toEqual(["session-a", "session-b"]);
+    expect(await first.text()).not.toContain("session-a");
+    expect(await second.text()).not.toContain("session-b");
+  });
+
+  it("uses the authenticated request's own Issue authorization for concurrent submissions", async () => {
+    const saved = [];
+    const createRequestAdapters = vi.fn(({ request: boundRequest }) => {
+      const credential = boundRequest.headers.get("x-test-session");
+      return {
+        submissionAdapters: {
+          repository: "owner/repo",
+          authorizeIssue: async () => ({
+            allowed: credential === "allowed-session",
+            mapMatches: true
+          }),
+          saveDraft: async () => {
+            saved.push(credential);
+            return { status: "stored", storageId: "private-draft" };
+          },
+          enqueueReview: async () => ({
+            accepted: true,
+            reviewInputsReady: true,
+            receipt: "queued-only",
+            delivered: false
+          }),
+          closeIssue: async () => ({ closed: false })
+        }
+      };
+    });
+    const handle = createReviewApi({
+      allowedOrigin: origin,
+      authenticate: async () => ({ actorId: "same-reviewer", csrfToken }),
+      createRequestAdapters
+    });
+    const body = { submission, closeRequested: true };
+    const rejected = await handle(
+      request("/v1/review-submissions", { method: "POST", csrf: "wrong", body })
+    );
+    expect(rejected.status).toBe(403);
+    expect(createRequestAdapters).not.toHaveBeenCalled();
+    const [allowed, denied] = await Promise.all([
+      handle(
+        request("/v1/review-submissions", {
+          method: "POST",
+          body,
+          headers: { "x-test-session": "allowed-session" }
+        })
+      ),
+      handle(
+        request("/v1/review-submissions", {
+          method: "POST",
+          body,
+          headers: { "x-test-session": "revoked-session" }
+        })
+      )
+    ]);
+    expect(allowed.status).toBe(200);
+    expect(denied.status).toBe(403);
+    expect(saved).toEqual(["allowed-session"]);
+    expect(await allowed.text()).not.toContain("allowed-session");
+    expect(await denied.text()).not.toContain("revoked-session");
   });
 
   it("filters provider metadata, maps message IDs and accepts only private application cursors", async () => {

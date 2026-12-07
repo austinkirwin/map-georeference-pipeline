@@ -7,6 +7,8 @@ import { once } from "node:events";
 import { Readable, Writable } from "node:stream";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { createRenderHandler, renderPort } from "../server/render-host.mjs";
+import { createAuthRouter } from "../server/auth-router.mjs";
+import { createGitHubAuth } from "../server/github-auth.mjs";
 
 const temporaryRoot = mkdtempSync(join(tmpdir(), "render-host-test-"));
 const dist = join(temporaryRoot, "dist");
@@ -137,6 +139,94 @@ describe("Render web host", () => {
       origin: "https://trusted.example",
       body: '{"example":1}'
     });
+  });
+
+  it("dispatches authentication only when an explicit handler and trusted origin exist", async () => {
+    const authHandler = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: {
+            Location: "https://github.com/login/oauth/authorize",
+            "Set-Cookie": "__Host-review_oauth=example; Path=/; Secure; HttpOnly"
+          }
+        })
+    );
+    expect(() => createRenderHandler({ distDir: dist, authHandler })).toThrow();
+    const handler = createRenderHandler({
+      distDir: dist,
+      authHandler,
+      origin: "https://trusted.example"
+    });
+    const result = await invoke(handler, {
+      url: "/auth/login",
+      headers: { host: "attacker.example" }
+    });
+    expect(result.status).toBe(302);
+    expect(result.headers.location).toBe("https://github.com/login/oauth/authorize");
+    expect(result.headers["set-cookie"]).toEqual([
+      "__Host-review_oauth=example; Path=/; Secure; HttpOnly"
+    ]);
+    expect(authHandler.mock.calls[0][0].url).toBe("https://trusted.example/auth/login");
+    expect(await invoke(handler, { url: "/v1/session" })).toMatchObject({ status: 503 });
+  });
+
+  it("passes a simulated sign-in through the host without exposing the GitHub token", async () => {
+    const states = new Map();
+    const sessions = new Map();
+    const store = {
+      async putOAuth(key, value) {
+        states.set(key, value);
+      },
+      async consumeOAuth(key) {
+        const value = states.get(key);
+        states.delete(key);
+        return value;
+      },
+      async putSession(key, value) {
+        sessions.set(key, value);
+      },
+      async getSession(key) {
+        return sessions.get(key);
+      },
+      async deleteSession(key) {
+        sessions.delete(key);
+      }
+    };
+    const auth = createGitHubAuth({
+      origin: "https://trusted.example",
+      clientId: "client",
+      clientSecret: "secret",
+      store,
+      fetchImplementation: vi.fn(async (url) =>
+        url === "https://github.com/login/oauth/access_token"
+          ? Response.json({ access_token: "ghu_private", token_type: "bearer", expires_in: 3600 })
+          : Response.json({ id: 42 })
+      )
+    });
+    const handler = createRenderHandler({
+      distDir: dist,
+      origin: "https://trusted.example",
+      authHandler: createAuthRouter(auth),
+      reviewHandler: async (request) => Response.json((await auth.authenticate(request)) ?? {})
+    });
+    const login = await invoke(handler, { url: "/auth/login" });
+    const state = new URL(login.headers.location).searchParams.get("state");
+    const stateCookie = login.headers["set-cookie"][0].split(";")[0];
+    const callback = await invoke(handler, {
+      url: `/auth/callback?state=${state}&code=fake`,
+      headers: { cookie: stateCookie, host: "attacker.example" }
+    });
+    expect(callback.status).toBe(303);
+    const sessionCookie = callback.headers["set-cookie"]
+      .find((value) => value.startsWith("__Host-review_session="))
+      .split(";")[0];
+    const session = await invoke(handler, {
+      url: "/v1/session",
+      headers: { cookie: sessionCookie }
+    });
+    expect(JSON.parse(session.body)).toMatchObject({ actorId: "42" });
+    expect(JSON.stringify([login, callback, session])).not.toContain("ghu_private");
   });
 
   it("validates Render's configured port", () => {

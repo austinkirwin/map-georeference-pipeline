@@ -124,6 +124,9 @@ describe("offline dedicated review flow", () => {
           },
           closeIssue: close
         },
+        // This offline fixture stands in for a fresh authorization check.
+        authorizeChat: async ({ actorId: currentActor, submissionId }) =>
+          Boolean(journal.readOwned(submissionId, { repository, actorId: currentActor })),
         getChat: async ({ actorId: currentActor, submissionId }) => {
           const stored = journal.readOwned(submissionId, { repository, actorId: currentActor });
           if (!stored?.chatRef) return undefined;

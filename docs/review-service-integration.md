@@ -4,7 +4,7 @@
 
 The requested workflow is an iterative exchange, not a single approval:
 
-1. A person places initial fit and independent check landmarks in the Pages
+1. A person places initial fit and independent check landmarks in the Render
    picker and explicitly submits the initial attempt for AI review.
 2. A service authenticates the person and delivers the authorized map, point
    data, and any pinned comments to a dedicated review session. After delivery
@@ -44,7 +44,29 @@ repository contains isolated building blocks under development:
   does not implement those adapters itself.
 - `server/review-api.mjs` provides an HTTP-facing request handler around
   injected adapters, but no production authentication, durable store, chat
-  ownership store, or Issue writer is configured.
+  ownership store, or Issue writer is configured. Its request-scoped adapter
+  factory avoids sharing user credentials between requests and requires an
+  authorization check for each chat read and message.
+- `server/github-auth.mjs` and `server/auth-router.mjs` provide unmounted
+  GitHub sign-in and routing primitives with server-side tokens. They require
+  an encrypted, durable session store with atomic one-use OAuth state. The
+  unmounted `server/github-session-store.mjs` implements encrypted SQLite
+  records when given a private database and a 32-byte secret-managed key.
+  User identity alone does not authorize Issue operations. The Render host
+  accepts an explicitly injected authentication handler, but does not enable
+  one by default. Sign-in can preserve validated map, Issue and revision query
+  parameters, but a local image held in browser memory must be reopened.
+  The session store caps records and removes expired entries on insertion;
+  public sign-in still needs request rate limiting and admission control.
+- `server/github-issue-writer.mjs` provides an unmounted Issue writer using
+  request-bound authorization, confirmed handoff and durable operation claims.
+  Revision publication still requires a trusted revision store, working picker
+  loader and separate durable journal. GitHub Issue updates can race with a
+  concurrent human change and require reconciliation.
+- `server/review-image.mjs` can retrieve a repository review copy from an
+  authenticated GitHub request using a trusted commit and expected checksum.
+  It does not authorize the caller, retrieve local attachments, or confirm
+  model vision. Those checks remain the host's responsibility.
 - `server/review-journal.mjs` provides a prototype SQLite operation journal
   to bind drafts and avoid blindly repeating uncertain delivery or closure
   attempts. Its persistent implementation requires Node 22.13 or later and a
@@ -63,6 +85,21 @@ repository contains isolated building blocks under development:
   proposed interface, including reviewer follow-up messages. These components
   are not mounted in the application. A configured and tested service and
   durable recovery of submission state are needed before they can be enabled.
+- `src/lib/reviewOutbox.ts` defines an unmounted browser queue for immutable
+  repository-image requests. It does not persist local images or credentials;
+  retry needs a fresh server-verified actor binding. Browser quota, eviction,
+  multi-tab behavior and native persistence still need testing.
+- `src/lib/reviewRevision.ts` validates proposed draft positions against
+  trusted provenance and preserves fit/check roles. Validation does not prove
+  alignment or approve a map; production storage and loading remain unfinished.
+- `server/revision-store.mjs` is an unmounted private SQLite prototype for
+  recording validated draft revisions, explicit publication intent, and a
+  follow-up Issue binding. It deliberately reports revisions unavailable to the
+  picker until a trusted loader exists. Its persistent storage requires Linux
+  verification and an encrypted private volume; it does not itself implement
+  user authorization or expose a review endpoint. The picker still needs a
+  lookup from the revision link to its bound Issue and source, with current
+  repository access checked for the reviewer opening it.
 
 Before deployment, the service needs real, tested implementations of:
 
@@ -86,11 +123,11 @@ Before deployment, the service needs real, tested implementations of:
 5. A separate, narrowly scoped GitHub Issue writer with recorded user intent,
    a tested partial-failure/reconciliation path and human review of all
    proposed changes. The AI analysis job must not have Issue-write powers.
-6. A verifiable AI revision format and a way to load that revision in Pages;
+6. A verifiable AI revision format and a way to load that revision in the picker;
    image identity, point roles, uncertainty, parent Issue, and round must
    remain linked. A separate authorized writer must create a single next-round
    Issue only once the revision is available, and must handle retries and
-   partial failures without duplicating Issues. No such publisher is present.
+   partial failures without duplicating Issues. No publisher is configured.
 
 The current GitHub Actions text review and manual Dropbox handoff remain
 separate from this planned service. API access and a hosting environment must

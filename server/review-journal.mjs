@@ -1,11 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { closeSync, constants, lstatSync, openSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import process from "node:process";
-import { fileURLToPath } from "node:url";
-
-const MODULE_REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+import { openPrivateSqlite } from "./private-sqlite.mjs";
 const SHA256 = /^[a-f0-9]{64}$/;
 const MAX_DRAFT_BYTES = 1024 * 1024;
 
@@ -20,37 +15,11 @@ function hashParts(...values) {
   return hash.digest("hex");
 }
 
-function outside(parent, target) {
-  const path = relative(parent, target);
-  return path === ".." || path.startsWith(".." + sep) || isAbsolute(path);
-}
-
 function requiredText(value, label, max = 512) {
   if (typeof value !== "string" || !value.trim() || value.length > max) {
     throw new Error(`${label} is invalid.`);
   }
   return value;
-}
-
-function checkDirectoryChain(path, uid) {
-  let current = resolve(path);
-  for (;;) {
-    const info = lstatSync(current);
-    if (info.isSymbolicLink() || !info.isDirectory()) {
-      throw new Error("Review journal directory and its parents must not be symbolic links.");
-    }
-    // Parents writable by other users may let them replace a checked directory.
-    // Sticky, root/user-owned directories such as /tmp prevent such replacement.
-    if (
-      (info.uid !== uid && info.uid !== 0) ||
-      ((info.mode & 0o022) !== 0 && (info.mode & 0o1000) === 0)
-    ) {
-      throw new Error("Review journal directory has an untrusted parent.");
-    }
-    const parent = dirname(current);
-    if (parent === current) return;
-    current = parent;
-  }
 }
 
 function submissionId(value) {
@@ -71,56 +40,7 @@ function submissionId(value) {
  * handlers; callers must authenticate and authorize before invoking them.
  */
 export async function openReviewJournal({ storageDir }) {
-  if (typeof storageDir !== "string" || !isAbsolute(storageDir)) {
-    throw new Error("A private absolute storage directory is required.");
-  }
-  const root = realpathSync(storageDir);
-  const repoRoot = realpathSync(MODULE_REPOSITORY_ROOT);
-  if (!outside(repoRoot, root))
-    throw new Error("Review journal storage must be outside the repository.");
-  if (process.platform === "win32" || typeof process.geteuid !== "function") {
-    throw new Error("Review journal requires verified POSIX filesystem ownership and permissions.");
-  }
-  checkDirectoryChain(storageDir, process.geteuid());
-  const rootInfo = statSync(root);
-  if (
-    !rootInfo.isDirectory() ||
-    rootInfo.uid !== process.geteuid() ||
-    (rootInfo.mode & 0o077) !== 0
-  ) {
-    throw new Error(
-      "Review journal directory must be owned by this user and inaccessible to others."
-    );
-  }
-  const databasePath = resolve(root, "review-journal.sqlite");
-  try {
-    const descriptor = openSync(
-      databasePath,
-      constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0),
-      0o600
-    );
-    closeSync(descriptor);
-  } catch (error) {
-    if (error?.code !== "EEXIST") throw error;
-  }
-  const databaseInfo = lstatSync(databasePath);
-  if (
-    !databaseInfo.isFile() ||
-    databaseInfo.isSymbolicLink() ||
-    databaseInfo.nlink !== 1 ||
-    databaseInfo.uid !== process.geteuid() ||
-    (databaseInfo.mode & 0o077) !== 0 ||
-    dirname(realpathSync(databasePath)) !== root
-  ) {
-    throw new Error("Review journal file must be owner-only and inside the private directory.");
-  }
-  let DatabaseSync;
-  try {
-    ({ DatabaseSync } = await import("node:sqlite"));
-  } catch {
-    throw new Error("The review journal requires Node 22.13 or newer with node:sqlite enabled.");
-  }
-  const db = new DatabaseSync(databasePath);
+  const db = await openPrivateSqlite({ storageDir, filename: "review-journal.sqlite" });
   try {
     return createJournal(db);
   } catch (error) {

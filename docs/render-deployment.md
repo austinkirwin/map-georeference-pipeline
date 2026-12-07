@@ -69,8 +69,9 @@ disk and permission verification. Render's free web-service filesystem is
 ephemeral and cannot attach a persistent disk; free services also sleep after
 inactivity. Do not use the free host filesystem as a durable queue or chat
 archive. Persistent disk or managed storage requires separate configuration and
-may incur cost; choose and test it before storing review data. The browser-local
-offline outbox discussed for service outages has not been implemented.
+may incur cost; choose and test it before storing review data. An unmounted
+browser-local outbox prototype exists, but the picker has no operational
+offline submission queue or automatic retry yet.
 
 Only configure real secrets after the corresponding backend integrations have
 been built and reviewed. Never place GitHub, Dropbox, or OpenAI credentials in
