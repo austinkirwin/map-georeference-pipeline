@@ -203,6 +203,17 @@ export function localMapIdFromFileName(fileName: string): string {
   return "local-" + (normalized.length >= 2 ? normalized : "review-map");
 }
 
+/** Preserve the Issue's map ID for local files, or derive one when omitted. */
+export function resolveLocalMapId(fileName: string, requestedMapId = ""): string {
+  const id = requestedMapId.trim() || localMapIdFromFileName(fileName);
+  if (!isValidMapId(id)) {
+    throw new Error(
+      "Enter the map ID from the Issue using lowercase letters, numbers, and hyphens."
+    );
+  }
+  return id;
+}
+
 function optionalStorage(value: unknown): MapIntakeDocument["storage"] {
   if (value === undefined) {
     return undefined;

@@ -26,8 +26,11 @@ legal, surveying, or authoritative zoning-determination system.
 
 - Never commit API keys, tokens, restricted maps, raw scans, COGs, tiles,
   MBTiles, GeoPackages, or bulk GIS downloads to ordinary Git history.
-- Never place GitHub or OpenAI credentials in the Pages client or other browser
-  code.
+- Do not embed credentials in source code, build variables, URLs, logs, or
+  repository files. Reviewers may explicitly supply a narrowly scoped GitHub
+  personal access token for Issue review; keep it only in the current browser
+  tab's session storage, and never send it anywhere except GitHub's API.
+  OpenAI and other service credentials must never be placed in browser code.
 - Workflows must request the least privilege required. Keep model-analysis jobs
   separate from jobs that can write comments, labels, commits, or pull requests.
 - Do not auto-approve landmarks, transition a map into processing, close an

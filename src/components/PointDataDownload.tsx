@@ -1,8 +1,20 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { GeoreferenceProject, GroundControlPoint } from "../domain/types";
 import type { GeoreferenceAnalysis } from "../lib/georeference";
 import { buildPointDataExport, SUGGESTION_REDACTION_LENGTH_ERROR } from "../lib/pointDataExport";
 import { buildIssueReviewRequest } from "../lib/issueReviewRequest";
+import {
+  clearCommentAttempt,
+  hasUnresolvedCommentAttempt,
+  markCommentAttempt,
+  unresolvedCommentTarget
+} from "../lib/commentHandoff";
+import {
+  clearReviewToken,
+  postGitHubReview,
+  readReviewToken,
+  saveReviewToken
+} from "../lib/githubReview";
 import {
   buildReviewSubmission,
   REVIEW_SUBMISSION_SIZE_ERROR,
@@ -41,8 +53,38 @@ export function PointDataDownload({
   const [submissionIssue, setSubmissionIssue] = useState(issueNumber ? String(issueNumber) : "");
   const [round, setRound] = useState("1");
   const [preparing, setPreparing] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const [postMessage, setPostMessage] = useState("");
+  const [tokenInput, setTokenInput] = useState("");
+  const [tokenSaved, setTokenSaved] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return Boolean(readReviewToken(window.sessionStorage));
+    } catch {
+      return false;
+    }
+  });
+  const [needsIssueCheck, setNeedsIssueCheck] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return hasUnresolvedCommentAttempt(window.sessionStorage);
+    } catch {
+      return true;
+    }
+  });
+  const [unresolvedTarget, setUnresolvedTarget] = useState(() => {
+    if (typeof window === "undefined") return undefined;
+    try {
+      return unresolvedCommentTarget(window.sessionStorage);
+    } catch {
+      return undefined;
+    }
+  });
+  const postingRef = useRef(false);
+  const repository = import.meta.env.VITE_GITHUB_REPOSITORY;
   const issueFieldId = useId();
   const roundFieldId = useId();
+  const tokenFieldId = useId();
 
   useEffect(() => {
     setSubmissionIssue(issueNumber ? String(issueNumber) : "");
@@ -221,6 +263,144 @@ export function PointDataDownload({
     }
   }
 
+  function acknowledgeIssueCheck() {
+    try {
+      clearCommentAttempt(window.sessionStorage);
+      setNeedsIssueCheck(false);
+      setUnresolvedTarget(undefined);
+      setPostMessage(
+        "The previous attempt was cleared. If its comment is already present, update the label in GitHub rather than submitting it again."
+      );
+    } catch {
+      setPostMessage(
+        "Browser session storage is unavailable. Use the copy option until it is restored."
+      );
+    }
+  }
+
+  function storeToken() {
+    if (postingRef.current) return;
+    try {
+      saveReviewToken(window.sessionStorage, tokenInput);
+      setTokenInput("");
+      setTokenSaved(true);
+      setPostMessage("Token saved in this tab's session storage. Use Forget token to remove it.");
+    } catch {
+      setPostMessage("Could not save the token. Check its format and browser storage permissions.");
+    }
+  }
+
+  function forgetToken() {
+    if (postingRef.current) return;
+    try {
+      clearReviewToken(window.sessionStorage);
+      setTokenInput("");
+      setTokenSaved(false);
+      setPostMessage("Token removed from this browser tab.");
+    } catch {
+      setPostMessage("Could not remove the token. Clear this site's browser storage to remove it.");
+    }
+  }
+
+  async function postIssueReviewRequest() {
+    if (
+      !repository ||
+      disabled ||
+      controlPoints.length === 0 ||
+      hasPendingPoint ||
+      isMovePending ||
+      hasPendingSuggestion ||
+      preparing ||
+      postingRef.current ||
+      needsIssueCheck ||
+      !tokenSaved
+    )
+      return;
+    const issueInput = submissionIssue.trim();
+    if (!/^[1-9]\d*$/.test(issueInput) || !Number.isSafeInteger(Number(issueInput))) {
+      setPostMessage("Enter the Issue number before posting.");
+      return;
+    }
+    if (!/^[1-9]\d*$/.test(round) || Number(round) > 9999) {
+      setPostMessage("Enter a whole review round from 1 to 9999.");
+      return;
+    }
+    let comment: string;
+    try {
+      comment = buildIssueReviewRequest({
+        project,
+        points: controlPoints,
+        analysis,
+        issueNumber: Number(issueInput),
+        reviewRound: Number(round),
+        suggestionPins
+      });
+    } catch (error) {
+      setPostMessage(error instanceof Error ? error.message : "Could not prepare the review.");
+      return;
+    }
+    let token: string | undefined;
+    try {
+      token = readReviewToken(window.sessionStorage);
+      if (!token) {
+        setTokenSaved(false);
+        setPostMessage("Enter and save your GitHub token before posting.");
+        return;
+      }
+      markCommentAttempt(window.sessionStorage, {
+        mapId: project.id,
+        issueNumber: Number(issueInput)
+      });
+      setUnresolvedTarget({ mapId: project.id, issueNumber: Number(issueInput) });
+    } catch {
+      setNeedsIssueCheck(true);
+      setPostMessage(
+        "A previous attempt needs checking, or browser session storage is unavailable."
+      );
+      return;
+    }
+    postingRef.current = true;
+    setPosting(true);
+    setPostMessage("Posting the review comment and updating the Issue label…");
+    try {
+      const result = await postGitHubReview({
+        repository,
+        mapId: project.id,
+        issueNumber: Number(issueInput),
+        comment,
+        token
+      });
+      if (result.status === "unknown" || result.status === "posted-label-incomplete") {
+        setNeedsIssueCheck(true);
+        setPostMessage(
+          result.status === "unknown"
+            ? "The outcome is unknown. Check the Issue for the comment before submitting again."
+            : "The comment was posted, but its Issue label could not be updated. Check the Issue and update its label; do not post the comment again."
+        );
+      } else {
+        try {
+          clearCommentAttempt(window.sessionStorage);
+          setUnresolvedTarget(undefined);
+        } catch {
+          setNeedsIssueCheck(true);
+        }
+        setPostMessage(
+          result.status === "posted"
+            ? "Review posted and the Issue marked changes requested. A Codex operator must still process it."
+            : "The review was not posted. Check your token, Issue access, map ID and review text for credentials."
+        );
+      }
+    } catch {
+      setNeedsIssueCheck(true);
+      setPostMessage(
+        "The outcome is unknown. Check the Issue for the comment before submitting again."
+      );
+    } finally {
+      postingRef.current = false;
+      setPosting(false);
+    }
+  }
+
   return (
     <section className="panel point-data-download" aria-label="Download point data">
       <h2>Share point data</h2>
@@ -230,7 +410,10 @@ export function PointDataDownload({
         coordinates, labels and notes may be sensitive. Download stays in this browser.
       </p>
       {hasPendingPoint ? (
-        <p className="panel-note">The unfinished point pair is not included in the download.</p>
+        <p className="panel-note">
+          The unfinished point pair is not included in downloads. Finish or cancel it before
+          posting.
+        </p>
       ) : null}
       {isMovePending ? (
         <p className="panel-note">Finish or cancel the active point move before downloading.</p>
@@ -313,11 +496,96 @@ export function PointDataDownload({
           {submissionMessage}
         </p>
       ) : null}
+      <h3>Post to the map Issue</h3>
       <p className="panel-note">
-        Copy the current round and paste it as a comment in this map's existing Issue, then ask the
-        Codex operator to process the queue. Nothing is posted or run automatically. The image is
-        not included; share an authorized copy separately. Public Issues and Action outputs may
-        expose coordinates and suggestions, so only post information suitable for that audience.
+        Enter your own GitHub personal access token with Issues read and write access to this
+        repository. The token is kept in this tab's session storage, normally until the tab closes;
+        browser session restore may retain it. Use Forget token when finished. Scripts on this site
+        and browser extensions may be able to read it; use a restricted token and a trusted browser.
+        Never put the token in comments, URLs, or map files.
+      </p>
+      <label className="field-label" htmlFor={tokenFieldId}>
+        GitHub personal access token
+      </label>
+      <input
+        id={tokenFieldId}
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        value={tokenInput}
+        disabled={posting}
+        onChange={(event) => setTokenInput(event.target.value)}
+      />
+      <div className="button-row">
+        <button
+          className="text-button"
+          disabled={posting || !tokenInput}
+          onClick={storeToken}
+          type="button"
+        >
+          Save token for this tab
+        </button>
+        <button
+          className="text-button"
+          disabled={posting || !tokenSaved}
+          onClick={forgetToken}
+          type="button"
+        >
+          Forget token
+        </button>
+      </div>
+      <p className="panel-note">
+        {tokenSaved ? "A token is saved for this tab." : "No token is saved for this tab."}
+      </p>
+      <p className="panel-note">
+        Post this round as a comment on the existing Issue and mark it changes requested. The image
+        is not included; share an authorized copy separately. Public Issues expose comments,
+        coordinates and suggestions to their audience. A Codex operator must still process the
+        queue.
+      </p>
+      {!repository ? (
+        <p className="panel-note">
+          Posting requires a configured GitHub repository. You can still copy the request below.
+        </p>
+      ) : null}
+      <button
+        className="primary-button"
+        disabled={
+          !repository ||
+          !tokenSaved ||
+          disabled ||
+          controlPoints.length === 0 ||
+          hasPendingPoint ||
+          isMovePending ||
+          hasPendingSuggestion ||
+          preparing ||
+          posting ||
+          needsIssueCheck
+        }
+        onClick={postIssueReviewRequest}
+        type="button"
+      >
+        {posting ? "Posting review…" : "Post review to Issue"}
+      </button>
+      {needsIssueCheck ? (
+        <div className="panel-note" role="status">
+          <p>
+            {unresolvedTarget
+              ? `Check Issue #${unresolvedTarget.issueNumber} for map ${unresolvedTarget.mapId}, including its comment and changes-requested label, before allowing another submission.`
+              : "Check the Issue for the previous comment and changes-requested label before allowing another submission."}
+          </p>
+          <button className="text-button" onClick={acknowledgeIssueCheck} type="button">
+            I checked the Issue
+          </button>
+        </div>
+      ) : null}
+      {postMessage ? (
+        <p className="panel-note" role="status">
+          {postMessage}
+        </p>
+      ) : null}
+      <p className="panel-note">
+        Or copy the request and paste it yourself. Copying does not post or start Codex.
       </p>
       <button
         className="text-button"

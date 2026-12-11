@@ -122,6 +122,37 @@ describe("read-only GitHub review authorization", () => {
     expect(f.fetchImplementation).toHaveBeenCalledTimes(1);
   });
 
+  it("can require an open Issue for the review-comment queue without changing other workflows", async () => {
+    for (const [requireOpen, state, allowed] of [
+      [true, "open", true],
+      [true, "closed", false],
+      [true, undefined, false],
+      [false, "closed", true]
+    ]) {
+      const fetchImplementation = vi
+        .fn()
+        .mockResolvedValueOnce(response(user))
+        .mockResolvedValueOnce(response({ ...issue, state }))
+        .mockResolvedValueOnce(response(permission));
+      const authorize = createGithubReviewAuthorizer({
+        repository: "owner/repo",
+        getUserToken: async () => "private-token",
+        resolveIssueBinding: async () => "sample-map",
+        requireOpen,
+        fetchImplementation
+      });
+      expect((await authorize(context)).allowed).toBe(allowed);
+    }
+    expect(() =>
+      createGithubReviewAuthorizer({
+        repository: "owner/repo",
+        getUserToken: async () => "private-token",
+        resolveIssueBinding: async () => "sample-map",
+        requireOpen: "yes"
+      })
+    ).toThrow();
+  });
+
   it("accepts triage role while denying read-only collaborators", async () => {
     for (const [role_name, allowed] of [
       ["triage", true],

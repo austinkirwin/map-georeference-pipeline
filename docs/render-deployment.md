@@ -47,7 +47,9 @@ current Pages workflow and do not need to be performed now.
    deployment until the replacement has been verified and users have the new
    link. Moving the frontend does not migrate a browser's local storage: ask
    users to download needed draft point data before changing origins. The
-   exported draft is not yet importable in the picker.
+   point-data export alone cannot restore a session in the picker. The separate
+   manual AI revision import requires its original review submission and
+   compatible revision, as described in [Manual Codex review](manual-codex-review.md).
 
 The Render URL is public unless the application implements authentication and
 access control. Keeping the repository private does not by itself make a
@@ -78,7 +80,9 @@ offline submission queue or automatic retry yet.
 
 Only configure real secrets after the corresponding backend integrations have
 been built and reviewed. Never place GitHub, Dropbox, or OpenAI credentials in
-`VITE_*` variables, browser code, URLs, Git history, or Issue comments.
+`VITE_*` variables, source code, URLs, Git history, or Issue comments. The
+separate Pages token workflow accepts a reviewer-supplied GitHub token in tab
+session storage as documented in [GitHub token review setup](github-token-review.md).
 The existing manual Dropbox intake remains independent of this migration.
 
 Render references: [Web services](https://render.com/docs/web-services),

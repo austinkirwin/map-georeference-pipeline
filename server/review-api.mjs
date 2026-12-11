@@ -11,6 +11,9 @@ const ID_PATTERN = /^[a-f0-9]{64}$/;
 const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const MAX_CHAT_MESSAGES = 100;
 const MAX_CHAT_TEXT_LENGTH = 20000;
+const MAP_PATTERN = /^[a-z0-9][a-z0-9-]{1,80}$/;
+const MAX_ISSUE_COMMENT_LENGTH = 16000;
+const MAX_COMMENT_DEADLINE_MS = 5 * 60 * 1000;
 
 function validateOrigin(value) {
   try {
@@ -132,6 +135,7 @@ export function createReviewApi({
   allowedOrigin,
   authenticate,
   createRequestAdapters,
+  now = Date.now,
   submissionAdapters,
   authorizeChat,
   getChat,
@@ -140,6 +144,7 @@ export function createReviewApi({
   const origin = validateOrigin(allowedOrigin);
   if (
     typeof authenticate !== "function" ||
+    typeof now !== "function" ||
     (createRequestAdapters !== undefined && typeof createRequestAdapters !== "function") ||
     (createRequestAdapters && (submissionAdapters || authorizeChat || getChat || sendMessage)) ||
     (!createRequestAdapters &&
@@ -254,6 +259,55 @@ export function createReviewApi({
       body = await readJson(request);
     } catch {
       return reply(400, { error: "invalid_request" });
+    }
+    if (path === "/v1/issue-review-comments") {
+      const currentTime = now();
+      if (!Number.isSafeInteger(currentTime) || currentTime < 0)
+        return reply(503, { error: "unavailable" });
+      if (
+        Object.keys(body).sort().join(",") !== "comment,expiresAt,issueNumber,mapId" ||
+        typeof body.mapId !== "string" ||
+        !MAP_PATTERN.test(body.mapId) ||
+        !Number.isSafeInteger(body.issueNumber) ||
+        body.issueNumber < 1 ||
+        !Number.isSafeInteger(body.expiresAt) ||
+        body.expiresAt <= currentTime ||
+        body.expiresAt > currentTime + MAX_COMMENT_DEADLINE_MS ||
+        typeof body.comment !== "string" ||
+        body.comment.length > MAX_ISSUE_COMMENT_LENGTH ||
+        !body.comment.startsWith(
+          `<!-- georef-control-points:map=${body.mapId};issue=${body.issueNumber} -->\n`
+        ) ||
+        (body.comment.match(/<!--\s*georef-control-points:/gi) ?? []).length !== 1
+      )
+        return reply(400, { error: "invalid_request" });
+      try {
+        const adapters = await scopedAdapters();
+        if (typeof adapters?.issueCommentPublisher !== "function")
+          return reply(503, { error: "unavailable" });
+        // The publisher must bind the authenticated actor, request-scoped token,
+        // issue/map authorization, idempotency key and exact comment bytes in
+        // durable storage before making any external write.
+        const result = await adapters.issueCommentPublisher({
+          actorId: session.actorId,
+          mapId: body.mapId,
+          issueNumber: body.issueNumber,
+          comment: body.comment,
+          expiresAt: body.expiresAt,
+          idempotencyKey: key
+        });
+        if (
+          result?.status === "posted" &&
+          Number.isSafeInteger(result.commentId) &&
+          result.commentId > 0
+        )
+          return reply(200, { status: "posted", commentId: result.commentId });
+        if (result?.status === "conflict") return reply(409, { error: "idempotency_conflict" });
+        if (result?.status === "forbidden") return reply(403, { error: "forbidden" });
+        return reply(503, { error: "outcome_unknown" });
+      } catch {
+        return reply(503, { error: "outcome_unknown" });
+      }
     }
     if (path === "/v1/review-submissions") {
       if (

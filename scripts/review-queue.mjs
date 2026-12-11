@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { reviewQueueState } from "./review-queue-labels.mjs";
 
 const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]{1,100}$/;
 const MAP_ID = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -59,7 +60,25 @@ function intakeMap(issue) {
   const prefixes = [...body.matchAll(/<!--\s*map-intake:/gi)];
   if (prefixes.length !== matches.length || matches.length > 1)
     throw new Error("The Issue has ambiguous intake markers; inspect it manually.");
-  return matches.length === 1 ? matches[0][1] : undefined;
+  if (matches.length === 1) return { mapId: matches[0][1], source: "marker" };
+
+  // The markerless GitHub Issue Form stores the map ID in a dedicated field;
+  // older manual Issues can use an exact title. These are user-editable
+  // routing hints, not authorization or provenance evidence.
+  const title = typeof issue.title === "string" ? issue.title.trim() : "";
+  const legacy = /^Map intake: ([a-z0-9][a-z0-9-]{1,80})$/.exec(title);
+  if (!legacy && !/^\[Map intake\]:[^\r\n]*$/.test(title)) return undefined;
+  const normalized = body.replace(/\r\n?/g, "\n");
+  const headings = [...normalized.matchAll(/^### Map identifier[ \t]*$/gm)];
+  if (headings.length === 0) return legacy ? { mapId: legacy[1], source: "manual" } : undefined;
+  if (headings.length !== 1 || headings[0].index === undefined)
+    throw new Error("The Issue has ambiguous map identifier fields; inspect it manually.");
+  const after = normalized.slice(headings[0].index + headings[0][0].length);
+  const nextHeading = after.search(/^###(?:[ \t]+|$)/m);
+  const mapId = (nextHeading < 0 ? after : after.slice(0, nextHeading)).trim();
+  if (!MAP_ID.test(mapId) || (legacy && legacy[1] !== mapId))
+    throw new Error("The Issue has an invalid or conflicting map identifier; inspect it manually.");
+  return { mapId, source: "manual" };
 }
 
 /** Select the newest submitted matching record, never an older one if it is oversized. */
@@ -155,14 +174,20 @@ export function inspectIssue(reader, issueNumber, mapId) {
   const issue = reader.issue(issueNumber);
   usableIssue(issue, issueNumber);
   const boundMap = intakeMap(issue);
-  if (boundMap && boundMap !== mapId)
-    throw new Error("The Issue intake marker names a different map.");
+  if (!boundMap) throw new Error("The Issue does not identify a map; inspect it manually.");
+  if (boundMap.mapId !== mapId) throw new Error("The Issue identifies a different map.");
   const selected = latestReviewRequest(reader.comments(issueNumber), issueNumber, mapId);
   if (!selected) throw new Error("No matching review request was found in this Issue.");
-  return { issueNumber, mapId, intakeMarkerMatched: boundMap === mapId, ...selected };
+  return {
+    issueNumber,
+    mapId,
+    reviewState: reviewQueueState(issue.labels),
+    intakeMarkerMatched: boundMap.source === "marker",
+    ...selected
+  };
 }
 
-export function listReviewRequests(reader) {
+export function listReviewRequests(reader, { pendingOnly = false } = {}) {
   const issues = reader.issues();
   if (!Array.isArray(issues) || issues.length > MAX_ISSUES)
     throw new Error("The Issue list exceeds queue limits.");
@@ -176,13 +201,17 @@ export function listReviewRequests(reader) {
       issue.number < 1
     )
       continue;
-    const mapId = intakeMap(issue);
-    if (!mapId) continue;
+    const reviewState = reviewQueueState(issue.labels);
+    if (pendingOnly && reviewState !== "changes-requested") continue;
+    const binding = intakeMap(issue);
+    if (!binding) continue;
+    const mapId = binding.mapId;
     const selected = latestReviewRequest(reader.comments(issue.number), issue.number, mapId);
     if (selected)
       output.push({
         issueNumber: issue.number,
         mapId,
+        reviewState,
         commentId: selected.commentId,
         author: selected.author,
         createdAt: selected.createdAt
@@ -191,15 +220,21 @@ export function listReviewRequests(reader) {
   return output;
 }
 
-function argumentsFor(argv) {
+export function parseReviewQueueArguments(argv) {
   const [command, ...args] = argv;
-  if (!["list", "show"].includes(command) || args.length % 2) throw new Error("Invalid arguments.");
+  if (!["list", "show"].includes(command)) throw new Error("Invalid arguments.");
   const values = {};
-  for (let i = 0; i < args.length; i += 2) {
+  for (let i = 0; i < args.length; i += 1) {
     const key = args[i];
+    if (key === "--pending" && command === "list" && values[key] === undefined) {
+      values[key] = true;
+      continue;
+    }
     if (!["--repo", "--issue", "--map"].includes(key) || values[key] !== undefined)
       throw new Error("Invalid arguments.");
-    values[key] = args[i + 1];
+    if (typeof args[i + 1] !== "string" || args[i + 1].startsWith("--"))
+      throw new Error("Invalid arguments.");
+    values[key] = args[++i];
   }
   requireRepository(values["--repo"]);
   if (command === "list" && (values["--issue"] || values["--map"]))
@@ -212,6 +247,7 @@ function argumentsFor(argv) {
   return {
     command,
     repository: values["--repo"],
+    pendingOnly: values["--pending"] === true,
     issueNumber: Number(values["--issue"]),
     mapId: values["--map"]
   };
@@ -219,23 +255,23 @@ function argumentsFor(argv) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const args = argumentsFor(process.argv.slice(2));
+    const args = parseReviewQueueArguments(process.argv.slice(2));
     const reader = createGhReader(args.repository);
     if (args.command === "list") {
-      const records = listReviewRequests(reader);
+      const records = listReviewRequests(reader, { pendingOnly: args.pendingOnly });
       console.log("Latest matching Issue requests (not proof that a request is still pending):");
       for (const record of records)
         console.log(
-          `#${record.issueNumber} ${record.mapId} comment ${record.commentId} by ${record.author} ${record.createdAt}`
+          `#${record.issueNumber} ${record.mapId} [${record.reviewState}] comment ${record.commentId} by ${record.author} ${record.createdAt}`
         );
       if (!records.length) console.log("No matching requests found.");
       console.log(
-        "Manually created Issues without an intake marker are not listed; inspect them with show."
+        "Manual Issue metadata is user-editable; independently verify its map association."
       );
     } else {
       const record = inspectIssue(reader, args.issueNumber, args.mapId);
       console.log(
-        `Issue #${record.issueNumber}, map ${record.mapId}, comment ${record.commentId} by ${record.author} (${record.createdAt})`
+        `Issue #${record.issueNumber}, map ${record.mapId}, state ${record.reviewState}, comment ${record.commentId} by ${record.author} (${record.createdAt})`
       );
       console.log(
         `Source: https://github.com/${args.repository}/issues/${record.issueNumber}#issuecomment-${record.commentId}`
@@ -253,7 +289,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Queue could not be read.");
     console.error(
-      "Usage: node scripts/review-queue.mjs list --repo owner/repository\n       node scripts/review-queue.mjs show --repo owner/repository --issue NUMBER --map map-id"
+      "Usage: node scripts/review-queue.mjs list --repo owner/repository [--pending]\n       node scripts/review-queue.mjs show --repo owner/repository --issue NUMBER --map map-id"
     );
     process.exitCode = 1;
   }

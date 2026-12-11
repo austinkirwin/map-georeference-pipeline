@@ -19,7 +19,25 @@ describe("sharing a review with an open pin editor", () => {
     );
     expect(html).toContain("Save or cancel the open map suggestion");
     const buttons = html.match(/<button\b[^>]*>/g) ?? [];
-    expect(buttons).toHaveLength(3);
+    expect(buttons).toHaveLength(6);
     expect(buttons.every((button) => button.includes('disabled=""'))).toBe(true);
+  });
+
+  it("explains how the reviewer token is kept and the Issue is updated", () => {
+    const controlPoints = demoProject.controlPoints;
+    const html = renderToStaticMarkup(
+      createElement(PointDataDownload, {
+        project: demoProject,
+        controlPoints,
+        analysis: analyzeGeoreference(controlPoints, 4000, 3000),
+        suggestionPins: []
+      })
+    );
+    expect(html).toContain('type="password"');
+    expect(html).toContain("Save token for this tab");
+    expect(html).toContain("Forget token");
+    expect(html).toContain("session storage");
+    expect(html).toContain("mark it changes requested");
+    expect(html).toContain("A Codex operator must still process the queue");
   });
 });

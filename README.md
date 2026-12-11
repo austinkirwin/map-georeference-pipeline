@@ -8,8 +8,10 @@ Each map has a GitHub Issue for source information, landmark-review discussion,
 quality checks, and the reviewed record. When a `map.json` intake record reaches
 the default branch under `maps/inbox/<map-id>/`, the map-intake Action creates
 one Issue with a direct GitHub Pages picker link for that map and Issue number.
-The picker does not receive GitHub, Dropbox, or OpenAI credentials and does not
-write comments automatically.
+To post a review directly, a reviewer may enter a personal GitHub token, which
+the picker keeps in this browser tab's session storage and sends to GitHub's
+API only. No Dropbox or OpenAI credential belongs in the browser. The picker
+posts only after the reviewer explicitly selects the posting button.
 
 This is a research workflow. It does not make legal, surveying, or
 authoritative zoning determinations.
@@ -23,7 +25,8 @@ authoritative zoning determinations.
 2. A human reviews and merges the repository intake record to the default
    branch. A manually created Issue already exists; its reviewer opens the
    standard Pages site and chooses **Open local review copy** for an authorized
-   browser-only image.
+   browser-only image. Enter the same map ID as the Issue so the review can be
+   associated with it; otherwise the picker derives an ID from the filename.
 3. The map-intake GitHub Action creates one Issue for that map. The Pages
    deployment Action builds the picker and its inbox assets from that branch.
 4. Open the GitHub Pages picker link in the Issue. If the site is still
@@ -32,12 +35,15 @@ authoritative zoning determinations.
 6. Select **Done — review overlay** to generate a provisional browser overlay.
    Inspect the alignment, fit-point coverage, and independent check residuals;
    return to **Side-by-side edit** to correct or add points as needed.
-7. Enter the Issue number and review round in **Prepare a review round**, copy the
-   Issue review request, inspect it, and paste it into the same map Issue. A
-   reviewer can also download the versioned JSON and share it with the operator.
+7. Enter the Issue number and review round in **Prepare a review round**. Use a
+   repository-scoped GitHub token to post the review to the same map Issue, or
+   copy the request and paste it yourself. A reviewer can also download the
+   versioned JSON and share it with the operator.
    Share only material authorized for the Issue's audience; the source image is
    separate. A trusted operator manually starts Codex to review the queued
-   material and the map evidence available to that session.
+   material and the map evidence available to that session. The reviewer can
+   preview a compatible AI revision alongside the original submission and
+   explicitly apply it as a draft; see the manual review guide.
 8. Save a separately prepared, reviewed record under `maps/manifests/` for
    later GDAL, COG, and spatial-database processing.
 
@@ -157,8 +163,8 @@ session and are lost when the page reloads or the tab closes. **Download point
 data JSON** saves the completed pairs, roles, fit and QA results locally for
 sharing. It does not include the source image or automatically upload anything;
 share the image separately when authorized. Coordinates, labels and notes can
-be sensitive, so review the file before sharing. The JSON cannot currently be
-imported back into the picker.
+be sensitive, so review the file before sharing. This point-data JSON alone
+cannot be imported back into the picker.
 
 **Prepare a review round** can also download a versioned draft submission containing
 the point data, Issue number, review round, and an image checksum when
@@ -168,18 +174,20 @@ locations are included in the draft, with links and some credential-like text
 redacted; inspect it and do not enter secrets. A separate local command can
 upload the JSON to a Dropbox review
 folder. For public-safe data, **Copy Issue review request** prepares a textual
-record that the reviewer can paste into the Issue before manually running the
-Codex landmark-record review Action. Public Issues and workflow outputs can
-expose the point coordinates and notes. The Action reviews text only; it does
-not inspect the map image or produce an overlay. See
+record that the reviewer can paste into the Issue for a manual Codex review.
+The optional Codex landmark-record review Action is separate and reviews text
+only; it does not inspect the map image or produce an overlay. Public Issues
+and workflow outputs can expose the point coordinates and notes. See
 [Draft handoff for AI review](docs/review-handoff.md) and
 [Codex Issue assistance](docs/codex-issue-assist.md) for setup and limitations.
 An operator can find matching requests with the read-only GitHub CLI queue and
 inspect a downloaded draft and optional source image using the commands in
 [Manual Codex review queue](docs/manual-codex-review.md). The queue identifies
 requests; it does not prove whether an operator has already handled them.
-The experimental direct-submission service and dedicated review chat are not
-deployed or required for this manual workflow; see
+The same guide explains the two-file manual revision preview and import: keep
+the original review submission JSON to verify a compatible AI revision.
+The earlier experimental hosted-helper service and dedicated review chat are
+not deployed or required for this token-based workflow; see
 [Experimental review submission service](docs/review-service-integration.md).
 
 The intended workflow repeats on the same map Issue: the person posts their
@@ -188,6 +196,14 @@ and the person inspects any proposed adjustments. The Issue stays open during
 the review cycle; a human decides what happens next. Today's **Done — review
 overlay** button only opens the local preview: it does not post to GitHub,
 start Codex, close the Issue, or load an AI revision into the picker.
+
+**Post review to Issue** uses a reviewer-supplied GitHub token to post the
+request and mark it `changes-requested`. It does not start Codex, approve a
+map, or close the Issue. If a comment succeeds but a label update fails, inspect
+the Issue and repair the label rather than posting the comment again. GitHub
+tokens are sensitive: see [GitHub token review setup](docs/github-token-review.md)
+for scope, session storage, and failure-handling details. The earlier hosted
+helper is retained as an inactive experiment; it is not required.
 
 The overlay defaults to a transparent light background so darker historic
 features can be compared with the modern map. This display can also hide pale

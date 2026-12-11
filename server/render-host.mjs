@@ -57,14 +57,22 @@ function publicOrigin(value) {
  * With no integration configured, every /v1 route fails closed with 503.
  * A healthy process is not evidence that review submission is available.
  */
-export function createRenderHandler({ distDir, reviewHandler, authHandler, origin } = {}) {
+export function createRenderHandler({
+  distDir,
+  reviewHandler,
+  authHandler,
+  helperHandler,
+  origin
+} = {}) {
   if (!isAbsolute(distDir ?? "")) throw new Error("An absolute frontend directory is required.");
   if (
     (reviewHandler !== undefined && typeof reviewHandler !== "function") ||
-    (authHandler !== undefined && typeof authHandler !== "function")
+    (authHandler !== undefined && typeof authHandler !== "function") ||
+    (helperHandler !== undefined && typeof helperHandler !== "function")
   )
     throw new Error("Invalid service handler.");
-  const trustedOrigin = reviewHandler || authHandler ? publicOrigin(origin) : undefined;
+  const trustedOrigin =
+    reviewHandler || authHandler || helperHandler ? publicOrigin(origin) : undefined;
   const root = realpathSync(distDir);
 
   return async function handleRequest(request, response) {
@@ -102,8 +110,12 @@ export function createRenderHandler({ distDir, reviewHandler, authHandler, origi
       }
       const isAuthRoute = pathname === "/auth" || pathname.startsWith("/auth/");
       const isReviewRoute = pathname === "/v1" || pathname.startsWith("/v1/");
-      if (isAuthRoute || isReviewRoute) {
-        const handler = isAuthRoute ? authHandler : reviewHandler;
+      const isHelperRoute =
+        pathname === "/review/comment" ||
+        pathname === "/review/comment-helper.js" ||
+        pathname === "/auth/complete";
+      if (isAuthRoute || isReviewRoute || isHelperRoute) {
+        const handler = isHelperRoute ? helperHandler : isAuthRoute ? authHandler : reviewHandler;
         if (!handler) {
           json(response, 503, {
             error: isAuthRoute ? "authentication_not_configured" : "review_service_not_configured"

@@ -36,6 +36,7 @@ jobs:
       - name: Build static picker
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_GITHUB_REPOSITORY: ${{ github.repository }}
         run: pnpm run build
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v4

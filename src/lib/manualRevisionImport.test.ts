@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import { demoProject } from "../data/demoProject";
+import { analyzeGeoreference } from "./georeference";
+import { buildReviewSubmission } from "./reviewSubmission";
+import {
+  previewManualRevision,
+  revisionContextMatches,
+  type ManualRevisionInput
+} from "./manualRevisionImport";
+
+const fileHash = "a".repeat(64);
+const imageHash = "b".repeat(64);
+
+function fixture() {
+  const points = demoProject.controlPoints.map((point) => ({
+    ...point,
+    historicPixel: { ...point.historicPixel },
+    modernLocation: { ...point.modernLocation }
+  }));
+  const source = buildReviewSubmission({
+    project: demoProject,
+    points,
+    analysis: analyzeGeoreference(
+      points,
+      demoProject.historicMap.widthPx,
+      demoProject.historicMap.heightPx
+    ),
+    issueNumber: 42,
+    round: 1,
+    image: { kind: "repository-review-copy", sha256: imageHash },
+    createdAt: "2026-01-01T00:00:00.000Z"
+  });
+  const revision = {
+    format: "map-georeference-ai-revision",
+    version: "1.0",
+    status: "draft",
+    mapId: demoProject.id,
+    imageSha256: imageHash,
+    sourceSubmissionId: fileHash,
+    round: 1,
+    points: [
+      {
+        id: points[0].id,
+        role: points[0].role,
+        historicPixel: { ...points[0].historicPixel, x: points[0].historicPixel.x + 1 },
+        modernLocation: { ...points[0].modernLocation },
+        aiNote: "Review this crossing."
+      }
+    ]
+  };
+  const input: ManualRevisionInput = {
+    source,
+    sourceFileSha256: fileHash,
+    imageSha256: imageHash,
+    revision,
+    project: demoProject,
+    issueNumber: 42,
+    currentPoints: points
+  };
+  return { points, source, revision, input };
+}
+
+describe("manual revision preview", () => {
+  it("rejects a preview after its image, dimensions, Issue, or points change", () => {
+    const context = {
+      projectId: "test-map",
+      imageUrl: "/map.png",
+      widthPx: 100,
+      heightPx: 200,
+      issueNumber: 2,
+      pointSnapshot: "[]"
+    };
+    expect(revisionContextMatches(context, { ...context })).toBe(true);
+    for (const change of [
+      { widthPx: 101 },
+      { heightPx: 201 },
+      { imageUrl: "/other.png" },
+      { issueNumber: 3 },
+      { pointSnapshot: "changed" }
+    ]) {
+      expect(revisionContextMatches(context, { ...context, ...change })).toBe(false);
+    }
+  });
+
+  it("previews without modifying current points, keeps roles and omitted points, and recalculates QA", () => {
+    const { input, points } = fixture();
+    const originalX = points[0].historicPixel.x;
+    const preview = previewManualRevision(input);
+    expect(points[0].historicPixel.x).toBe(originalX);
+    expect(preview.candidatePoints[0].historicPixel.x).toBe(originalX + 1);
+    expect(preview.candidatePoints.map((point) => point.role)).toEqual(
+      points.map((point) => point.role)
+    );
+    expect(preview.candidatePoints.map((point) => point.enabled)).toEqual(
+      points.map((point) => point.enabled)
+    );
+    expect(preview.omittedPointIds).toEqual(points.slice(1).map((point) => point.id));
+    expect(preview.changedCount).toBe(1);
+    expect(preview.notes[0].text).toBe("Review this crossing.");
+    expect(preview.analysis).toEqual(
+      analyzeGeoreference(
+        preview.candidatePoints,
+        demoProject.historicMap.widthPx,
+        demoProject.historicMap.heightPx
+      )
+    );
+  });
+
+  it("rejects mismatched files, image, Issue and stale current point coordinates", () => {
+    const { input, points, source } = fixture();
+    expect(() => previewManualRevision({ ...input, imageSha256: "c".repeat(64) })).toThrow();
+    expect(() => previewManualRevision({ ...input, sourceFileSha256: "c".repeat(64) })).toThrow();
+    expect(() => previewManualRevision({ ...input, issueNumber: 43 })).toThrow();
+    expect(() =>
+      previewManualRevision({
+        ...input,
+        source: { ...source, pointData: { ...source.pointData, version: "2.0" } }
+      })
+    ).toThrow();
+    expect(() =>
+      previewManualRevision({
+        ...input,
+        currentPoints: points.map((point, index) =>
+          index === 0 ? { ...point, enabled: !point.enabled } : point
+        )
+      })
+    ).toThrow();
+    expect(() =>
+      previewManualRevision({
+        ...input,
+        currentPoints: points.map((point, index) =>
+          index === 0
+            ? { ...point, historicPixel: { ...point.historicPixel, x: point.historicPixel.x + 1 } }
+            : point
+        )
+      })
+    ).toThrow();
+  });
+
+  it("rejects proposed role changes, unknown points and out-of-range pixels", () => {
+    const { input, revision } = fixture();
+    const candidate = revision.points[0];
+    expect(() =>
+      previewManualRevision({
+        ...input,
+        revision: {
+          ...revision,
+          points: [{ ...candidate, role: candidate.role === "fit" ? "check" : "fit" }]
+        }
+      })
+    ).toThrow();
+    expect(() =>
+      previewManualRevision({
+        ...input,
+        revision: { ...revision, points: [{ ...candidate, id: "unrelated" }] }
+      })
+    ).toThrow();
+    expect(() =>
+      previewManualRevision({
+        ...input,
+        revision: { ...revision, points: [{ ...candidate, historicPixel: { x: -1, y: 0 } }] }
+      })
+    ).toThrow();
+  });
+});

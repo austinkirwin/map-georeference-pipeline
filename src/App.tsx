@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HistoricMapPane, type HistoricMapInteractionMode } from "./components/HistoricMapPane";
 import { LandmarkSuggestions } from "./components/LandmarkSuggestions";
+import { ManualRevisionImport, type ManualRevisionApply } from "./components/ManualRevisionImport";
 import { ModernMapPane } from "./components/ModernMapPane";
 import { PointComparisonPanel } from "./components/PointComparisonPanel";
 import { PointDataDownload } from "./components/PointDataDownload";
@@ -23,6 +24,7 @@ import { resolveComparisonPointDrop } from "./lib/comparisonPointDrop";
 import { moveControlPoint } from "./lib/controlPointMoves";
 import { calculateResidualVectors } from "./lib/residualVectors";
 import { validateSuggestionPins, type SuggestionPin } from "./lib/suggestionPins";
+import { revisionContextMatches } from "./lib/manualRevisionImport";
 import type { HistoricOverlayStyle } from "./lib/overlayTransparency";
 import {
   getIssueContext,
@@ -44,6 +46,11 @@ export default function App() {
   const [activeIssueNumber, setActiveIssueNumber] = useState(initialIssueContext.issueNumber);
   const [localReviewActive, setLocalReviewActive] = useState(false);
   const [localImageUrl, setLocalImageUrl] = useState<string>();
+  const [pinnedImage, setPinnedImage] = useState<{
+    projectId: string;
+    sourceUrl: string;
+    url: string;
+  }>();
   const [showLauncher, setShowLauncher] = useState(!initialIssueContext.mapId);
   const [mapLoadState, setMapLoadState] = useState<"demo" | "loading" | "ready" | "error">(
     initialIssueContext.mapId ? "loading" : "demo"
@@ -68,6 +75,27 @@ export default function App() {
   const [notice, setNotice] = useState(
     "Choose a durable landmark on the historical scan to begin a paired control point."
   );
+
+  // Pin verified bytes separately: replacing activeProject would rehydrate and
+  // erase current point edits. Revoke each owned object URL on replacement.
+  useEffect(
+    () => () => {
+      if (pinnedImage) URL.revokeObjectURL(pinnedImage.url);
+    },
+    [pinnedImage]
+  );
+  const displayProject = useMemo(() => {
+    if (
+      !pinnedImage ||
+      pinnedImage.projectId !== activeProject.id ||
+      pinnedImage.sourceUrl !== activeProject.historicMap.rawImageUrl
+    )
+      return activeProject;
+    return {
+      ...activeProject,
+      historicMap: { ...activeProject.historicMap, rawImageUrl: pinnedImage.url }
+    };
+  }, [activeProject, pinnedImage]);
 
   useEffect(() => {
     if (!requestedMapId) {
@@ -487,6 +515,7 @@ export default function App() {
     )
       return;
     setMovingPoint(undefined);
+    setPinnedImage(undefined);
     setEditingSuggestion(undefined);
     setLocalImageUrl(undefined);
     setRequestedMapId(input.mapId);
@@ -498,7 +527,11 @@ export default function App() {
     updateReviewLocation(input.mapId, input.issueNumber);
   }
 
-  async function handleOpenLocalReview(input: { file: File; issueNumber?: number }) {
+  async function handleOpenLocalReview(input: {
+    file: File;
+    issueNumber?: number;
+    mapId?: string;
+  }) {
     if (
       editingSuggestion &&
       !window.confirm("Discard the unsaved suggestion before opening another map?")
@@ -509,13 +542,14 @@ export default function App() {
     try {
       const dimensions = await readImageDimensions(imageUrl);
       const project = projectFromLocalReview({
-        id: localMapIdFromFileName(input.file.name),
+        id: input.mapId ?? localMapIdFromFileName(input.file.name),
         title: input.file.name,
         imageUrl,
         widthPx: dimensions.width,
         heightPx: dimensions.height,
         issueNumber: input.issueNumber
       });
+      setPinnedImage(undefined);
       setLocalImageUrl(imageUrl);
       setRequestedMapId(undefined);
       setActiveIssueNumber(input.issueNumber);
@@ -535,6 +569,37 @@ export default function App() {
         "The selected file could not be read as an image. Convert a map page to PNG, JPEG, or WebP."
       );
     }
+  }
+
+  function applyManualRevision(value: ManualRevisionApply): boolean {
+    if (
+      mapLoadState !== "ready" ||
+      pendingHistoricPoint ||
+      movingPoint ||
+      editingSuggestion ||
+      !revisionContextMatches(value, {
+        projectId: activeProject.id,
+        imageUrl: displayProject.historicMap.rawImageUrl,
+        widthPx: activeProject.historicMap.widthPx,
+        heightPx: activeProject.historicMap.heightPx,
+        issueNumber: activeIssueNumber,
+        pointSnapshot: JSON.stringify(controlPoints)
+      })
+    )
+      return false;
+    const url = URL.createObjectURL(value.image);
+    setPinnedImage({
+      projectId: activeProject.id,
+      sourceUrl: activeProject.historicMap.rawImageUrl,
+      url
+    });
+    setControlPoints(value.candidatePoints);
+    setSelectedEditId(undefined);
+    setSelectedComparisonId(undefined);
+    setNotice(
+      "Applied proposed points as an unapproved draft. Recheck the landmarks, suggestion pins, and independent checks."
+    );
+    return true;
   }
 
   const workspaceInformation = (
@@ -636,9 +701,9 @@ export default function App() {
               {activeIssueNumber ? " · Issue #" + activeIssueNumber : ""}
             </p>
             <p className="panel-note">
-              Pick landmarks and review the provisional overlay here. This browser workspace never
-              stores a GitHub token or posts on your behalf. The overlay is a browser preview, not
-              an approved georeferenced artifact.
+              Pick landmarks and review the provisional overlay here. You can optionally save a
+              GitHub token for this tab and post a review to the Issue. The overlay is a browser
+              preview, not an approved georeferenced artifact.
             </p>
             {localReviewActive ? (
               <p className="panel-note">
@@ -657,6 +722,17 @@ export default function App() {
 
       {workspaceInformation}
 
+      <ManualRevisionImport
+        project={displayProject}
+        issueNumber={activeIssueNumber}
+        points={controlPoints}
+        disabled={
+          mapLoadState !== "ready" ||
+          Boolean(pendingHistoricPoint || movingPoint || editingSuggestion)
+        }
+        onApply={applyManualRevision}
+      />
+
       {mode === "edit" ? (
         <section className="workbench" aria-label="Side-by-side georeferencing editor">
           <div className="edit-workspace">
@@ -665,7 +741,7 @@ export default function App() {
                 key={suggestionIdentity}
                 controlPoints={controlPoints}
                 interactionMode={historicInteractionMode}
-                map={activeProject.historicMap}
+                map={displayProject.historicMap}
                 movingPointId={movingPoint?.id}
                 selectedPointId={selectedEditId}
                 onSelectPoint={setSelectedEditId}
@@ -697,7 +773,7 @@ export default function App() {
                 }
                 toolbarContent={<QaPanel analysis={analysis} compact />}
                 historicHeight={activeProject.historicMap.heightPx}
-                historicImageUrl={activeProject.historicMap.rawImageUrl}
+                historicImageUrl={displayProject.historicMap.rawImageUrl}
                 historicTransform={analysis.transform}
                 historicWidth={activeProject.historicMap.widthPx}
                 initialView={activeProject.modernMapView}
@@ -724,7 +800,7 @@ export default function App() {
               onCancelMove={cancelPointMove}
             />
             <PointDataDownload
-              project={activeProject}
+              project={displayProject}
               suggestionPins={suggestionPins}
               hasPendingSuggestion={Boolean(editingSuggestion)}
               controlPoints={controlPoints}
@@ -755,7 +831,7 @@ export default function App() {
           <ModernMapPane
             controlPoints={controlPoints}
             historicHeight={activeProject.historicMap.heightPx}
-            historicImageUrl={activeProject.historicMap.rawImageUrl}
+            historicImageUrl={displayProject.historicMap.rawImageUrl}
             historicTransform={analysis.transform}
             historicWidth={activeProject.historicMap.widthPx}
             initialView={activeProject.modernMapView}
@@ -792,7 +868,7 @@ export default function App() {
           >
             <QaPanel analysis={analysis} />
             <PointDataDownload
-              project={activeProject}
+              project={displayProject}
               suggestionPins={suggestionPins}
               hasPendingSuggestion={Boolean(editingSuggestion)}
               controlPoints={controlPoints}
@@ -829,7 +905,7 @@ export default function App() {
               setSuggestionPins((pins) => pins.filter((pin) => pin.id !== id))
             }
             historicHeight={activeProject.historicMap.heightPx}
-            historicImageUrl={activeProject.historicMap.rawImageUrl}
+            historicImageUrl={displayProject.historicMap.rawImageUrl}
             historicTransform={analysis.transform}
             historicWidth={activeProject.historicMap.widthPx}
             initialView={activeProject.modernMapView}
@@ -894,7 +970,7 @@ export default function App() {
             </section>
             <QaPanel analysis={analysis} />
             <PointDataDownload
-              project={activeProject}
+              project={displayProject}
               suggestionPins={suggestionPins}
               hasPendingSuggestion={Boolean(editingSuggestion)}
               controlPoints={controlPoints}

@@ -71,7 +71,9 @@ Pages deployment. It can also open an authorized PNG, JPEG, or WebP selected
 locally after a reviewer downloads it from a private Issue or another approved
 source. The local file is not uploaded, committed, or sent to GitHub Pages by
 the picker. A PDF must be converted to a review image before this browser-only
-route can use it.
+route can use it. For a manually created Issue, enter its map ID when opening
+the local copy. If omitted, the picker derives an ID from the filename, which
+may not match the Issue and therefore cannot be posted to it directly.
 
 In the side-by-side editor, drag a numbered marker on either map to move it;
 the corresponding marker is highlighted on the other map. The selected
@@ -124,17 +126,18 @@ the modern reference beneath. This can suppress pale colors and details. Use
 **Original translucent scan** to inspect the full image, and adjust the layer
 opacity to compare both maps.
 
-The Pages deployment reflects the repository review copy. It must not offer
-credentials, private Issue attachments, or Dropbox source files. Local review
-remains a separate browser-only route.
-
-The picker must never contain a Personal Access Token, OAuth secret, or GitHub App private key. Automated write-back requires a backend or GitHub App with narrowly scoped authorization and explicit user consent.
+The Pages deployment reflects the repository review copy. It must not contain
+embedded credentials, private Issue attachments, or Dropbox source files. Local
+review remains a separate browser-only route. A reviewer can explicitly enter
+a narrowly scoped GitHub personal access token for Issue posting; it stays in
+the current tab's session storage and is sent only to GitHub's API. See
+[GitHub token review setup](github-token-review.md) for the tradeoffs.
 
 ## Iterative AI review on one Issue
 
 Each review round stays on the map's existing Issue. The reviewer inspects the
-overlay, enters the Issue number and round, copies the review request and
-explicitly pastes it as a comment. A trusted operator manually starts Codex to
+overlay, enters the Issue number and round, and explicitly posts the review
+using their token, or copies and pastes it as a comment. A trusted operator manually starts Codex to
 inspect the record and whatever source image and modern reference they are
 authorized and able to provide. The person reviews any suggested changes and
 can post another round to the same Issue. Each comment is untrusted data and an

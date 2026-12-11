@@ -171,6 +171,25 @@ describe("Render web host", () => {
     expect(await invoke(handler, { url: "/v1/session" })).toMatchObject({ status: 503 });
   });
 
+  it("only exposes the comment helper when explicitly injected", async () => {
+    const helperHandler = vi.fn(async (request) => Response.json({ url: request.url }));
+    expect(() => createRenderHandler({ distDir: dist, helperHandler })).toThrow();
+    const unconfigured = createRenderHandler({ distDir: dist });
+    expect(await invoke(unconfigured, { url: "/review/comment" })).toMatchObject({ status: 503 });
+    const handler = createRenderHandler({
+      distDir: dist,
+      helperHandler,
+      origin: "https://trusted.example"
+    });
+    const result = await invoke(handler, {
+      url: "/review/comment",
+      headers: { host: "attacker.example" }
+    });
+    expect(result.status).toBe(200);
+    expect(JSON.parse(result.body)).toEqual({ url: "https://trusted.example/review/comment" });
+    expect(helperHandler).toHaveBeenCalledTimes(1);
+  });
+
   it("passes a simulated sign-in through the host without exposing the GitHub token", async () => {
     const states = new Map();
     const sessions = new Map();

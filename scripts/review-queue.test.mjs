@@ -3,8 +3,10 @@ import {
   createGhReader,
   inspectIssue,
   latestReviewRequest,
-  listReviewRequests
+  listReviewRequests,
+  parseReviewQueueArguments
 } from "./review-queue.mjs";
+import { reviewQueueState, INTAKE_LABELS, REVIEW_STATE_LABELS } from "./review-queue-labels.mjs";
 
 const marker = (map, issue) => `<!-- georef-control-points:map=${map};issue=${issue} -->\n`;
 const intake = (map) => `<!-- map-intake:maps/inbox/${map}/map.json -->`;
@@ -93,22 +95,75 @@ describe("manual read-only review queue", () => {
     ).toThrow("ambiguous");
     expect(
       inspectIssue(
-        { ...reader, issue: () => ({ ...issue, body: "Manual intake" }) },
+        {
+          ...reader,
+          issue: () => ({
+            ...issue,
+            title: "[Map intake]: Kentwood",
+            body: "### Map identifier\n\nkentwood-map\n\n### Map date\n\n1970"
+          })
+        },
+        42,
+        "kentwood-map"
+      ).intakeMarkerMatched
+    ).toBe(false);
+    expect(
+      inspectIssue(
+        { ...reader, issue: () => ({ ...issue, title: "Map intake: kentwood-map", body: null }) },
         42,
         "kentwood-map"
       ).intakeMarkerMatched
     ).toBe(false);
     expect(() =>
+      inspectIssue(
+        {
+          ...reader,
+          issue: () => ({
+            ...issue,
+            title: "[Map intake]: x",
+            body: "### Map identifier\n\nother-map\n"
+          })
+        },
+        42,
+        "kentwood-map"
+      )
+    ).toThrow("different map");
+    for (const body of [
+      "### Map identifier\n\nkentwood-map\n### Map identifier\n\nkentwood-map",
+      "### Map identifier\n\nkentwood-map\nother-map",
+      "### Map identifier\n\nNot A Map ID"
+    ]) {
+      expect(() =>
+        inspectIssue(
+          { ...reader, issue: () => ({ ...issue, title: "[Map intake]: x", body }) },
+          42,
+          "kentwood-map"
+        )
+      ).toThrow();
+    }
+    expect(() =>
+      inspectIssue(
+        { ...reader, issue: () => ({ ...issue, title: "Unrelated", body: "Manual intake" }) },
+        42,
+        "kentwood-map"
+      )
+    ).toThrow("does not identify");
+    expect(() =>
       inspectIssue({ ...reader, issue: () => ({ ...issue, state: "closed" }) }, 42, "kentwood-map")
     ).toThrow("open map Issue");
   });
 
-  it("lists only open, intake-marked map Issues with a matching record", () => {
+  it("lists open intake and Issue Form maps with matching records", () => {
     const reader = {
       issues: () => [
         issue,
         { ...issue, number: 43, pull_request: {} },
-        { ...issue, number: 44, body: "manual" },
+        {
+          ...issue,
+          number: 44,
+          title: "[Map intake]: local",
+          body: "### Map identifier\n\nkentwood-map\n\n### Map date\n\n1970"
+        },
         { ...issue, number: 45, body: intake("other-map") }
       ],
       comments: (number) => [comment(1, marker("kentwood-map", number) + "request")]
@@ -117,11 +172,70 @@ describe("manual read-only review queue", () => {
       {
         issueNumber: 42,
         mapId: "kentwood-map",
+        reviewState: "unknown",
+        commentId: 1,
+        author: "reviewer",
+        createdAt: "2026-01-01T00:00:01Z"
+      },
+      {
+        issueNumber: 44,
+        mapId: "kentwood-map",
+        reviewState: "unknown",
         commentId: 1,
         author: "reviewer",
         createdAt: "2026-01-01T00:00:01Z"
       }
     ]);
+  });
+
+  it("shows one state and excludes conflicting labels from pending work", () => {
+    const labels = (names) => names.map((name) => ({ name }));
+    expect(reviewQueueState(labels(["map:intake", "changes-requested"]))).toBe("changes-requested");
+    expect(reviewQueueState(labels(["Changes-Requested"]))).toBe("changes-requested");
+    expect(reviewQueueState(labels(["queued", "changes-requested"]))).toBe("conflicting");
+    expect(reviewQueueState(labels(["map:intake"]))).toBe("unlabeled");
+    expect(INTAKE_LABELS.map((label) => label.name)).toEqual([
+      "map:intake",
+      "georeference:needs-landmarks"
+    ]);
+    expect(REVIEW_STATE_LABELS.map((label) => label.name)).toContain("changes-requested");
+    const reader = {
+      issues: () => [
+        { ...issue, labels: labels(["map:intake", "changes-requested"]) },
+        { ...issue, number: 43, labels: labels(["queued", "changes-requested"]) },
+        { ...issue, number: 44, labels: labels(["needs-review"]) }
+      ],
+      comments: (number) => [comment(1, marker("kentwood-map", number) + "request")]
+    };
+    expect(listReviewRequests(reader).map((record) => record.reviewState)).toEqual([
+      "changes-requested",
+      "conflicting",
+      "needs-review"
+    ]);
+    expect(
+      listReviewRequests(reader, { pendingOnly: true }).map((record) => record.issueNumber)
+    ).toEqual([42]);
+  });
+
+  it("only accepts --pending as a list filter", () => {
+    expect(
+      parseReviewQueueArguments(["list", "--pending", "--repo", "owner/repository"]).pendingOnly
+    ).toBe(true);
+    expect(() =>
+      parseReviewQueueArguments([
+        "show",
+        "--repo",
+        "owner/repository",
+        "--issue",
+        "42",
+        "--map",
+        "kentwood-map",
+        "--pending"
+      ])
+    ).toThrow();
+    expect(() =>
+      parseReviewQueueArguments(["list", "--repo", "owner/repository", "--pending", "--pending"])
+    ).toThrow();
   });
 
   it("uses GET-only gh calls, combines pages and hides provider errors", () => {

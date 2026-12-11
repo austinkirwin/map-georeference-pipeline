@@ -4,6 +4,7 @@ import {
   mapManifestUrl,
   mapReviewImageUrl,
   localMapIdFromFileName,
+  resolveLocalMapId,
   parseMapIntake,
   projectFromLocalReview,
   projectFromMapIntake
@@ -115,6 +116,15 @@ describe("GitHub map intake helpers", () => {
     expect(project.historicMap.rawImageUrl).toBe("blob:private-review-copy");
     expect(project.historicMap.source.repository).toContain("Issue #42");
     expect(localMapIdFromFileName("1970 Zoning Map.pdf")).toBe("local-1970-zoning-map");
+  });
+
+  it("uses an explicitly supplied Issue map ID for a local copy or derives a safe default", () => {
+    expect(resolveLocalMapId("review-copy.png", " kentwood-mi-zoning-1970 ")).toBe(
+      "kentwood-mi-zoning-1970"
+    );
+    expect(resolveLocalMapId("1970 Zoning Map.png")).toBe("local-1970-zoning-map");
+    expect(() => resolveLocalMapId("review-copy.png", "../secret")).toThrow("map ID");
+    expect(() => resolveLocalMapId("review-copy.png", "Uppercase")).toThrow("map ID");
   });
 
   it("parses the Kentwood review-map intake fixture", () => {

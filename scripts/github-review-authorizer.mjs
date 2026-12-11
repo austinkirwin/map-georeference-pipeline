@@ -22,6 +22,8 @@ function record(value) {
  * resolveIssueBinding callback must use a server-controlled, audited mapping
  * of Issue numbers to map IDs. Issue bodies, titles and comments are
  * user-editable and are not authoritative bindings on their own.
+ * For the same-Issue review-comment queue, set requireOpen: true so posts
+ * cannot silently land on an Issue omitted by the open-Issue queue.
  *
  * GitHub does not generally support conditional PATCH, so a GET followed by
  * an Issue update is not an atomic compare-and-close. A production write
@@ -33,6 +35,7 @@ export function createGithubReviewAuthorizer({
   repository,
   getUserToken,
   resolveIssueBinding,
+  requireOpen = false,
   fetchImplementation = globalThis.fetch
 }) {
   const parts = typeof repository === "string" ? repository.split("/") : [];
@@ -43,6 +46,7 @@ export function createGithubReviewAuthorizer({
     /^\.+$/.test(parts[1]) ||
     typeof getUserToken !== "function" ||
     typeof resolveIssueBinding !== "function" ||
+    typeof requireOpen !== "boolean" ||
     typeof fetchImplementation !== "function"
   ) {
     throw new Error("The GitHub review authorizer is not configured.");
@@ -125,6 +129,7 @@ export function createGithubReviewAuthorizer({
         !record(issue) ||
         issue.number !== issueNumber ||
         issue.pull_request !== undefined ||
+        (requireOpen && issue.state !== "open") ||
         typeof issue.repository_url !== "string" ||
         issue.repository_url.toLowerCase() !== repositoryUrl.toLowerCase()
       ) {

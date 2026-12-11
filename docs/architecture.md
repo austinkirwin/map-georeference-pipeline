@@ -26,7 +26,9 @@ Dropbox access and cannot create Issues or merge its own result. This keeps
 Dropbox ingestion separate from the default-branch and reviewer-approval
 boundaries.
 
-The browser picker remains intentionally static. It demonstrates the critical human interaction without embedding GitHub credentials in client code:
+The browser picker remains intentionally static and never embeds credentials
+in its source or build configuration. A reviewer may explicitly supply a
+GitHub token for Issue review in that tab's session storage:
 
 1. View an unwarped historical scan in pixel space.
 2. View a present-day geographic reference map beside it.
@@ -36,9 +38,10 @@ The browser picker remains intentionally static. It demonstrates the critical hu
 6. Compare predicted and selected locations and review a provisional overlay.
 7. Optionally download draft point data for a separate human review.
 
-The picker can download a draft point-data JSON but has no control for copying
-an Issue-formatted landmark record or exporting a reviewed processing manifest.
-A complete reviewed record must be prepared separately before processing.
+The picker can download draft point data or prepare and explicitly post an
+Issue-formatted landmark record. It does not export a reviewed processing
+manifest; a complete reviewed record must be prepared separately before
+processing.
 
 The demo uses a fictional scan and fictional evidence. It is an interface and data-model starting point, not a map-processing service.
 
