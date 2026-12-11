@@ -162,4 +162,80 @@ describe("manual revision preview", () => {
       })
     ).toThrow();
   });
+
+  it("allows an explicitly chosen empty fresh session to preview a different Issue's draft", () => {
+    const { input, points } = fixture();
+    const preview = previewManualRevision({
+      ...input,
+      issueNumber: 43,
+      currentPoints: [],
+      freshSession: true
+    });
+    expect(preview.sourceIssueNumber).toBe(42);
+    expect(preview.baselinePoints).toEqual(points);
+    expect(preview.candidatePoints[0].historicPixel.x).toBe(points[0].historicPixel.x + 1);
+    expect(preview.candidatePoints.map((point) => [point.id, point.role, point.enabled])).toEqual(
+      points.map((point) => [point.id, point.role, point.enabled])
+    );
+    expect(() => previewManualRevision({ ...input, issueNumber: 43, currentPoints: [] })).toThrow();
+    expect(() =>
+      previewManualRevision({ ...input, issueNumber: 43, freshSession: true })
+    ).toThrow();
+  });
+
+  it("rejects untrusted malformed source points in a fresh session", () => {
+    const { input, source } = fixture();
+    const original = source.pointData.controlPoints;
+    for (const changed of [
+      { ...original[0], role: "unknown" },
+      { ...original[0], enabled: "true" },
+      { ...original[0], historicPixel: { x: -1, y: 0 } },
+      { ...original[0], modernLocation: { longitude: 0, latitude: 90, crs: "EPSG:4326" } },
+      { ...original[0], kind: "invalid" },
+      { ...original[0], source: { id: "s", title: "t", accessedAt: 3 } }
+    ]) {
+      expect(() =>
+        previewManualRevision({
+          ...input,
+          issueNumber: 43,
+          currentPoints: [],
+          freshSession: true,
+          source: {
+            ...source,
+            pointData: { ...source.pointData, controlPoints: [changed, ...original.slice(1)] }
+          }
+        })
+      ).toThrow();
+    }
+    expect(() =>
+      previewManualRevision({
+        ...input,
+        issueNumber: 43,
+        currentPoints: [],
+        freshSession: true,
+        source: {
+          ...source,
+          pointData: { ...source.pointData, controlPoints: [original[0], original[0]] }
+        }
+      })
+    ).toThrow();
+    expect(() =>
+      previewManualRevision({
+        ...input,
+        issueNumber: 43,
+        currentPoints: [],
+        freshSession: true,
+        imageSha256: "c".repeat(64)
+      })
+    ).toThrow();
+    expect(() =>
+      previewManualRevision({
+        ...input,
+        issueNumber: 43,
+        currentPoints: [],
+        freshSession: true,
+        sourceFileSha256: "c".repeat(64)
+      })
+    ).toThrow();
+  });
 });

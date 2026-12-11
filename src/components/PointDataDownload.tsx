@@ -10,10 +10,11 @@ import {
   unresolvedCommentTarget
 } from "../lib/commentHandoff";
 import {
-  clearReviewToken,
+  forgetPersistentReviewToken,
   postGitHubReview,
   readReviewToken,
-  saveReviewToken
+  savePersistentReviewToken,
+  watchPersistentReviewToken
 } from "../lib/githubReview";
 import {
   buildReviewSubmission,
@@ -59,7 +60,7 @@ export function PointDataDownload({
   const [tokenSaved, setTokenSaved] = useState(() => {
     if (typeof window === "undefined") return false;
     try {
-      return Boolean(readReviewToken(window.sessionStorage));
+      return Boolean(readReviewToken(window.localStorage));
     } catch {
       return false;
     }
@@ -89,6 +90,14 @@ export function PointDataDownload({
   useEffect(() => {
     setSubmissionIssue(issueNumber ? String(issueNumber) : "");
   }, [issueNumber, project.id]);
+
+  useEffect(() => {
+    try {
+      return watchPersistentReviewToken(window.localStorage, window, setTokenSaved);
+    } catch {
+      setTokenSaved(false);
+    }
+  }, []);
 
   function downloadPointData() {
     if (disabled || controlPoints.length === 0 || isMovePending || hasPendingSuggestion) return;
@@ -281,10 +290,10 @@ export function PointDataDownload({
   function storeToken() {
     if (postingRef.current) return;
     try {
-      saveReviewToken(window.sessionStorage, tokenInput);
+      savePersistentReviewToken(window.localStorage, tokenInput, () => window.sessionStorage);
       setTokenInput("");
       setTokenSaved(true);
-      setPostMessage("Token saved in this tab's session storage. Use Forget token to remove it.");
+      setPostMessage("Token saved in this browser. Use Forget token to remove it.");
     } catch {
       setPostMessage("Could not save the token. Check its format and browser storage permissions.");
     }
@@ -293,10 +302,10 @@ export function PointDataDownload({
   function forgetToken() {
     if (postingRef.current) return;
     try {
-      clearReviewToken(window.sessionStorage);
+      forgetPersistentReviewToken(window.localStorage, () => window.sessionStorage);
       setTokenInput("");
       setTokenSaved(false);
-      setPostMessage("Token removed from this browser tab.");
+      setPostMessage("Saved token removed from this browser.");
     } catch {
       setPostMessage("Could not remove the token. Clear this site's browser storage to remove it.");
     }
@@ -341,7 +350,7 @@ export function PointDataDownload({
     }
     let token: string | undefined;
     try {
-      token = readReviewToken(window.sessionStorage);
+      token = readReviewToken(window.localStorage);
       if (!token) {
         setTokenSaved(false);
         setPostMessage("Enter and save your GitHub token before posting.");
@@ -499,9 +508,9 @@ export function PointDataDownload({
       <h3>Post to the map Issue</h3>
       <p className="panel-note">
         Enter your own GitHub personal access token with Issues read and write access to this
-        repository. The token is kept in this tab's session storage, normally until the tab closes;
-        browser session restore may retain it. Use Forget token when finished. Scripts on this site
-        and browser extensions may be able to read it; use a restricted token and a trusted browser.
+        repository. Saving keeps the token in this browser's local storage across tabs and browser
+        restarts until you use Forget token or clear site data. Scripts on this browser origin and
+        browser extensions may be able to read it; use a restricted token and a trusted browser.
         Never put the token in comments, URLs, or map files.
       </p>
       <label className="field-label" htmlFor={tokenFieldId}>
@@ -523,19 +532,14 @@ export function PointDataDownload({
           onClick={storeToken}
           type="button"
         >
-          Save token for this tab
+          Save token in this browser
         </button>
-        <button
-          className="text-button"
-          disabled={posting || !tokenSaved}
-          onClick={forgetToken}
-          type="button"
-        >
+        <button className="text-button" disabled={posting} onClick={forgetToken} type="button">
           Forget token
         </button>
       </div>
       <p className="panel-note">
-        {tokenSaved ? "A token is saved for this tab." : "No token is saved for this tab."}
+        {tokenSaved ? "A token is saved in this browser." : "No token is saved in this browser."}
       </p>
       <p className="panel-note">
         Post this round as a comment on the existing Issue and mark it changes requested. The image

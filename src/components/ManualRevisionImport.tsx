@@ -48,6 +48,7 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [freshSession, setFreshSession] = useState(false);
   const snapshot = JSON.stringify(points);
   const context: ManualRevisionContext = {
     projectId: project.id,
@@ -80,7 +81,8 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
         revision: revisionFile.data,
         project,
         issueNumber,
-        currentPoints: points
+        currentPoints: points,
+        freshSession
       });
       setPreview({ ...candidate, ...context, image: image.image });
       setMessage(
@@ -112,10 +114,30 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
     <details className="panel manual-revision-import">
       <summary>Preview a proposed point revision</summary>
       <p className="panel-note">
-        Select the exact review submission JSON and the proposed revision JSON. The current Issue,
-        points and image must match. Applying changes keeps their fit/check roles; a human must
-        verify them.
+        Select the exact review submission JSON and proposed revision JSON. The image must match.
+        Normally the source Issue and current points must match too. Applying changes keeps
+        fit/check roles; a human must verify them.
       </p>
+      <label className="field-label">
+        <input
+          type="checkbox"
+          checked={freshSession}
+          disabled={busy}
+          onChange={(event) => {
+            setFreshSession(event.currentTarget.checked);
+            setPreview(undefined);
+            setMessage("");
+          }}
+        />{" "}
+        Start a fresh review from these files (requires no current points)
+      </label>
+      {freshSession ? (
+        <p className="panel-note">
+          This reconstructs source points from the submission. The source and current Issues may
+          differ; you must verify their relationship in GitHub. A checksum does not verify who
+          created the files or whether the landmarks are correct.
+        </p>
+      ) : null}
       <label className="field-label">
         Original review submission JSON
         <input
@@ -155,6 +177,12 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
       ) : null}
       {preview ? (
         <div>
+          {freshSession ? (
+            <p>
+              Source Issue #{preview.sourceIssueNumber}; current Issue #{issueNumber}. Their
+              relationship has not been verified. Check both Issues before applying this draft.
+            </p>
+          ) : null}
           <p>
             {preview.changedCount} changed point pairs; {preview.omittedPointIds.length} omitted
             points stay unchanged.
@@ -173,7 +201,7 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
           {preview.note ? <p>Agent note: {preview.note}</p> : null}
           <ul>
             {preview.candidatePoints.map((point, index) => {
-              const before = points[index];
+              const before = preview.baselinePoints[index];
               if (
                 !before ||
                 (point.historicPixel.x === before.historicPixel.x &&

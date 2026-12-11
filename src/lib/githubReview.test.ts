@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   clearReviewToken,
+  forgetPersistentReviewToken,
   postGitHubReview,
   readReviewToken,
+  savePersistentReviewToken,
   saveReviewToken,
+  watchPersistentReviewToken,
   type GitHubReviewRequest
 } from "./githubReview";
 
@@ -14,6 +17,15 @@ const request: GitHubReviewRequest = {
   comment: "<!-- georef-control-points:map=kentwood-map;issue=42 -->\nDraft review",
   token: "T".repeat(24)
 };
+
+function testStorage(): Storage {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+    removeItem: (key: string) => void values.delete(key)
+  } as Storage;
+}
 
 const issue = {
   number: 42,
@@ -191,18 +203,57 @@ describe("direct GitHub Issue review", () => {
     expect(fake).toHaveBeenCalledTimes(3);
   });
 
-  it("stores an explicitly supplied token only in the given session storage", () => {
-    const values = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => void values.set(key, value),
-      removeItem: (key: string) => void values.delete(key)
-    } as Storage;
+  it("stores an explicitly supplied token only in the given storage", () => {
+    const storage = testStorage();
     expect(readReviewToken(storage)).toBeUndefined();
     saveReviewToken(storage, request.token);
     expect(readReviewToken(storage)).toBe(request.token);
     clearReviewToken(storage);
     expect(readReviewToken(storage)).toBeUndefined();
     expect(() => saveReviewToken(storage, "token with spaces")).toThrow();
+  });
+
+  it("never promotes a tab-only token without an explicit save, and removes old copies on save or forget", () => {
+    const persistent = testStorage();
+    const legacy = testStorage();
+    saveReviewToken(legacy, request.token);
+    expect(readReviewToken(persistent)).toBeUndefined();
+    expect(readReviewToken(legacy)).toBe(request.token);
+
+    const replacement = "R".repeat(24);
+    savePersistentReviewToken(persistent, replacement, () => legacy);
+    expect(readReviewToken(persistent)).toBe(replacement);
+    expect(readReviewToken(legacy)).toBeUndefined();
+
+    saveReviewToken(legacy, request.token);
+    forgetPersistentReviewToken(persistent, () => legacy);
+    expect(readReviewToken(persistent)).toBeUndefined();
+    expect(readReviewToken(legacy)).toBeUndefined();
+  });
+
+  it("updates token availability when another tab changes storage or this tab regains focus", () => {
+    const persistent = testStorage();
+    const otherStorage = testStorage();
+    const legacy = testStorage();
+    const target = new EventTarget();
+    const changed = vi.fn();
+    const unsubscribe = watchPersistentReviewToken(persistent, target, changed);
+    const storageEvent = (storage: Storage) => {
+      const event = new Event("storage");
+      Object.defineProperty(event, "storageArea", { value: storage });
+      target.dispatchEvent(event);
+    };
+    savePersistentReviewToken(persistent, request.token, () => legacy);
+    storageEvent(otherStorage);
+    expect(changed).not.toHaveBeenCalled();
+    storageEvent(persistent);
+    expect(changed).toHaveBeenLastCalledWith(true);
+    forgetPersistentReviewToken(persistent, () => legacy);
+    target.dispatchEvent(new Event("focus"));
+    expect(changed).toHaveBeenLastCalledWith(false);
+    unsubscribe();
+    changed.mockClear();
+    storageEvent(persistent);
+    expect(changed).not.toHaveBeenCalled();
   });
 });

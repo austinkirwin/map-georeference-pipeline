@@ -28,7 +28,8 @@ boundaries.
 
 The browser picker remains intentionally static and never embeds credentials
 in its source or build configuration. A reviewer may explicitly supply a
-GitHub token for Issue review in that tab's session storage:
+GitHub token for Issue review, saved in browser local storage for that picker
+origin until forgotten or site data is cleared:
 
 1. View an unwarped historical scan in pixel space.
 2. View a present-day geographic reference map beside it.

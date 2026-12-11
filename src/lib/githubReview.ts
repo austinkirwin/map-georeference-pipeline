@@ -1,6 +1,6 @@
 /** Client for an explicit reviewer-initiated GitHub Issue comment.
  * GitHub credentials are supplied by the reviewer, never embedded in a URL,
- * bundled configuration, map export or log. A browser session token is
+ * bundled configuration, map export or log. A token saved in browser storage is
  * accessible to scripts on this origin; use only a narrowly scoped token.
  */
 const TOKEN_KEY = "georef-github-review-token-v1";
@@ -38,7 +38,7 @@ export type GitHubReviewResult =
 export function saveReviewToken(storage: Storage, token: string): void {
   if (!TOKEN.test(token)) throw new Error("Enter a valid GitHub personal access token.");
   storage.setItem(TOKEN_KEY, token);
-  if (storage.getItem(TOKEN_KEY) !== token) throw new Error("Session storage is unavailable.");
+  if (storage.getItem(TOKEN_KEY) !== token) throw new Error("Browser storage is unavailable.");
 }
 
 export function readReviewToken(storage: Storage): string | undefined {
@@ -49,6 +49,54 @@ export function readReviewToken(storage: Storage): string | undefined {
 export function clearReviewToken(storage: Storage): void {
   storage.removeItem(TOKEN_KEY);
   if (storage.getItem(TOKEN_KEY) !== null) throw new Error("Unable to clear the token.");
+}
+
+/** The previously tab-only token is never copied into persistent storage. */
+function clearLegacySessionToken(legacyStorage: () => Storage): void {
+  try {
+    clearReviewToken(legacyStorage());
+  } catch {
+    // Older session data is no longer read. The browser can deny storage access.
+  }
+}
+
+/** Persist only on explicit save; best-effort removal of the old tab-only copy. */
+export function savePersistentReviewToken(
+  storage: Storage,
+  token: string,
+  legacyStorage: () => Storage
+): void {
+  saveReviewToken(storage, token);
+  clearLegacySessionToken(legacyStorage);
+}
+
+export function forgetPersistentReviewToken(storage: Storage, legacyStorage: () => Storage): void {
+  clearReviewToken(storage);
+  clearLegacySessionToken(legacyStorage);
+}
+
+/** Refresh other tabs' UI without ever passing the token through events. */
+export function watchPersistentReviewToken(
+  storage: Storage,
+  target: EventTarget,
+  onChange: (saved: boolean) => void
+): () => void {
+  function refresh() {
+    try {
+      onChange(Boolean(readReviewToken(storage)));
+    } catch {
+      onChange(false);
+    }
+  }
+  function onStorage(event: Event) {
+    if ((event as StorageEvent).storageArea === storage) refresh();
+  }
+  target.addEventListener("storage", onStorage);
+  target.addEventListener("focus", refresh);
+  return () => {
+    target.removeEventListener("storage", onStorage);
+    target.removeEventListener("focus", refresh);
+  };
 }
 
 function validInput(input: GitHubReviewRequest): boolean {

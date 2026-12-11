@@ -81,8 +81,8 @@ offline submission queue or automatic retry yet.
 Only configure real secrets after the corresponding backend integrations have
 been built and reviewed. Never place GitHub, Dropbox, or OpenAI credentials in
 `VITE_*` variables, source code, URLs, Git history, or Issue comments. The
-separate Pages token workflow accepts a reviewer-supplied GitHub token in tab
-session storage as documented in [GitHub token review setup](github-token-review.md).
+separate Pages token workflow accepts a reviewer-supplied GitHub token in browser
+local storage as documented in [GitHub token review setup](github-token-review.md).
 The existing manual Dropbox intake remains independent of this migration.
 
 Render references: [Web services](https://render.com/docs/web-services),

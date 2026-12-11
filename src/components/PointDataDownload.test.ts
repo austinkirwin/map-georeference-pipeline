@@ -20,7 +20,8 @@ describe("sharing a review with an open pin editor", () => {
     expect(html).toContain("Save or cancel the open map suggestion");
     const buttons = html.match(/<button\b[^>]*>/g) ?? [];
     expect(buttons).toHaveLength(6);
-    expect(buttons.every((button) => button.includes('disabled=""'))).toBe(true);
+    // Forget token remains available even when the review is incomplete.
+    expect(buttons.filter((button) => button.includes('disabled=""'))).toHaveLength(5);
   });
 
   it("explains how the reviewer token is kept and the Issue is updated", () => {
@@ -34,9 +35,9 @@ describe("sharing a review with an open pin editor", () => {
       })
     );
     expect(html).toContain('type="password"');
-    expect(html).toContain("Save token for this tab");
+    expect(html).toContain("Save token in this browser");
     expect(html).toContain("Forget token");
-    expect(html).toContain("session storage");
+    expect(html).toContain("local storage across tabs and browser");
     expect(html).toContain("mark it changes requested");
     expect(html).toContain("A Codex operator must still process the queue");
   });

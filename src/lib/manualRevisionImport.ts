@@ -33,6 +33,94 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** Reconstruct only validated, whitelisted fields from an untrusted submission. */
+function readSourcePoints(value: unknown, width: number, height: number): GroundControlPoint[] {
+  if (!Array.isArray(value) || !value.length || value.length > MAX_POINTS)
+    throw new Error("The original submission has no usable point pairs.");
+  const seen = new Set<string>();
+  const text = (v: unknown, max: number): v is string =>
+    // eslint-disable-next-line no-control-regex -- reject unsafe control characters in untrusted submission text.
+    typeof v === "string" && v.length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
+  return value.map((v: unknown) => {
+    if (
+      !record(v) ||
+      !text(v.id, 256) ||
+      !v.id.trim() ||
+      seen.has(v.id) ||
+      !text(v.label, 500) ||
+      ![
+        "road_intersection",
+        "bridge",
+        "rail_crossing",
+        "civic_building",
+        "shoreline",
+        "other"
+      ].includes(String(v.kind)) ||
+      (v.role !== "fit" && v.role !== "check") ||
+      (v.confidence !== "low" && v.confidence !== "medium" && v.confidence !== "high") ||
+      typeof v.enabled !== "boolean" ||
+      !record(v.historicPixel) ||
+      !record(v.modernLocation) ||
+      typeof v.historicPixel.x !== "number" ||
+      !Number.isFinite(v.historicPixel.x) ||
+      v.historicPixel.x < 0 ||
+      v.historicPixel.x > width ||
+      typeof v.historicPixel.y !== "number" ||
+      !Number.isFinite(v.historicPixel.y) ||
+      v.historicPixel.y < 0 ||
+      v.historicPixel.y > height ||
+      v.modernLocation.crs !== "EPSG:4326" ||
+      typeof v.modernLocation.longitude !== "number" ||
+      !Number.isFinite(v.modernLocation.longitude) ||
+      Math.abs(v.modernLocation.longitude) > 180 ||
+      typeof v.modernLocation.latitude !== "number" ||
+      !Number.isFinite(v.modernLocation.latitude) ||
+      Math.abs(v.modernLocation.latitude) > 85.0511287798 ||
+      (v.reviewerNote !== undefined && !text(v.reviewerNote, 2000))
+    )
+      throw new Error("The original submission contains an invalid point.");
+    seen.add(v.id);
+    let source: GroundControlPoint["source"];
+    if (v.source !== undefined) {
+      const s = v.source;
+      if (
+        !record(s) ||
+        !text(s.id, 256) ||
+        !text(s.title, 500) ||
+        !text(s.accessedAt, 100) ||
+        (s.repository !== undefined && !text(s.repository, 500)) ||
+        (s.locator !== undefined && !text(s.locator, 500)) ||
+        (s.rights !== undefined && !text(s.rights, 500))
+      )
+        throw new Error("The original submission contains an invalid point source.");
+      source = {
+        id: s.id,
+        title: s.title,
+        accessedAt: s.accessedAt,
+        ...(typeof s.repository === "string" ? { repository: s.repository } : {}),
+        ...(typeof s.locator === "string" ? { locator: s.locator } : {}),
+        ...(typeof s.rights === "string" ? { rights: s.rights } : {})
+      };
+    }
+    return {
+      id: v.id,
+      label: v.label,
+      kind: v.kind as GroundControlPoint["kind"],
+      role: v.role,
+      confidence: v.confidence,
+      enabled: v.enabled,
+      historicPixel: { x: v.historicPixel.x, y: v.historicPixel.y },
+      modernLocation: {
+        longitude: v.modernLocation.longitude,
+        latitude: v.modernLocation.latitude,
+        crs: "EPSG:4326"
+      },
+      ...(source ? { source } : {}),
+      ...(typeof v.reviewerNote === "string" ? { reviewerNote: v.reviewerNote } : {})
+    };
+  });
+}
+
 /**
  * Compare the provenance-sensitive fields with the reviewer's current points.
  * Other source fields are never imported from the untrusted file.
@@ -68,6 +156,7 @@ export interface ManualRevisionInput {
   project: GeoreferenceProject;
   issueNumber: number | undefined;
   currentPoints: GroundControlPoint[];
+  freshSession?: boolean;
 }
 
 /**
@@ -89,7 +178,9 @@ export function previewManualRevision(input: ManualRevisionInput) {
     source.version !== "1.0" ||
     source.status !== "draft" ||
     source.mapId !== project.id ||
-    source.issueNumber !== issueNumber ||
+    (!input.freshSession && source.issueNumber !== issueNumber) ||
+    !Number.isSafeInteger(source.issueNumber) ||
+    (source.issueNumber as number) < 1 ||
     !Number.isSafeInteger(source.round) ||
     (source.round as number) < 1 ||
     (source.round as number) > 9999 ||
@@ -105,12 +196,21 @@ export function previewManualRevision(input: ManualRevisionInput) {
     source.pointData.map.id !== project.id ||
     source.pointData.map.widthPx !== project.historicMap.widthPx ||
     source.pointData.map.heightPx !== project.historicMap.heightPx ||
-    !matchesSourcePoints(source.pointData.controlPoints, currentPoints)
+    (input.freshSession
+      ? currentPoints.length !== 0
+      : !matchesSourcePoints(source.pointData.controlPoints, currentPoints))
   )
     throw new Error(
       "The submitted draft, review image, Issue, or current points do not match. No changes were applied."
     );
 
+  const baselinePoints = input.freshSession
+    ? readSourcePoints(
+        source.pointData.controlPoints,
+        project.historicMap.widthPx,
+        project.historicMap.heightPx
+      )
+    : currentPoints;
   const validated = validateReviewRevision(revision, {
     mapId: project.id,
     imageSha256,
@@ -118,10 +218,10 @@ export function previewManualRevision(input: ManualRevisionInput) {
     round: source.round as number,
     widthPx: project.historicMap.widthPx,
     heightPx: project.historicMap.heightPx,
-    sourcePoints: currentPoints.map(({ id, role }) => ({ id, role }))
+    sourcePoints: baselinePoints.map(({ id, role }) => ({ id, role }))
   });
   const replacements = new Map(validated.points.map((point) => [point.id, point]));
-  const candidatePoints = currentPoints.map((point) => {
+  const candidatePoints = baselinePoints.map((point) => {
     const changed = replacements.get(point.id);
     return changed
       ? {
@@ -136,7 +236,7 @@ export function previewManualRevision(input: ManualRevisionInput) {
         };
   });
   const changedCount = candidatePoints.filter((point, index) => {
-    const prior = currentPoints[index];
+    const prior = baselinePoints[index];
     return (
       point.historicPixel.x !== prior.historicPixel.x ||
       point.historicPixel.y !== prior.historicPixel.y ||
@@ -146,6 +246,8 @@ export function previewManualRevision(input: ManualRevisionInput) {
   }).length;
   return {
     candidatePoints,
+    baselinePoints,
+    sourceIssueNumber: source.issueNumber as number,
     changedCount,
     omittedPointIds: validated.omittedPointIds,
     notes: validated.points

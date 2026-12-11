@@ -238,6 +238,44 @@ describe("manual read-only review queue", () => {
     ).toThrow();
   });
 
+  it("lists and shows closed review Issues only when explicitly requested", () => {
+    const closedIssue = { ...issue, state: "closed" };
+    const comments = [comment(1, marker("kentwood-map", 42) + "review feedback")];
+    const reader = {
+      issues: vi.fn(() => [closedIssue, issue]),
+      issue: () => closedIssue,
+      comments: () => comments
+    };
+    expect(listReviewRequests(reader, { closed: true })).toHaveLength(1);
+    expect(reader.issues).toHaveBeenCalledWith("closed");
+    expect(inspectIssue(reader, 42, "kentwood-map", { closed: true }).body).toBe("review feedback");
+    expect(() => inspectIssue(reader, 42, "kentwood-map")).toThrow("open map Issue");
+    expect(
+      parseReviewQueueArguments(["list", "--repo", "owner/repository", "--closed"]).closed
+    ).toBe(true);
+    expect(
+      parseReviewQueueArguments([
+        "show",
+        "--repo",
+        "owner/repository",
+        "--issue",
+        "42",
+        "--map",
+        "kentwood-map",
+        "--closed"
+      ]).closed
+    ).toBe(true);
+    expect(() =>
+      parseReviewQueueArguments(["list", "--repo", "owner/repository", "--closed", "--closed"])
+    ).toThrow();
+    const run = vi.fn(() => JSON.stringify([[closedIssue]]));
+    createGhReader("owner/repository", run).issues("closed");
+    expect(run.mock.calls[0][1]).toContain(
+      "/repos/owner/repository/issues?state=closed&labels=map%3Aintake&per_page=100"
+    );
+    expect(run.mock.calls[0][1]).toContain("GET");
+  });
+
   it("uses GET-only gh calls, combines pages and hides provider errors", () => {
     const run = vi.fn(() => JSON.stringify([[issue], [{ ...issue, number: 43 }]]));
     const reader = createGhReader("owner/repository", run);

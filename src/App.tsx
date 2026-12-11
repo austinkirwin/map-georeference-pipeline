@@ -702,7 +702,7 @@ export default function App() {
             </p>
             <p className="panel-note">
               Pick landmarks and review the provisional overlay here. You can optionally save a
-              GitHub token for this tab and post a review to the Issue. The overlay is a browser
+              GitHub token in this browser and post a review to the Issue. The overlay is a browser
               preview, not an approved georeferenced artifact.
             </p>
             {localReviewActive ? (

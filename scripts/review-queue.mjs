@@ -155,24 +155,27 @@ export function createGhReader(repository, run = execFileSync) {
   }
   return {
     issue: (number) => request(`/issues/${requireIssue(number)}`, false),
-    issues: () => request("/issues?state=open&labels=map%3Aintake&per_page=100", true, MAX_ISSUES),
+    issues: (state = "open") => {
+      if (!["open", "closed"].includes(state)) throw new Error("Invalid Issue state.");
+      return request(`/issues?state=${state}&labels=map%3Aintake&per_page=100`, true, MAX_ISSUES);
+    },
     comments: (number) =>
       request(`/issues/${requireIssue(number)}/comments?per_page=100`, true, MAX_COMMENTS)
   };
 }
 
-function usableIssue(issue, number) {
-  if (!issue || issue.pull_request || issue.state !== "open" || issue.number !== number) {
-    throw new Error("The requested open map Issue could not be found.");
+function usableIssue(issue, number, state) {
+  if (!issue || issue.pull_request || issue.state !== state || issue.number !== number) {
+    throw new Error(`The requested ${state} map Issue could not be found.`);
   }
 }
 
 /** Issue markers route data, but do not establish trustworthy provenance or reviewer authority. */
-export function inspectIssue(reader, issueNumber, mapId) {
+export function inspectIssue(reader, issueNumber, mapId, { closed = false } = {}) {
   requireIssue(issueNumber);
   if (!MAP_ID.test(mapId)) throw new Error("A valid map ID is required.");
   const issue = reader.issue(issueNumber);
-  usableIssue(issue, issueNumber);
+  usableIssue(issue, issueNumber, closed ? "closed" : "open");
   const boundMap = intakeMap(issue);
   if (!boundMap) throw new Error("The Issue does not identify a map; inspect it manually.");
   if (boundMap.mapId !== mapId) throw new Error("The Issue identifies a different map.");
@@ -187,8 +190,9 @@ export function inspectIssue(reader, issueNumber, mapId) {
   };
 }
 
-export function listReviewRequests(reader, { pendingOnly = false } = {}) {
-  const issues = reader.issues();
+export function listReviewRequests(reader, { pendingOnly = false, closed = false } = {}) {
+  const state = closed ? "closed" : "open";
+  const issues = reader.issues(state);
   if (!Array.isArray(issues) || issues.length > MAX_ISSUES)
     throw new Error("The Issue list exceeds queue limits.");
   const output = [];
@@ -196,7 +200,7 @@ export function listReviewRequests(reader, { pendingOnly = false } = {}) {
     if (
       !issue ||
       issue.pull_request ||
-      issue.state !== "open" ||
+      issue.state !== state ||
       !Number.isSafeInteger(issue.number) ||
       issue.number < 1
     )
@@ -226,7 +230,10 @@ export function parseReviewQueueArguments(argv) {
   const values = {};
   for (let i = 0; i < args.length; i += 1) {
     const key = args[i];
-    if (key === "--pending" && command === "list" && values[key] === undefined) {
+    if (
+      ((key === "--pending" && command === "list") || key === "--closed") &&
+      values[key] === undefined
+    ) {
       values[key] = true;
       continue;
     }
@@ -248,6 +255,7 @@ export function parseReviewQueueArguments(argv) {
     command,
     repository: values["--repo"],
     pendingOnly: values["--pending"] === true,
+    closed: values["--closed"] === true,
     issueNumber: Number(values["--issue"]),
     mapId: values["--map"]
   };
@@ -258,7 +266,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const args = parseReviewQueueArguments(process.argv.slice(2));
     const reader = createGhReader(args.repository);
     if (args.command === "list") {
-      const records = listReviewRequests(reader, { pendingOnly: args.pendingOnly });
+      const records = listReviewRequests(reader, {
+        pendingOnly: args.pendingOnly,
+        closed: args.closed
+      });
       console.log("Latest matching Issue requests (not proof that a request is still pending):");
       for (const record of records)
         console.log(
@@ -269,7 +280,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         "Manual Issue metadata is user-editable; independently verify its map association."
       );
     } else {
-      const record = inspectIssue(reader, args.issueNumber, args.mapId);
+      const record = inspectIssue(reader, args.issueNumber, args.mapId, { closed: args.closed });
       console.log(
         `Issue #${record.issueNumber}, map ${record.mapId}, state ${record.reviewState}, comment ${record.commentId} by ${record.author} (${record.createdAt})`
       );
@@ -289,7 +300,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Queue could not be read.");
     console.error(
-      "Usage: node scripts/review-queue.mjs list --repo owner/repository [--pending]\n       node scripts/review-queue.mjs show --repo owner/repository --issue NUMBER --map map-id"
+      "Usage: node scripts/review-queue.mjs list --repo owner/repository [--pending] [--closed]\n       node scripts/review-queue.mjs show --repo owner/repository --issue NUMBER --map map-id [--closed]"
     );
     process.exitCode = 1;
   }

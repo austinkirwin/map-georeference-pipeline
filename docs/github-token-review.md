@@ -18,14 +18,19 @@ Issue, or upload the historic map image.
    Never put the token in an Issue, chat, map metadata, a file, a URL, or a
    repository or Pages build variable.
 
-The token is saved in this browser tab's session storage. Use **Forget token**
-when finished; browser session restore can retain tab storage, so closing a tab
-alone is not a guaranteed revocation. Revoking the token in GitHub Settings
-invalidates it. Session storage is not a security vault: scripts running on the
-same Pages origin, a compromised page, and browser extensions with suitable
-access may read the token. Use a dedicated, narrowly scoped, expiring token and
-a trusted device. `Issues: Read and write` gives a token more power than just
-posting this review, including other Issue operations allowed to its owner.
+The token is saved in browser local storage for the picker origin. The same
+browser profile can reuse it across maps, tabs, and browser restarts. It is not
+automatically shared with other browsers, profiles, or devices. Use **Forget
+token** to remove the saved token, or clear the site's browser storage; closing
+the tab or browser does not normally remove it. Removing the local copy does
+not revoke the token: revoke it in GitHub Settings to invalidate it.
+
+Local storage is not a security vault. Scripts running on the same Pages
+origin, a compromised page, and browser extensions with suitable access may
+read the token; masking its field does not protect the stored value. Use a
+dedicated, narrowly scoped, expiring token and a trusted device. `Issues: Read
+and write` gives a token more power than just posting this review, including
+other Issue operations allowed to its owner.
 
 Fine-grained token availability depends on repository ownership and the
 reviewer's GitHub access. A repository owner or administrator may need to

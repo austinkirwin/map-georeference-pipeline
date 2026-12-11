@@ -130,7 +130,9 @@ The Pages deployment reflects the repository review copy. It must not contain
 embedded credentials, private Issue attachments, or Dropbox source files. Local
 review remains a separate browser-only route. A reviewer can explicitly enter
 a narrowly scoped GitHub personal access token for Issue posting; it stays in
-the current tab's session storage and is sent only to GitHub's API. See
+browser local storage for the picker origin and is sent only to GitHub's API.
+The token persists across tabs and browser restarts until forgotten or site
+data is cleared. See
 [GitHub token review setup](github-token-review.md) for the tradeoffs.
 
 ## Iterative AI review on one Issue

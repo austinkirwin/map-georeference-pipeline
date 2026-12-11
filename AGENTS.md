@@ -28,8 +28,10 @@ legal, surveying, or authoritative zoning-determination system.
   MBTiles, GeoPackages, or bulk GIS downloads to ordinary Git history.
 - Do not embed credentials in source code, build variables, URLs, logs, or
   repository files. Reviewers may explicitly supply a narrowly scoped GitHub
-  personal access token for Issue review; keep it only in the current browser
-  tab's session storage, and never send it anywhere except GitHub's API.
+  personal access token for Issue review; keep it only in the browser's local
+  storage for the picker origin, provide a way to forget it, and never send it
+  anywhere except GitHub's API. Inform reviewers that local storage persists
+  across tabs and browser restarts and is accessible to scripts on the origin.
   OpenAI and other service credentials must never be placed in browser code.
 - Workflows must request the least privilege required. Keep model-analysis jobs
   separate from jobs that can write comments, labels, commits, or pull requests.
