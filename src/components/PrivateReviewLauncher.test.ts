@@ -13,7 +13,7 @@ describe("local review Issue context", () => {
     );
     expect(html).toContain('for="local-map-id"');
     expect(html).toContain("Map ID from the Issue (optional)");
-    expect(html).toContain("Use the Issue&#x27;s exact map identifier when posting a review");
+    expect(html).toContain("Use the Issue&#x27;s exact map identifier when marking it for review");
     expect(html).toContain("derived from the file name");
   });
 });

@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { demoProject } from "../data/demoProject";
+import { analyzeGeoreference } from "./georeference";
+import { buildReviewSubmission } from "./reviewSubmission";
+import { buildReviewIssueBody } from "./issueReviewSection";
 import {
   clearReviewToken,
   forgetPersistentReviewToken,
-  postGitHubReview,
+  markGitHubReview,
   readReviewToken,
   savePersistentReviewToken,
   saveReviewToken,
@@ -10,14 +14,26 @@ import {
   type GitHubReviewRequest
 } from "./githubReview";
 
+const submission = buildReviewSubmission({
+  project: demoProject,
+  points: demoProject.controlPoints,
+  analysis: analyzeGeoreference(
+    demoProject.controlPoints,
+    demoProject.historicMap.widthPx,
+    demoProject.historicMap.heightPx
+  ),
+  issueNumber: 42,
+  round: 1,
+  image: { kind: "repository-review-copy", sha256: "a".repeat(64) },
+  createdAt: "2026-01-01T00:00:00.000Z"
+});
 const request: GitHubReviewRequest = {
   repository: "owner/maps",
   issueNumber: 42,
-  mapId: "kentwood-map",
-  comment: "<!-- georef-control-points:map=kentwood-map;issue=42 -->\nDraft review",
+  mapId: demoProject.id,
+  submission,
   token: "T".repeat(24)
 };
-
 function testStorage(): Storage {
   const values = new Map<string, string>();
   return {
@@ -26,55 +42,48 @@ function testStorage(): Storage {
     removeItem: (key: string) => void values.delete(key)
   } as Storage;
 }
-
 const issue = {
   number: 42,
   state: "open",
   repository_url: "https://api.github.com/repos/owner/maps",
-  title: "Map intake: kentwood-map",
-  body: "<!-- map-intake:maps/inbox/kentwood-map/map.json -->",
+  title: "Map intake: " + demoProject.id,
+  body: "<!-- map-intake:maps/inbox/" + demoProject.id + "/map.json -->\nHuman context",
   labels: [{ name: "map:intake" }, { name: "queued" }, { name: "needs-review" }]
 };
-
+const savedBody = buildReviewIssueBody(issue.body, submission, request.token);
 function fetchStub(...responses: Response[]) {
   const fake = vi.fn();
   for (const response of responses) fake.mockResolvedValueOnce(response);
   return fake;
 }
-
 function invoke(fake: ReturnType<typeof vi.fn>, input = request) {
-  return postGitHubReview(input, fake as unknown as typeof fetch);
+  return markGitHubReview(input, fake as unknown as typeof fetch);
 }
 
 describe("direct GitHub Issue review", () => {
-  it("posts exactly once and changes only recognized workflow labels", async () => {
+  it("saves a review section then changes known labels without posting a comment", async () => {
+    const saved = { ...issue, body: savedBody };
     const fake = fetchStub(
       Response.json(issue),
-      Response.json(
-        { id: 789, issue_url: "https://api.github.com/repos/owner/maps/issues/42" },
-        { status: 201 }
-      ),
       Response.json(issue),
+      Response.json(saved),
+      Response.json(saved),
       Response.json([]),
       new Response(null, { status: 200 }),
       new Response(null, { status: 200 }),
-      Response.json({ ...issue, labels: [{ name: "map:intake" }, { name: "changes-requested" }] })
+      Response.json({ ...saved, labels: [{ name: "map:intake" }, { name: "changes-requested" }] })
     );
-    expect(await invoke(fake)).toEqual({ status: "posted", commentId: 789 });
-    expect(fake).toHaveBeenCalledTimes(7);
-    const requests = fake.mock.calls.map(([url, options]) => ({ url, options }));
-    expect(requests[1].url).toBe("https://api.github.com/repos/owner/maps/issues/42/comments");
-    expect(requests[1].options.method).toBe("POST");
-    expect(JSON.parse(requests[1].options.body)).toEqual({ body: request.comment });
-    expect(JSON.parse(requests[3].options.body)).toEqual({ labels: ["changes-requested"] });
-    expect(requests.slice(4, 6).map(({ url }) => url)).toEqual([
-      "https://api.github.com/repos/owner/maps/issues/42/labels/queued",
-      "https://api.github.com/repos/owner/maps/issues/42/labels/needs-review"
-    ]);
-    expect(requests.every(({ options }) => options.redirect === "error")).toBe(true);
+    expect(await invoke(fake)).toEqual({ status: "submitted" });
+    const calls = fake.mock.calls.map(([url, options]) => ({ url, options }));
+    expect(calls.every(({ url }) => !url.endsWith("/comments"))).toBe(true);
+    expect(calls[2].options.method).toBe("PATCH");
+    expect(JSON.parse(calls[2].options.body).body).toBe(savedBody);
+    expect(JSON.parse(calls[4].options.body)).toEqual({
+      labels: ["changes-requested", "map:intake"]
+    });
+    expect(calls.every(({ options }) => options.redirect === "error")).toBe(true);
   });
-
-  it("rejects wrong map, closed Issues, pull requests and ambiguous intake markers before writing", async () => {
+  it("rejects mismatched Issue and map before writing", async () => {
     for (const altered of [
       { ...issue, body: "<!-- map-intake:maps/inbox/other-map/map.json -->" },
       { ...issue, state: "closed" },
@@ -87,122 +96,76 @@ describe("direct GitHub Issue review", () => {
       expect(fake).toHaveBeenCalledTimes(1);
     }
   });
-
-  it("supports a clearly named manual intake Issue and rejects mismatching comments", async () => {
-    const manual = { ...issue, body: null, title: "Map intake: kentwood-map", labels: [] };
+  it("recognizes a single exact manual map identifier and rejects ambiguity", async () => {
+    const body = "### Map identifier\n\n" + demoProject.id + "\n\n### Map date\n\n1970";
+    const manual = { ...issue, title: "[Map intake]: map", body, labels: [] };
+    const manualSaved = { ...manual, body: buildReviewIssueBody(body, submission, request.token) };
     const fake = fetchStub(
       Response.json(manual),
-      Response.json({ id: 789, issue_url: "https://api.github.com/repos/owner/maps/issues/42" }),
       Response.json(manual),
+      Response.json(manualSaved),
+      Response.json(manualSaved),
       Response.json([]),
-      Response.json({ ...manual, labels: [{ name: "changes-requested" }] })
+      Response.json({
+        ...manualSaved,
+        labels: [{ name: "changes-requested" }, { name: "map:intake" }]
+      })
     );
-    expect(await invoke(fake)).toEqual({ status: "posted", commentId: 789 });
-    const noCall = vi.fn();
-    expect(
-      await invoke(noCall, { ...request, comment: request.comment.replace("issue=42", "issue=43") })
-    ).toEqual({ status: "rejected" });
-    expect(noCall).not.toHaveBeenCalled();
-  });
-
-  it("associates a manual Issue Form using its single exact map identifier field", async () => {
-    const body = "### Map identifier\r\n\r\nkentwood-map\r\n\r\n### Map date\r\n\r\n1970";
-    const manual = { ...issue, title: "[Map intake]: Kentwood", body, labels: [] };
-    const fake = fetchStub(
-      Response.json(manual),
-      Response.json({ id: 789, issue_url: "https://api.github.com/repos/owner/maps/issues/42" }),
-      Response.json(manual),
-      Response.json([]),
-      Response.json({ ...manual, labels: [{ name: "changes-requested" }] })
-    );
-    expect(await invoke(fake)).toEqual({ status: "posted", commentId: 789 });
+    expect(await invoke(fake)).toEqual({ status: "submitted" });
+    expect(JSON.parse(fake.mock.calls[4][1].body)).toEqual({
+      labels: ["changes-requested", "map:intake"]
+    });
     for (const altered of [
-      { ...manual, body: body.replace("kentwood-map", "other-map") },
-      { ...manual, body: body.replace("kentwood-map", "kentwood-map\nother-map") },
-      { ...manual, body: body + "\n### Map identifier\n\nkentwood-map" },
+      { ...manual, body: body.replace(demoProject.id, "other-map") },
+      { ...manual, body: body + "\n### Map identifier\n\n" + demoProject.id },
       { ...manual, body: "### Map date\n\n1970" },
-      { ...manual, title: "Unrelated issue" },
-      {
-        ...manual,
-        title: "Map intake: kentwood-map",
-        body: body.replace("kentwood-map", "other-map")
-      }
+      { ...manual, title: "Unrelated issue" }
     ]) {
       const rejected = fetchStub(Response.json(altered));
       expect(await invoke(rejected)).toEqual({ status: "rejected" });
       expect(rejected).toHaveBeenCalledTimes(1);
     }
   });
-
-  it("reports an uncertain comment write without repeating it", async () => {
+  it("does not write if the Issue body changed after reading", async () => {
+    const fake = fetchStub(
+      Response.json(issue),
+      Response.json({ ...issue, body: issue.body + "edited" })
+    );
+    expect(await invoke(fake)).toEqual({ status: "rejected" });
+    expect(fake).toHaveBeenCalledTimes(2);
+  });
+  it("does not mark the label if writing the body cannot be confirmed", async () => {
     const fake = vi
       .fn()
       .mockResolvedValueOnce(Response.json(issue))
+      .mockResolvedValueOnce(Response.json(issue))
       .mockRejectedValueOnce(new Error("network"));
-    expect(await invoke(fake)).toEqual({ status: "unknown" });
-    expect(fake).toHaveBeenCalledTimes(2);
-  });
-
-  it("never includes the active token in a posted comment", async () => {
-    const fake = vi.fn();
-    const input = { ...request, comment: request.comment + "\n" + request.token };
-    expect(await invoke(fake, input)).toEqual({ status: "rejected" });
-    expect(fake).not.toHaveBeenCalled();
-    const anotherToken = { ...request, comment: request.comment + "\n" + "ghp_" + "a".repeat(24) };
-    expect(await invoke(fake, anotherToken)).toEqual({ status: "rejected" });
-    expect(fake).not.toHaveBeenCalled();
-  });
-
-  it("reports a confirmed comment with incomplete labeling without posting it again", async () => {
-    const fake = fetchStub(
-      Response.json(issue),
-      Response.json({ id: 789, issue_url: "https://api.github.com/repos/owner/maps/issues/42" }),
-      Response.json(issue),
-      new Response(null, { status: 403 })
-    );
-    expect(await invoke(fake)).toEqual({ status: "posted-label-incomplete", commentId: 789 });
-    expect(fake).toHaveBeenCalledTimes(4);
-  });
-
-  it("detects a conflicting state on the final read and reports partial completion", async () => {
-    const noPriorStatus = { ...issue, labels: [{ name: "map:intake" }] };
-    const fake = fetchStub(
-      Response.json(noPriorStatus),
-      Response.json({ id: 789, issue_url: "https://api.github.com/repos/owner/maps/issues/42" }),
-      Response.json(noPriorStatus),
-      Response.json([]),
-      Response.json({ ...issue, labels: [{ name: "changes-requested" }, { name: "APPROVED" }] })
-    );
-    expect(await invoke(fake)).toEqual({ status: "posted-label-incomplete", commentId: 789 });
-    expect(fake).toHaveBeenCalledTimes(5);
-  });
-
-  it("recognizes workflow labels case-insensitively while preserving their actual delete path", async () => {
-    const prior = { ...issue, labels: [{ name: "Queued" }, { name: "map:intake" }] };
-    const fake = fetchStub(
-      Response.json(prior),
-      Response.json({ id: 789, issue_url: "https://api.github.com/repos/owner/maps/issues/42" }),
-      Response.json(prior),
-      Response.json([]),
-      new Response(null, { status: 200 }),
-      Response.json({ ...issue, labels: [{ name: "Changes-Requested" }] })
-    );
-    expect(await invoke(fake)).toEqual({ status: "posted", commentId: 789 });
-    expect(fake.mock.calls[4][0]).toBe(
-      "https://api.github.com/repos/owner/maps/issues/42/labels/Queued"
-    );
-  });
-
-  it("does not update labels after another reviewer changes the status during posting", async () => {
-    const fake = fetchStub(
-      Response.json(issue),
-      Response.json({ id: 789, issue_url: "https://api.github.com/repos/owner/maps/issues/42" }),
-      Response.json({ ...issue, labels: [{ name: "approved" }, { name: "map:intake" }] })
-    );
-    expect(await invoke(fake)).toEqual({ status: "posted-label-incomplete", commentId: 789 });
+    expect(await invoke(fake)).toEqual({ status: "body-unconfirmed" });
     expect(fake).toHaveBeenCalledTimes(3);
   });
-
+  it("reports saved review but incomplete label update", async () => {
+    const saved = { ...issue, body: savedBody };
+    const fake = fetchStub(
+      Response.json(issue),
+      Response.json(issue),
+      Response.json(saved),
+      Response.json(saved),
+      new Response(null, { status: 403 })
+    );
+    expect(await invoke(fake)).toEqual({ status: "saved-label-incomplete" });
+  });
+  it("refuses to save a credential, oversized body, or ambiguous existing review marker", async () => {
+    const secret = { ...submission, reviewerGuidance: request.token };
+    for (const [altered, value] of [
+      [issue, secret],
+      [{ ...issue, body: issue.body + "x".repeat(60001) }, submission],
+      [{ ...issue, body: issue.body + "<!-- georef-review-submission:start -->" }, submission]
+    ] as const) {
+      const fake = fetchStub(Response.json(altered));
+      expect((await invoke(fake, { ...request, submission: value })).status).toBe("invalid-review");
+      expect(fake).toHaveBeenCalledTimes(1);
+    }
+  });
   it("stores an explicitly supplied token only in the given storage", () => {
     const storage = testStorage();
     expect(readReviewToken(storage)).toBeUndefined();

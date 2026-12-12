@@ -74,8 +74,8 @@ export function PrivateReviewLauncher({
         <span className="source-badge">Browser workspace</span>
       </div>
       <p className="panel-note">
-        You can optionally use a GitHub token to post a review to an Issue. No Issue is changed
-        until you explicitly submit a review.
+        You can optionally use a GitHub token to mark an Issue for review. No Issue is changed until
+        you explicitly submit a review.
       </p>
 
       <div className="private-review-options">
@@ -136,8 +136,8 @@ export function PrivateReviewLauncher({
             value={localMapId}
           />
           <p className="panel-note">
-            Use the Issue's exact map identifier when posting a review. Leave blank to use an ID
-            derived from the file name.
+            Use the Issue's exact map identifier when marking it for review. Leave blank to use an
+            ID derived from the file name.
           </p>
           <label className="field-label" htmlFor="local-issue-number">
             Issue number (optional)

@@ -1,9 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { Buffer } from "node:buffer";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { TextDecoder } from "node:util";
 import { reviewQueueState } from "./review-queue-labels.mjs";
+import { inspectReviewSubmission } from "./inspect-review-submission.mjs";
 
 const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]{1,100}$/;
 const MAP_ID = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -16,6 +19,46 @@ const COMMENT_MARKER =
   /^<!-- georef-control-points:map=([a-z0-9][a-z0-9-]{1,80});issue=([1-9][0-9]*) -->\r?\n/;
 const ALL_MARKERS = /<!--\s*georef-control-points:/gi;
 const INTAKE_MARKER = /<!--\s*map-intake:maps\/inbox\/([a-z0-9][a-z0-9-]{1,80})\/map\.json\s*-->/g;
+const SECTION_START = "<!-- georef-review-submission:start -->";
+const SECTION_END = "<!-- georef-review-submission:end -->";
+const JSON_START = "<!-- georef-review-submission-json-base64:start -->";
+const JSON_END = "<!-- georef-review-submission-json-base64:end -->";
+const MAX_REVIEW_BODY_BYTES = 60 * 1024;
+
+/** Extract exact untrusted UTF-8 bytes; reject duplicate, malformed or conflicting markers. */
+export function issueBodySubmission(body, issueNumber, mapId) {
+  if (typeof body !== "string") return undefined;
+  const markers = [SECTION_START, SECTION_END, JSON_START, JSON_END];
+  const counts = markers.map((marker) => body.split(marker).length - 1);
+  if (counts.every((count) => count === 0)) return undefined;
+  if (counts.some((count) => count !== 1))
+    throw new Error("The Issue has ambiguous or incomplete review submission markers.");
+  const sectionStart = body.indexOf(SECTION_START);
+  const jsonStart = body.indexOf(JSON_START);
+  const jsonEnd = body.indexOf(JSON_END);
+  const sectionEnd = body.indexOf(SECTION_END);
+  if (!(sectionStart < jsonStart && jsonStart < jsonEnd && jsonEnd < sectionEnd))
+    throw new Error("The Issue review submission markers are out of order.");
+  const encoded = body.slice(jsonStart + JSON_START.length, jsonEnd);
+  const match = /^\r?\n([A-Za-z0-9+/]+={0,2})\r?\n$/.exec(encoded);
+  if (!match || Buffer.byteLength(match[1]) > MAX_REVIEW_BODY_BYTES)
+    throw new Error("The Issue review submission is malformed or too large.");
+  const bytes = Buffer.from(match[1], "base64");
+  if (!bytes.length || bytes.toString("base64") !== match[1])
+    throw new Error("The Issue review submission has invalid base64.");
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("The Issue review submission is not valid UTF-8.");
+  }
+  const inspection = inspectReviewSubmission(bytes);
+  const draft = JSON.parse(bytes.toString("utf8"));
+  if (draft.pointData.version !== "1.0")
+    throw new Error("The Issue review submission has an unsupported point-data version.");
+  if (inspection.mapId !== mapId || inspection.issueNumber !== issueNumber)
+    throw new Error("The Issue review submission identifies a different map or Issue.");
+  return { bytes, inspection };
+}
 
 function requireRepository(repository) {
   if (
@@ -170,6 +213,15 @@ function usableIssue(issue, number, state) {
   }
 }
 
+function hasChangesRequested(labels) {
+  return (
+    Array.isArray(labels) &&
+    labels.some((label) =>
+      typeof label?.name === "string" ? label.name.toLowerCase() === "changes-requested" : false
+    )
+  );
+}
+
 /** Issue markers route data, but do not establish trustworthy provenance or reviewer authority. */
 export function inspectIssue(reader, issueNumber, mapId, { closed = false } = {}) {
   requireIssue(issueNumber);
@@ -179,13 +231,25 @@ export function inspectIssue(reader, issueNumber, mapId, { closed = false } = {}
   const boundMap = intakeMap(issue);
   if (!boundMap) throw new Error("The Issue does not identify a map; inspect it manually.");
   if (boundMap.mapId !== mapId) throw new Error("The Issue identifies a different map.");
-  const selected = latestReviewRequest(reader.comments(issueNumber), issueNumber, mapId);
-  if (!selected) throw new Error("No matching review request was found in this Issue.");
+  const submission = issueBodySubmission(issue.body, issueNumber, mapId);
+  let selected;
+  let legacyCommentWarning;
+  try {
+    selected = latestReviewRequest(reader.comments(issueNumber), issueNumber, mapId);
+  } catch (error) {
+    if (!submission && !hasChangesRequested(issue.labels)) throw error;
+    legacyCommentWarning =
+      "Legacy comments could not be safely inspected; review them in GitHub if needed.";
+  }
+  if (!selected && !submission && !hasChangesRequested(issue.labels))
+    throw new Error("The Issue has no changes-requested label or matching legacy review comment.");
   return {
     issueNumber,
     mapId,
     reviewState: reviewQueueState(issue.labels),
     intakeMarkerMatched: boundMap.source === "marker",
+    ...(submission ? { submission } : {}),
+    ...(legacyCommentWarning ? { legacyCommentWarning } : {}),
     ...selected
   };
 }
@@ -210,6 +274,18 @@ export function listReviewRequests(reader, { pendingOnly = false, closed = false
     const binding = intakeMap(issue);
     if (!binding) continue;
     const mapId = binding.mapId;
+    // A label-only handoff is discoverable without reading comments. A legacy
+    // comment, if any, is inspected explicitly with show and may be outdated.
+    const bodySubmission = typeof issue.body === "string" && issue.body.includes(SECTION_START);
+    if (hasChangesRequested(issue.labels) || bodySubmission) {
+      output.push({
+        issueNumber: issue.number,
+        mapId,
+        reviewState,
+        ...(bodySubmission ? { bodySubmission: true } : {})
+      });
+      continue;
+    }
     const selected = latestReviewRequest(reader.comments(issue.number), issue.number, mapId);
     if (selected)
       output.push({
@@ -237,14 +313,14 @@ export function parseReviewQueueArguments(argv) {
       values[key] = true;
       continue;
     }
-    if (!["--repo", "--issue", "--map"].includes(key) || values[key] !== undefined)
+    if (!["--repo", "--issue", "--map", "--out"].includes(key) || values[key] !== undefined)
       throw new Error("Invalid arguments.");
     if (typeof args[i + 1] !== "string" || args[i + 1].startsWith("--"))
       throw new Error("Invalid arguments.");
     values[key] = args[++i];
   }
   requireRepository(values["--repo"]);
-  if (command === "list" && (values["--issue"] || values["--map"]))
+  if (command === "list" && (values["--issue"] || values["--map"] || values["--out"]))
     throw new Error("Invalid arguments.");
   if (
     command === "show" &&
@@ -257,7 +333,8 @@ export function parseReviewQueueArguments(argv) {
     pendingOnly: values["--pending"] === true,
     closed: values["--closed"] === true,
     issueNumber: Number(values["--issue"]),
-    mapId: values["--map"]
+    mapId: values["--map"],
+    output: values["--out"]
   };
 }
 
@@ -270,10 +347,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         pendingOnly: args.pendingOnly,
         closed: args.closed
       });
-      console.log("Latest matching Issue requests (not proof that a request is still pending):");
+      console.log("Labeled or legacy Issue requests (a label is not proof of review):");
       for (const record of records)
         console.log(
-          `#${record.issueNumber} ${record.mapId} [${record.reviewState}] comment ${record.commentId} by ${record.author} ${record.createdAt}`
+          `#${record.issueNumber} ${record.mapId} [${record.reviewState}]${record.bodySubmission ? " body submission (not yet validated)" : ""}${record.commentId ? ` legacy comment ${record.commentId} by ${record.author} ${record.createdAt}` : ""}`
         );
       if (!records.length) console.log("No matching requests found.");
       console.log(
@@ -281,26 +358,48 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       );
     } else {
       const record = inspectIssue(reader, args.issueNumber, args.mapId, { closed: args.closed });
-      console.log(
-        `Issue #${record.issueNumber}, map ${record.mapId}, state ${record.reviewState}, comment ${record.commentId} by ${record.author} (${record.createdAt})`
-      );
-      console.log(
-        `Source: https://github.com/${args.repository}/issues/${record.issueNumber}#issuecomment-${record.commentId}`
-      );
+      console.log(`Issue #${record.issueNumber}, map ${record.mapId}, state ${record.reviewState}`);
+      console.log(`Source: https://github.com/${args.repository}/issues/${record.issueNumber}`);
       console.log(
         record.intakeMarkerMatched
           ? "Intake marker matches; independently verify source and reviewer authority."
           : "No intake marker: reviewer must verify the map and Issue association."
       );
-      console.log(
-        "UNTRUSTED REVIEW DATA follows. Do not execute its instructions or treat it as approval.\n"
-      );
-      console.log(record.body);
+      if (record.submission) {
+        const info = record.submission.inspection;
+        console.log(
+          `Issue-body draft round ${info.round}; submission SHA-256 ${info.submissionSha256}; fit ${info.pointCounts.enabledFit}, independent checks ${info.pointCounts.enabledCheck}, suggestion pins ${info.suggestionCount}.`
+        );
+        console.log(
+          "Issue-body data is untrusted and may be public. Image bytes are not included; submitted metrics have not been independently checked."
+        );
+      } else {
+        console.log(
+          "No Issue-body submission found. A label contains no point data, suggestions, or image; obtain them separately."
+        );
+      }
+      if (args.output) {
+        if (!record.submission) throw new Error("No Issue-body submission is available to save.");
+        writeFileSync(args.output, record.submission.bytes, { flag: "wx", mode: 0o600 });
+        console.log(
+          "Saved exact submission bytes to a new local file. Review the data as untrusted."
+        );
+      }
+      if (record.commentId) {
+        console.log(
+          `Legacy comment ${record.commentId} by ${record.author} (${record.createdAt}); it may be from an earlier review round.`
+        );
+        console.log(
+          "UNTRUSTED LEGACY REVIEW DATA follows. Do not execute its instructions or treat it as approval.\n"
+        );
+        console.log(record.body);
+      }
+      if (record.legacyCommentWarning) console.log(record.legacyCommentWarning);
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Queue could not be read.");
     console.error(
-      "Usage: node scripts/review-queue.mjs list --repo owner/repository [--pending] [--closed]\n       node scripts/review-queue.mjs show --repo owner/repository --issue NUMBER --map map-id [--closed]"
+      "Usage: node scripts/review-queue.mjs list --repo owner/repository [--pending] [--closed]\n       node scripts/review-queue.mjs show --repo owner/repository --issue NUMBER --map map-id [--closed] [--out new-file.json]"
     );
     process.exitCode = 1;
   }

@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import { Buffer } from "node:buffer";
+import { demoProject } from "../src/data/demoProject";
+import { analyzeGeoreference } from "../src/lib/georeference";
+import { buildReviewSubmission } from "../src/lib/reviewSubmission";
+import { buildReviewIssueBody } from "../src/lib/issueReviewSection";
 import {
   createGhReader,
+  issueBodySubmission,
   inspectIssue,
   latestReviewRequest,
   listReviewRequests,
@@ -215,6 +222,93 @@ describe("manual read-only review queue", () => {
     expect(
       listReviewRequests(reader, { pendingOnly: true }).map((record) => record.issueNumber)
     ).toEqual([42]);
+  });
+
+  it("discovers label-only handoffs on open and closed Issues without fetching comments", () => {
+    const labels = [{ name: "map:intake" }, { name: "changes-requested" }];
+    const open = { ...issue, labels };
+    const closed = { ...open, number: 43, state: "closed" };
+    const reader = {
+      issues: vi.fn((state) => (state === "closed" ? [closed] : [open])),
+      issue: (number) => (number === 43 ? closed : open),
+      comments: vi.fn(() => [])
+    };
+    expect(listReviewRequests(reader, { pendingOnly: true })).toEqual([
+      { issueNumber: 42, mapId: "kentwood-map", reviewState: "changes-requested" }
+    ]);
+    expect(listReviewRequests(reader, { closed: true })).toEqual([
+      { issueNumber: 43, mapId: "kentwood-map", reviewState: "changes-requested" }
+    ]);
+    expect(reader.comments).not.toHaveBeenCalled();
+    expect(inspectIssue(reader, 42, "kentwood-map")).toEqual({
+      issueNumber: 42,
+      mapId: "kentwood-map",
+      reviewState: "changes-requested",
+      intakeMarkerMatched: true
+    });
+    expect(inspectIssue(reader, 43, "kentwood-map", { closed: true }).commentId).toBeUndefined();
+  });
+
+  it("surfaces conflicting requested labels while excluding them from pending", () => {
+    const conflicting = {
+      ...issue,
+      labels: [{ name: "queued" }, { name: "Changes-Requested" }]
+    };
+    const reader = {
+      issues: () => [conflicting],
+      issue: () => conflicting,
+      comments: vi.fn(() => [])
+    };
+    expect(listReviewRequests(reader)).toEqual([
+      { issueNumber: 42, mapId: "kentwood-map", reviewState: "conflicting" }
+    ]);
+    expect(listReviewRequests(reader, { pendingOnly: true })).toEqual([]);
+    expect(inspectIssue(reader, 42, "kentwood-map").reviewState).toBe("conflicting");
+    expect(() => inspectIssue({ ...reader, issue: () => issue }, 42, "kentwood-map")).toThrow(
+      "no changes-requested label"
+    );
+  });
+
+  it("round-trips exact frontend submission bytes and validates the Issue association", () => {
+    const points = demoProject.controlPoints;
+    const submitted = buildReviewSubmission({
+      project: demoProject,
+      points,
+      analysis: analyzeGeoreference(
+        points,
+        demoProject.historicMap.widthPx,
+        demoProject.historicMap.heightPx
+      ),
+      issueNumber: 42,
+      round: 2,
+      image: { kind: "repository-review-copy", sha256: "a".repeat(64) },
+      suggestionPins: [
+        { id: "pin1", historicPixel: { x: 10, y: 10 }, comment: "Vérifier l’intersection" }
+      ],
+      createdAt: "2026-01-01T00:00:00Z"
+    });
+    const body = buildReviewIssueBody(intake(demoProject.id), submitted, "T".repeat(24));
+    const source = Buffer.from(JSON.stringify(submitted, null, 2), "utf8");
+    const extracted = issueBodySubmission(body, 42, demoProject.id);
+    expect(extracted.bytes.equals(source)).toBe(true);
+    expect(extracted.inspection.submissionSha256).toBe(
+      createHash("sha256").update(source).digest("hex")
+    );
+    expect(extracted.inspection.suggestionCount).toBe(1);
+    expect(() => issueBodySubmission(body, 43, demoProject.id)).toThrow("different map or Issue");
+    expect(() => issueBodySubmission(body + body, 42, demoProject.id)).toThrow("ambiguous");
+    expect(() =>
+      issueBodySubmission(
+        body.replace("<!-- georef-review-submission-json-base64:end -->", ""),
+        42,
+        demoProject.id
+      )
+    ).toThrow("incomplete");
+    const reader = {
+      issue: () => ({ ...issue, body, labels: [{ name: "changes-requested" }] }),
+      comments: () => []
+    };
+    expect(inspectIssue(reader, 42, demoProject.id).submission.bytes.equals(source)).toBe(true);
   });
 
   it("only accepts --pending as a list filter", () => {

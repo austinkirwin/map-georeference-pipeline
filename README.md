@@ -9,12 +9,13 @@ quality checks; a separate follow-up Issue can record a later review round.
 When a `map.json` intake record reaches the default branch under
 `maps/inbox/<map-id>/`, the map-intake Action creates an intake Issue with a
 direct GitHub Pages picker link for that map and Issue number.
-To post a review directly, a reviewer may enter a personal GitHub token, which
+To mark an Issue for review, a reviewer may enter a personal GitHub token, which
 the picker keeps in this browser profile's local storage for the picker origin
 and sends to GitHub's API only. It persists across tabs and browser restarts
 until forgotten or site data is cleared. No Dropbox or OpenAI credential
-belongs in the browser. The picker posts only after the reviewer explicitly
-selects the posting button.
+belongs in the browser. The picker saves the submission to the Issue
+description and changes its label only after the reviewer explicitly selects
+the review button.
 
 This is a research workflow. It does not make legal, surveying, or
 authoritative zoning determinations.
@@ -36,17 +37,24 @@ authoritative zoning determinations.
    provisional overlay, residuals, and coverage; return to **Side-by-side
    edit** to make corrections. Add suggestion pins in overlay review.
 4. In **Prepare a review round**, enter the Issue number and round. Select
-   **Download review submission JSON** and keep the exact file for the AI
-   handoff. While the Issue is open, use **Post review to Issue** with a
-   repository-scoped GitHub token, or copy and manually post the request.
-   Share only content authorized for the Issue's audience. The Issue comment
-   includes the point record and suggestions, but not the image or complete
-   versioned submission file.
-5. A human may leave the Issue open or close it after posting. When a review is
-   wanted, ask Codex to inspect the Issue or use the read-only queue to find
-   matching requests. Supply the exact submission JSON, authorized historic
-   image, and modern reference or other evidence separately. Closing an Issue
-   does not send files to a chat or start Codex.
+   **Download review submission JSON** if you want a local copy. While the
+   Issue is open, select **Submit review to Issue** with a repository-scoped
+   GitHub token. This saves a readable summary and exact versioned submission
+   JSON in the Issue description and marks the Issue `changes-requested`. It
+   posts no comment and does not upload the image. Point coordinates and
+   suggestions in an Issue are visible to its audience; check them before
+   submitting. If the image checksum is unavailable, the picker reports it;
+   revision import requires a verified matching checksum. Submitting another
+   round replaces the previous review section; extract or retain the exact
+   earlier submission first if it is needed later.
+5. A human may leave the Issue open or close it after marking it. When a review
+   is wanted, ask Codex to inspect the Issue or use the read-only queue to find
+   labeled Issues. Codex needs the review data, an authorized historic image,
+   and the modern reference or other evidence for a visual review. Use the exact
+   submission saved in the Issue for revision import: a separately downloaded
+   submission can have different bytes and a different checksum. The map image
+   must be shared separately. Submitting or closing an Issue does not send
+   files to a chat or start Codex.
 6. Codex can prepare proposed point changes and notes for human review. Continue
    on the existing Issue, or prepare and create a separate follow-up Issue.
    The follow-up Issue body is generated locally and must be reviewed and
@@ -71,7 +79,7 @@ GitHub Action creates a map Issue
         ->
 GitHub Pages landmark picker
         ->
-reviewer posts points and suggestions to an open Issue
+reviewer saves the draft in an open Issue and marks it for review
         ->
 operator starts Codex and supplies the authorized review files
         ->
@@ -89,13 +97,15 @@ changing GitHub data:
 node scripts/review-queue.mjs list --repo OWNER/REPOSITORY
 node scripts/review-queue.mjs list --repo OWNER/REPOSITORY --closed
 node scripts/review-queue.mjs show --repo OWNER/REPOSITORY --issue 123 --map map-id --closed
+node scripts/review-queue.mjs show --repo OWNER/REPOSITORY --issue 123 --map map-id --closed --out submission.json
 ```
 
-The queue examines at most 100 Issues and 500 comments per Issue, and includes
-only Issues with a matching posted request. It does not track whether an
-operator has already handled a request. A reviewer can ask Codex to inspect a
-chosen Issue, but must separately make the submission JSON and authorized map
-image available for a visual review. See the
+The queue examines at most 100 Issues and 500 comments per Issue. It does not
+track whether an operator has already handled a request. A reviewer can ask
+Codex to inspect a chosen Issue, but must make an authorized map image and
+modern reference available for a visual review. The `--out` option writes the
+exact saved submission for the revision handoff to a new file; it does not
+overwrite an existing file. See the
 [manual review guide](docs/manual-codex-review.md) for the complete process and
 optional `--pending` filter.
 
@@ -219,12 +229,12 @@ and workflow outputs can expose the point coordinates and notes. See
 An operator can find matching requests with the read-only GitHub CLI queue and
 inspect a downloaded draft and optional source image using the commands in
 [Manual Codex review queue](docs/manual-codex-review.md). The queue identifies
-requests on open Issues or, with `--closed`, human-closed Issues. It lists only
-matching posted review requests, may include requests already handled, and is
-not a durable notification queue. The same guide explains the two-file manual
-revision preview and import: keep the exact original review submission JSON to
-verify a compatible AI revision. A fresh-session import requires no current
-points and does not restore the source suggestion pins.
+review Issues on open Issues or, with `--closed`, human-closed Issues. It may
+include requests already handled and is not a durable notification queue.
+The same guide explains the two-file manual revision preview and import: use
+the exact review submission JSON saved in the Issue to verify a compatible AI
+revision. A fresh-session import requires no current points and does not
+restore the source suggestion pins.
 The earlier experimental hosted-helper service and dedicated review chat are
 not deployed or required for this token-based workflow; see
 [Experimental review submission service](docs/review-service-integration.md).
@@ -235,13 +245,15 @@ overlay** only opens the local preview: it does not post to GitHub, start
 Codex, close the Issue, or load an AI revision into the picker. Follow-up
 Issues and revision-file transfers are not automatic.
 
-**Post review to Issue** uses a reviewer-supplied GitHub token to post the
-request and mark it `changes-requested`. It does not start Codex, approve a
-map, or close the Issue. If a comment succeeds but a label update fails, inspect
-the Issue and repair the label rather than posting the comment again. GitHub
-tokens are sensitive: see [GitHub token review setup](docs/github-token-review.md)
-for scope, local storage, and failure-handling details. The earlier hosted
-helper is retained as an inactive experiment; it is not required.
+**Submit review to Issue** uses a reviewer-supplied GitHub token to save review
+data to the Issue description and mark the Issue `changes-requested`. It posts
+no comment, does not upload the historic map, and does not start Codex, approve
+a map, or close the Issue. GitHub updates the description and label separately;
+if an update fails or its result is uncertain, inspect the Issue before trying
+again. The final Issue body is limited to 60 KB. GitHub tokens are sensitive:
+see [GitHub token review setup](docs/github-token-review.md) for scope, local
+storage, and failure-handling details. The earlier hosted helper is retained
+as an inactive experiment; it is not required.
 
 The overlay defaults to a transparent light background so darker historic
 features can be compared with the modern map. This display can also hide pale
@@ -364,7 +376,7 @@ tokens, or other credentials. See [`.env.example`](.env.example).
 - Separate fit and independent check points
 - Affine-fit residual comparison, RMSE, coverage warnings, and provisional overlay review
 - Local download of overlay images, draft point data, and review submission JSON
-- Reviewer-initiated Issue comments and review labels using a GitHub token
+- Reviewer-initiated Issue description updates and review labels using a GitHub token
 - On-demand lookup of matching open or closed review Issues using GitHub CLI
 - Manual preview and draft import of compatible AI point revisions
 - Offline preparation of a follow-up Issue body describing proposed changes
@@ -408,7 +420,7 @@ pnpm run public:check
 `pnpm dev` serves the picker locally (normally at
 `http://localhost:5173/`) with the repository inbox assets. It is for local
 development only; the deployed GitHub Pages picker uses its own Pages URL.
-To test direct Issue posting locally, set the public `VITE_GITHUB_REPOSITORY`
+To test direct Issue labeling locally, set the public `VITE_GITHUB_REPOSITORY`
 variable to `owner/repository` as described in [`.env.example`](.env.example).
 The Pages workflow supplies that repository name automatically. Never put a
 token in this variable or any other build configuration.

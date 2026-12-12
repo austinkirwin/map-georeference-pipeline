@@ -39,10 +39,12 @@ origin until forgotten or site data is cleared:
 6. Compare predicted and selected locations and review a provisional overlay.
 7. Optionally download draft point data for a separate human review.
 
-The picker can download draft point data or prepare and explicitly post an
-Issue-formatted landmark record. It does not export a reviewed processing
-manifest; a complete reviewed record must be prepared separately before
-processing.
+The picker can download draft point data, prepare an Issue-formatted record
+for optional manual copying, or save a review submission in an Issue
+description and mark the Issue for review using a label. The label itself does
+not transmit points, notes, or files, and the map image is not uploaded. The
+picker does not export a reviewed processing manifest; a complete reviewed
+record must be prepared separately before processing.
 
 The demo uses a fictional scan and fictional evidence. It is an interface and data-model starting point, not a map-processing service.
 

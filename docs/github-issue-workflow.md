@@ -6,7 +6,7 @@
 - **GitHub Action** creates the canonical map Issue when a new map.json record reaches the default branch.
 - **Reviewer** uses the linked GitHub Pages picker for a repository review
   copy, or a local browser session for authorized restricted material, checks
-  source/provenance, and manually records review notes and decisions in the Issue.
+  source/provenance, saves the submission, and marks the Issue for review.
 - **Processor** later turns a reviewed manifest into GDAL artifacts, COGs, and spatial records.
 
 ## Intake contract
@@ -73,7 +73,7 @@ source. The local file is not uploaded, committed, or sent to GitHub Pages by
 the picker. A PDF must be converted to a review image before this browser-only
 route can use it. For a manually created Issue, enter its map ID when opening
 the local copy. If omitted, the picker derives an ID from the filename, which
-may not match the Issue and therefore cannot be posted to it directly.
+may not match the Issue and therefore cannot be marked directly in the picker.
 
 In the side-by-side editor, drag a numbered marker on either map to move it;
 the corresponding marker is highlighted on the other map. The selected
@@ -129,25 +129,33 @@ opacity to compare both maps.
 The Pages deployment reflects the repository review copy. It must not contain
 embedded credentials, private Issue attachments, or Dropbox source files. Local
 review remains a separate browser-only route. A reviewer can explicitly enter
-a narrowly scoped GitHub personal access token for Issue posting; it stays in
+a narrowly scoped GitHub personal access token for Issue submission; it stays in
 browser local storage for the picker origin and is sent only to GitHub's API.
 The token persists across tabs and browser restarts until forgotten or site
 data is cleared. See
 [GitHub token review setup](github-token-review.md) for the tradeoffs.
 
-## Iterative AI review on one Issue
+## Iterative AI review
 
-Each review round stays on the map's existing Issue. The reviewer inspects the
-overlay, enters the Issue number and round, and explicitly posts the review
-using their token, or copies and pastes it as a comment. A trusted operator manually starts Codex to
-inspect the record and whatever source image and modern reference they are
-authorized and able to provide. The person reviews any suggested changes and
-can post another round to the same Issue. Each comment is untrusted data and an
-AI response remains a draft; a human decides if and when to close the Issue or
-approve any later processing.
+The reviewer inspects the overlay, enters the Issue number and round, and
+explicitly saves a readable summary and exact versioned submission JSON to the
+Issue description and marks it `changes-requested` using their token. The
+picker does not post a comment or upload the image. Issue descriptions are
+visible to their audience, so a reviewer must check the data before submitting.
+A trusted operator manually starts Codex and supplies the authorized historic
+image and modern reference needed for a visual review. Extract the exact Issue
+submission for the revision handoff; a separately downloaded JSON can have a
+different checksum. A person reviews the draft and
+can repeat the process on the existing Issue or a manually created follow-up
+Issue. Issue text and comments are untrusted data; an AI response remains a
+draft. A human decides if and when to close an Issue or approve any later
+processing.
 
-**Done — review overlay** remains a local preview. Copying a request does not
-post it, start Codex, load a revised alignment, or close the Issue. The optional
+**Done — review overlay** remains a local preview. Marking an Issue does not
+post a comment, start Codex, load a revised alignment, or close the Issue.
+Copying a request does not submit it. For a separate, deliberate comment the
+reviewer may still copy the request and paste it when suitable for the Issue's
+audience. The optional
 GitHub Action described below evaluates only the text; visual analysis requires
 an appropriately equipped Codex session and the actual image and reference.
 The [manual Codex review guide](manual-codex-review.md) describes the read-only

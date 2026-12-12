@@ -1,15 +1,13 @@
-/** Client for an explicit reviewer-initiated GitHub Issue comment.
+/** Client for an explicit reviewer-initiated GitHub Issue review submission.
  * GitHub credentials are supplied by the reviewer, never embedded in a URL,
  * bundled configuration, map export or log. A token saved in browser storage is
  * accessible to scripts on this origin; use only a narrowly scoped token.
  */
+import { buildReviewIssueBody, type ReviewSubmission } from "./issueReviewSection";
 const TOKEN_KEY = "georef-github-review-token-v1";
 const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]{1,100}$/;
 const MAP_ID = /^[a-z0-9][a-z0-9-]{1,80}$/;
 const TOKEN = /^[A-Za-z0-9_]{20,512}$/;
-const CREDENTIAL_IN_TEXT =
-  /\b(?:github_pat_[A-Za-z0-9_]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{12,})\b/;
-const MAX_COMMENT = 16000;
 const STATUS_LABELS = [
   "queued",
   "tracing",
@@ -25,14 +23,15 @@ export interface GitHubReviewRequest {
   repository: string;
   issueNumber: number;
   mapId: string;
-  comment: string;
+  submission: ReviewSubmission;
   token: string;
 }
 
 export type GitHubReviewResult =
-  | { status: "posted"; commentId: number }
-  | { status: "posted-label-incomplete"; commentId: number }
-  | { status: "unknown" }
+  | { status: "submitted" }
+  | { status: "body-unconfirmed" }
+  | { status: "saved-label-incomplete" }
+  | { status: "invalid-review"; message: string }
   | { status: "rejected" };
 
 export function saveReviewToken(storage: Storage, token: string): void {
@@ -108,16 +107,13 @@ function validInput(input: GitHubReviewRequest): boolean {
     input.issueNumber > 0 &&
     typeof input.mapId === "string" &&
     MAP_ID.test(input.mapId) &&
+    input.submission?.format === "map-georeference-review-submission" &&
+    input.submission.version === "1.0" &&
+    input.submission.status === "draft" &&
+    input.submission.mapId === input.mapId &&
+    input.submission.issueNumber === input.issueNumber &&
     typeof input.token === "string" &&
-    TOKEN.test(input.token) &&
-    typeof input.comment === "string" &&
-    input.comment.length <= MAX_COMMENT &&
-    !input.comment.includes(input.token) &&
-    !CREDENTIAL_IN_TEXT.test(input.comment) &&
-    input.comment.startsWith(
-      `<!-- georef-control-points:map=${input.mapId};issue=${input.issueNumber} -->\n`
-    ) &&
-    (input.comment.match(/<!--\s*georef-control-points:/gi) ?? []).length === 1
+    TOKEN.test(input.token)
   );
 }
 
@@ -163,12 +159,11 @@ function sameIssue(
 }
 
 /**
- * Post once, then update only known workflow labels. A failure after comment
- * POST begins is never retried automatically. In an uncertain case the user
- * must inspect the Issue before initiating a new submission. Label changes are
- * separate GitHub calls and can partially fail after a comment is confirmed.
+ * Save a bounded review section in the Issue body and mark it for review.
+ * The map image is not uploaded. GitHub does not provide atomic compare-and-set
+ * for Issue body and label writes; concurrent edits can still race.
  */
-export async function postGitHubReview(
+export async function markGitHubReview(
   input: GitHubReviewRequest,
   fetchImplementation: typeof fetch = fetch
 ): Promise<GitHubReviewResult> {
@@ -196,43 +191,26 @@ export async function postGitHubReview(
   } catch {
     return { status: "rejected" };
   }
-  let commentId: number;
+  let preparedBody: string;
   try {
-    const response = await fetchImplementation(`${issueUrl}/comments`, {
-      method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ body: input.comment }),
-      redirect: "error",
-      signal: AbortSignal.timeout(15000)
-    });
-    // Any response after an attempted write may be ambiguous. Never repeat it.
-    if (!response.ok) return { status: "unknown" };
-    const data: unknown = await response.json();
-    if (!data || typeof data !== "object" || Array.isArray(data)) return { status: "unknown" };
-    const candidate = data as Record<string, unknown>;
-    if (
-      typeof candidate.id !== "number" ||
-      !Number.isSafeInteger(candidate.id) ||
-      candidate.id < 1 ||
-      typeof candidate.issue_url !== "string" ||
-      candidate.issue_url.toLowerCase() !== issueUrl.toLowerCase()
-    )
-      return { status: "unknown" };
-    commentId = candidate.id;
-  } catch {
-    return { status: "unknown" };
+    preparedBody = buildReviewIssueBody(String(issue.body ?? ""), input.submission, input.token);
+  } catch (error) {
+    return {
+      status: "invalid-review",
+      message: error instanceof Error ? error.message : "Invalid review."
+    };
   }
-
+  let bodyWriteAttempted = false;
+  let bodyConfirmed = false;
   try {
-    if (!Array.isArray(issue.labels)) return { status: "posted-label-incomplete", commentId };
+    if (!Array.isArray(issue.labels)) return { status: "rejected" };
     const labels = issue.labels.map((value: unknown) =>
       value && typeof value === "object" && !Array.isArray(value)
         ? (value as Record<string, unknown>).name
         : undefined
     );
-    if (labels.some((name: unknown) => typeof name !== "string"))
-      return { status: "posted-label-incomplete", commentId };
-    // The Issue may have been reviewed while the comment was posting. Refuse
+    if (labels.some((name: unknown) => typeof name !== "string")) return { status: "rejected" };
+    // The Issue may have been reviewed since the first read. Refuse
     // to remove statuses based on a stale snapshot; GitHub does not provide a
     // compare-and-set for labels, so a later race is still possible.
     const beforeLabels = await fetchImplementation(issueUrl, {
@@ -240,10 +218,10 @@ export async function postGitHubReview(
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
-    if (!beforeLabels.ok) return { status: "posted-label-incomplete", commentId };
+    if (!beforeLabels.ok) return { status: "rejected" };
     const beforeCurrent: unknown = await beforeLabels.json();
     if (!sameIssue(beforeCurrent, input, repositoryUrl) || !Array.isArray(beforeCurrent.labels))
-      return { status: "posted-label-incomplete", commentId };
+      return { status: "rejected" };
     const normalizeWorkflowNames = (values: unknown[]) => {
       const names = values.map((value: unknown) => {
         const name =
@@ -260,17 +238,44 @@ export async function postGitHubReview(
     if (
       !originalStatus ||
       !currentStatus ||
-      JSON.stringify(originalStatus) !== JSON.stringify(currentStatus)
+      JSON.stringify(originalStatus) !== JSON.stringify(currentStatus) ||
+      beforeCurrent.body !== issue.body
     )
-      return { status: "posted-label-incomplete", commentId };
-    const add = await fetchImplementation(`${issueUrl}/labels`, {
-      method: "POST",
+      return { status: "rejected" };
+    // GitHub does not support a conditional Issue PATCH; the fresh read narrows
+    // but cannot eliminate the race between reading and writing the body.
+    bodyWriteAttempted = true;
+    const update = await fetchImplementation(issueUrl, {
+      method: "PATCH",
       headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ labels: [TARGET_LABEL] }),
+      body: JSON.stringify({ body: preparedBody }),
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
-    if (!add.ok) return { status: "posted-label-incomplete", commentId };
+    if (!update.ok) return { status: "body-unconfirmed" };
+    const afterUpdate = await fetchImplementation(issueUrl, {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!afterUpdate.ok) return { status: "body-unconfirmed" };
+    const saved: unknown = await afterUpdate.json();
+    if (
+      !sameIssue(saved, input, repositoryUrl) ||
+      saved.body !== preparedBody ||
+      !Array.isArray(saved.labels) ||
+      JSON.stringify(normalizeWorkflowNames(saved.labels)) !== JSON.stringify(currentStatus)
+    )
+      return { status: "body-unconfirmed" };
+    bodyConfirmed = true;
+    const add = await fetchImplementation(`${issueUrl}/labels`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ labels: [TARGET_LABEL, "map:intake"] }),
+      redirect: "error",
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!add.ok) return { status: "saved-label-incomplete" };
     for (const name of STATUS_LABELS) {
       if (name === TARGET_LABEL) continue;
       const actualName = labels.find(
@@ -286,8 +291,7 @@ export async function postGitHubReview(
           signal: AbortSignal.timeout(15000)
         }
       );
-      if (!removed.ok && removed.status !== 404)
-        return { status: "posted-label-incomplete", commentId };
+      if (!removed.ok && removed.status !== 404) return { status: "saved-label-incomplete" };
     }
     // GitHub provides no atomic compare-and-set for these separate calls.
     // Re-read the Issue to detect conflicting states visible at completion.
@@ -296,10 +300,14 @@ export async function postGitHubReview(
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
-    if (!refreshed.ok) return { status: "posted-label-incomplete", commentId };
+    if (!refreshed.ok) return { status: "saved-label-incomplete" };
     const current: unknown = await refreshed.json();
-    if (!sameIssue(current, input, repositoryUrl) || !Array.isArray(current.labels))
-      return { status: "posted-label-incomplete", commentId };
+    if (
+      !sameIssue(current, input, repositoryUrl) ||
+      current.body !== preparedBody ||
+      !Array.isArray(current.labels)
+    )
+      return { status: "saved-label-incomplete" };
     const currentNames = current.labels.map((value: unknown) => {
       const name =
         value && typeof value === "object" && !Array.isArray(value)
@@ -309,12 +317,17 @@ export async function postGitHubReview(
     });
     if (
       currentNames.some((name: unknown) => typeof name !== "string") ||
+      !currentNames.includes("map:intake") ||
       !currentNames.includes(TARGET_LABEL) ||
       STATUS_LABELS.some((name) => name !== TARGET_LABEL && currentNames.includes(name))
     )
-      return { status: "posted-label-incomplete", commentId };
-    return { status: "posted", commentId };
+      return { status: "saved-label-incomplete" };
+    return { status: "submitted" };
   } catch {
-    return { status: "posted-label-incomplete", commentId };
+    return bodyConfirmed
+      ? { status: "saved-label-incomplete" }
+      : bodyWriteAttempted
+        ? { status: "body-unconfirmed" }
+        : { status: "rejected" };
   }
 }

@@ -4,14 +4,8 @@ import type { GeoreferenceAnalysis } from "../lib/georeference";
 import { buildPointDataExport, SUGGESTION_REDACTION_LENGTH_ERROR } from "../lib/pointDataExport";
 import { buildIssueReviewRequest } from "../lib/issueReviewRequest";
 import {
-  clearCommentAttempt,
-  hasUnresolvedCommentAttempt,
-  markCommentAttempt,
-  unresolvedCommentTarget
-} from "../lib/commentHandoff";
-import {
   forgetPersistentReviewToken,
-  postGitHubReview,
+  markGitHubReview,
   readReviewToken,
   savePersistentReviewToken,
   watchPersistentReviewToken
@@ -22,6 +16,48 @@ import {
   reviewSubmissionFileName
 } from "../lib/reviewSubmission";
 import type { SuggestionPin } from "../lib/suggestionPins";
+
+async function reviewImageSha(url: string): Promise<string | undefined> {
+  try {
+    if (!window.crypto?.subtle) throw new Error("SHA-256 unavailable");
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Review image unavailable");
+    const limit = 50 * 1024 * 1024;
+    const reportedSize = Number(response.headers.get("content-length"));
+    if (Number.isFinite(reportedSize) && reportedSize > limit)
+      throw new Error("Review image too large");
+    if (!response.body) throw new Error("Review image stream unavailable");
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const result = await reader.read();
+        if (result.done) break;
+        total += result.value.byteLength;
+        if (total > limit) {
+          await reader.cancel();
+          throw new Error("Review image too large");
+        }
+        chunks.push(result.value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
+      ""
+    );
+  } catch {
+    return undefined;
+  }
+}
 
 interface PointDataDownloadProps {
   project: GeoreferenceProject;
@@ -63,22 +99,6 @@ export function PointDataDownload({
       return Boolean(readReviewToken(window.localStorage));
     } catch {
       return false;
-    }
-  });
-  const [needsIssueCheck, setNeedsIssueCheck] = useState(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return hasUnresolvedCommentAttempt(window.sessionStorage);
-    } catch {
-      return true;
-    }
-  });
-  const [unresolvedTarget, setUnresolvedTarget] = useState(() => {
-    if (typeof window === "undefined") return undefined;
-    try {
-      return unresolvedCommentTarget(window.sessionStorage);
-    } catch {
-      return undefined;
     }
   });
   const postingRef = useRef(false);
@@ -160,20 +180,7 @@ export function PointDataDownload({
     try {
       // The digest identifies the bytes fetched at preparation time; it is
       // not a claim about an original archival scan or a mutable remote URL.
-      let sha256: string | undefined;
-      try {
-        if (!window.crypto?.subtle) throw new Error("SHA-256 unavailable");
-        const response = await fetch(project.historicMap.rawImageUrl);
-        if (!response.ok) throw new Error("Review image unavailable");
-        const bytes = await response.arrayBuffer();
-        const digest = await window.crypto.subtle.digest("SHA-256", bytes);
-        sha256 = Array.from(new Uint8Array(digest), (byte) =>
-          byte.toString(16).padStart(2, "0")
-        ).join("");
-      } catch {
-        // The submission remains usable for manual review; be explicit that
-        // its source image identity must be verified separately.
-      }
+      const sha256 = await reviewImageSha(project.historicMap.rawImageUrl);
       const data = buildReviewSubmission({
         project,
         points: controlPoints,
@@ -250,7 +257,7 @@ export function PointDataDownload({
     try {
       await navigator.clipboard.writeText(request);
       setIssueRequestMessage(
-        "Copied. Review the text, paste it into the existing map Issue, and ask the Codex operator to process the queue."
+        "Copied. Review the text before sharing it. A copied request does not mark the Issue for review."
       );
     } catch {
       const url = URL.createObjectURL(new Blob([request], { type: "text/markdown" }));
@@ -263,27 +270,12 @@ export function PointDataDownload({
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         setIssueRequestMessage(
-          "Clipboard unavailable. Review the downloaded request, paste it into the existing map Issue, and ask the Codex operator to process the queue."
+          "Clipboard unavailable. Review the downloaded request before sharing it. This does not mark the Issue for review."
         );
       } catch {
         URL.revokeObjectURL(url);
         setIssueRequestMessage("Could not copy or download the review request.");
       }
-    }
-  }
-
-  function acknowledgeIssueCheck() {
-    try {
-      clearCommentAttempt(window.sessionStorage);
-      setNeedsIssueCheck(false);
-      setUnresolvedTarget(undefined);
-      setPostMessage(
-        "The previous attempt was cleared. If its comment is already present, update the label in GitHub rather than submitting it again."
-      );
-    } catch {
-      setPostMessage(
-        "Browser session storage is unavailable. Use the copy option until it is restored."
-      );
     }
   }
 
@@ -311,7 +303,7 @@ export function PointDataDownload({
     }
   }
 
-  async function postIssueReviewRequest() {
+  async function markIssueForReview() {
     if (
       !repository ||
       disabled ||
@@ -321,31 +313,16 @@ export function PointDataDownload({
       hasPendingSuggestion ||
       preparing ||
       postingRef.current ||
-      needsIssueCheck ||
       !tokenSaved
     )
       return;
     const issueInput = submissionIssue.trim();
     if (!/^[1-9]\d*$/.test(issueInput) || !Number.isSafeInteger(Number(issueInput))) {
-      setPostMessage("Enter the Issue number before posting.");
+      setPostMessage("Enter the Issue number before submitting the review.");
       return;
     }
     if (!/^[1-9]\d*$/.test(round) || Number(round) > 9999) {
       setPostMessage("Enter a whole review round from 1 to 9999.");
-      return;
-    }
-    let comment: string;
-    try {
-      comment = buildIssueReviewRequest({
-        project,
-        points: controlPoints,
-        analysis,
-        issueNumber: Number(issueInput),
-        reviewRound: Number(round),
-        suggestionPins
-      });
-    } catch (error) {
-      setPostMessage(error instanceof Error ? error.message : "Could not prepare the review.");
       return;
     }
     let token: string | undefined;
@@ -353,57 +330,49 @@ export function PointDataDownload({
       token = readReviewToken(window.localStorage);
       if (!token) {
         setTokenSaved(false);
-        setPostMessage("Enter and save your GitHub token before posting.");
+        setPostMessage("Enter and save your GitHub token before submitting the review.");
         return;
       }
-      markCommentAttempt(window.sessionStorage, {
-        mapId: project.id,
-        issueNumber: Number(issueInput)
-      });
-      setUnresolvedTarget({ mapId: project.id, issueNumber: Number(issueInput) });
     } catch {
-      setNeedsIssueCheck(true);
-      setPostMessage(
-        "A previous attempt needs checking, or browser session storage is unavailable."
-      );
+      setPostMessage("The saved token could not be read from browser storage.");
       return;
     }
     postingRef.current = true;
     setPosting(true);
-    setPostMessage("Posting the review comment and updating the Issue label…");
+    setPostMessage("Preparing the review and updating the Issue…");
     try {
-      const result = await postGitHubReview({
+      const sha256 = await reviewImageSha(project.historicMap.rawImageUrl);
+      const submission = buildReviewSubmission({
+        project,
+        points: controlPoints,
+        analysis,
+        issueNumber: Number(issueInput),
+        round: Number(round),
+        suggestionPins,
+        image: { kind: localReviewActive ? "local-review-copy" : "repository-review-copy", sha256 }
+      });
+      const result = await markGitHubReview({
         repository,
         mapId: project.id,
         issueNumber: Number(issueInput),
-        comment,
+        submission,
         token
       });
-      if (result.status === "unknown" || result.status === "posted-label-incomplete") {
-        setNeedsIssueCheck(true);
-        setPostMessage(
-          result.status === "unknown"
-            ? "The outcome is unknown. Check the Issue for the comment before submitting again."
-            : "The comment was posted, but its Issue label could not be updated. Check the Issue and update its label; do not post the comment again."
-        );
-      } else {
-        try {
-          clearCommentAttempt(window.sessionStorage);
-          setUnresolvedTarget(undefined);
-        } catch {
-          setNeedsIssueCheck(true);
-        }
-        setPostMessage(
-          result.status === "posted"
-            ? "Review posted and the Issue marked changes requested. A Codex operator must still process it."
-            : "The review was not posted. Check your token, Issue access, map ID and review text for credentials."
-        );
-      }
-    } catch {
-      setNeedsIssueCheck(true);
       setPostMessage(
-        "The outcome is unknown. Check the Issue for the comment before submitting again."
+        result.status === "submitted"
+          ? sha256
+            ? "Review data saved in the Issue and marked changes requested. Share the authorized map image separately."
+            : "Review data saved and Issue marked, but the image checksum was unavailable. Verify the image separately before applying revisions."
+          : result.status === "body-unconfirmed"
+            ? "The Issue description update could not be confirmed. Check the Issue before trying again."
+            : result.status === "saved-label-incomplete"
+              ? "Review data was saved, but the label update may be incomplete. Check the Issue before trying again."
+              : result.status === "invalid-review"
+                ? result.message
+                : "The review was not submitted. Check your token, Issue access, map ID, and whether the Issue changed."
       );
+    } catch (error) {
+      setPostMessage(error instanceof Error ? error.message : "The review could not be prepared.");
     } finally {
       postingRef.current = false;
       setPosting(false);
@@ -420,8 +389,8 @@ export function PointDataDownload({
       </p>
       {hasPendingPoint ? (
         <p className="panel-note">
-          The unfinished point pair is not included in downloads. Finish or cancel it before
-          posting.
+          The unfinished point pair is not included in downloads. Finish or cancel it before marking
+          the Issue for review.
         </p>
       ) : null}
       {isMovePending ? (
@@ -505,7 +474,7 @@ export function PointDataDownload({
           {submissionMessage}
         </p>
       ) : null}
-      <h3>Post to the map Issue</h3>
+      <h3>Submit the map review</h3>
       <p className="panel-note">
         Enter your own GitHub personal access token with Issues read and write access to this
         repository. Saving keeps the token in this browser's local storage across tabs and browser
@@ -542,14 +511,17 @@ export function PointDataDownload({
         {tokenSaved ? "A token is saved in this browser." : "No token is saved in this browser."}
       </p>
       <p className="panel-note">
-        Post this round as a comment on the existing Issue and mark it changes requested. The image
-        is not included; share an authorized copy separately. Public Issues expose comments,
-        coordinates and suggestions to their audience. A Codex operator must still process the
-        queue.
+        Save the point pairs and suggestion pins in a marked section of the Issue description and
+        mark it changes requested so an operator can find it. This adds no comment and does not
+        upload the map image. Anyone who can see the Issue can see these coordinates and notes;
+        verify they are appropriate for that audience. Share an authorized map image separately. A
+        Codex operator must still process the queue; the Issue remains open. Concurrent Issue edits
+        can conflict, so check the Issue if anyone else is editing it.
       </p>
       {!repository ? (
         <p className="panel-note">
-          Posting requires a configured GitHub repository. You can still copy the request below.
+          Submitting a review requires a configured GitHub repository. You can still copy the
+          request below.
         </p>
       ) : null}
       <button
@@ -563,26 +535,13 @@ export function PointDataDownload({
           isMovePending ||
           hasPendingSuggestion ||
           preparing ||
-          posting ||
-          needsIssueCheck
+          posting
         }
-        onClick={postIssueReviewRequest}
+        onClick={markIssueForReview}
         type="button"
       >
-        {posting ? "Posting review…" : "Post review to Issue"}
+        {posting ? "Submitting review…" : "Submit review to Issue"}
       </button>
-      {needsIssueCheck ? (
-        <div className="panel-note" role="status">
-          <p>
-            {unresolvedTarget
-              ? `Check Issue #${unresolvedTarget.issueNumber} for map ${unresolvedTarget.mapId}, including its comment and changes-requested label, before allowing another submission.`
-              : "Check the Issue for the previous comment and changes-requested label before allowing another submission."}
-          </p>
-          <button className="text-button" onClick={acknowledgeIssueCheck} type="button">
-            I checked the Issue
-          </button>
-        </div>
-      ) : null}
       {postMessage ? (
         <p className="panel-note" role="status">
           {postMessage}

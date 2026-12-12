@@ -2,7 +2,12 @@
 
 After the manual Codex review produces a compatible revision JSON, prepare a
 human-reviewable Issue body using the **exact original review submission** and
-the revision file:
+the revision file. If the source Issue was submitted from the picker, extract
+the saved submission with `review-queue.mjs show --out` as described in the
+[manual review guide](manual-codex-review.md). It writes the validated saved
+bytes to a new file without overwriting an existing file. A separately
+downloaded JSON may have a different timestamp and checksum. For other manual
+handoffs, use the exact submission file originally reviewed:
 
 ```powershell
 node scripts/prepare-review-issue.mjs --submission "C:\path\submission.json" --revision "C:\path\revision.json" > review-issue-draft.md
@@ -16,8 +21,10 @@ manually or ask Codex to create it using the reviewed body. Use a descriptive
 title such as `[Map intake]: AI georeference review: <map-id> (round <number>)`.
 Apply the `map:intake` and `queued` labels when appropriate; a reviewer can
 later submit feedback from the picker, moving it to `changes-requested`.
-The read-only review queue lists Issues only after a matching review-request
-comment is posted. The map ID field is a routing hint, not proof of provenance.
+The read-only review queue can find Issues marked `changes-requested`; the
+map ID field is a routing hint, not proof of provenance. The label does not
+itself contain the review data. New picker submissions save that data in the
+Issue description; other handoffs may still require separate files.
 
 The draft reports proposed coordinates and notes, source Issue and round,
 checksums, unchanged omitted points, and the need for human inspection. The
