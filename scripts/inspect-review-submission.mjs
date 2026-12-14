@@ -11,6 +11,105 @@ const MAX_POINTS = 2000;
 const MAX_MERCATOR_LATITUDE = 85.0511287798;
 const SHA256 = /^[a-f0-9]{64}$/i;
 
+/** Only report counts from untrusted modern-reference context, never treat it as evidence. */
+function inspectReferenceContext(context, pointIds) {
+  if (context === undefined) return undefined;
+  const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  const validCoordinate = (value) =>
+    record(value) &&
+    Number.isFinite(value.longitude) &&
+    Math.abs(value.longitude) <= 180 &&
+    Number.isFinite(value.latitude) &&
+    Math.abs(value.latitude) <= MAX_MERCATOR_LATITUDE;
+  const validName = (value) => typeof value === "string" && value.length > 0 && value.length <= 80;
+  const validDistance = (value) => Number.isFinite(value) && value >= 0 && value <= 100;
+  if (
+    !record(context) ||
+    context.version !== "1.0" ||
+    context.crs !== "EPSG:4326" ||
+    context.radiusMeters !== 100 ||
+    !Array.isArray(context.points) ||
+    context.points.length !== pointIds.size
+  )
+    throw new Error("Invalid modern-reference candidate context.");
+  const seen = new Set();
+  let available = 0;
+  let unavailable = 0;
+  for (const point of context.points) {
+    if (
+      !record(point) ||
+      typeof point.pointId !== "string" ||
+      !pointIds.has(point.pointId) ||
+      seen.has(point.pointId)
+    )
+      throw new Error("Invalid or duplicate modern-reference point identifier.");
+    seen.add(point.pointId);
+    if (point.status === "unavailable") {
+      if (!["not-captured", "size-limit"].includes(point.reason))
+        throw new Error("Invalid modern-reference availability reason.");
+      unavailable += 1;
+      continue;
+    }
+    if (
+      point.status !== "available" ||
+      typeof point.capturedAt !== "string" ||
+      !Number.isFinite(Date.parse(point.capturedAt)) ||
+      !Number.isFinite(point.zoom) ||
+      point.zoom < 14 ||
+      point.zoom > 24 ||
+      typeof point.truncated !== "boolean" ||
+      !Array.isArray(point.roads) ||
+      point.roads.length > 3 ||
+      !Array.isArray(point.intersections) ||
+      point.intersections.length > 3 ||
+      point.roads.some(
+        (road) =>
+          !record(road) ||
+          !validName(road.name) ||
+          !validDistance(road.distanceMeters) ||
+          !validCoordinate(road.nearest)
+      ) ||
+      point.intersections.some(
+        (intersection) =>
+          !record(intersection) ||
+          !Array.isArray(intersection.roads) ||
+          intersection.roads.length !== 2 ||
+          !intersection.roads.every(validName) ||
+          !validDistance(intersection.distanceMeters) ||
+          !validCoordinate(intersection.location) ||
+          intersection.gradeUnverified !== true
+      )
+    )
+      throw new Error("Invalid modern-reference candidates.");
+    available += 1;
+  }
+  const source = "OpenFreeMap / OpenMapTiles / OpenStreetMap contributors";
+  if (
+    available
+      ? context.source !== source ||
+        context.sourceUrl !== "https://openfreemap.org/" ||
+        context.coverage !== "loaded-viewport-only" ||
+        context.attribution !== "© OpenStreetMap contributors; OpenMapTiles; OpenFreeMap" ||
+        context.attributionUrl !== "https://www.openstreetmap.org/copyright" ||
+        context.license !== "OpenStreetMap data: ODbL-1.0" ||
+        context.licenseUrl !== "https://opendatacommons.org/licenses/odbl/1-0/"
+      : context.source !== null ||
+        context.sourceUrl !== null ||
+        context.coverage !== null ||
+        context.attribution !== null ||
+        context.attributionUrl !== null ||
+        context.license !== null ||
+        context.licenseUrl !== null
+  )
+    throw new Error("Invalid modern-reference source metadata.");
+  return {
+    availablePoints: available,
+    unavailablePoints: unavailable,
+    source: available ? source : null,
+    status: "partial-unverified-loaded-tiles"
+  };
+}
+
 /** Inspect a downloaded draft; no result here validates its historical evidence. */
 export function inspectReviewSubmission(bytes, imageSha256) {
   const metadata = validateReviewSubmission(bytes);
@@ -80,6 +179,9 @@ export function inspectReviewSubmission(bytes, imageSha256) {
           : "no-recorded-checksum"
     },
     pointCounts: counts,
+    ...(draft.referenceContext === undefined
+      ? {}
+      : { referenceContext: inspectReferenceContext(draft.referenceContext, ids) }),
     suggestionCount: (draft.suggestionPins ?? draft.pointData.suggestionPins ?? []).length,
     analysis: "Submitted metrics have not been independently recomputed.",
     status: "draft-for-human-review"

@@ -2,12 +2,24 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GroundControlPoint, MapCoordinate, ModernMapView } from "../domain/types";
-import { resolveReferenceBasemap } from "../lib/basemap";
+import { DEFAULT_REFERENCE_STYLE_URL, resolveReferenceBasemap } from "../lib/basemap";
+import {
+  captureRoadCandidates,
+  type RoadCandidateCapture,
+  type RoadCaptureMap
+} from "../lib/roadCandidateCapture";
+import {
+  pruneRoadCaptureFingerprints,
+  roadCaptureFingerprint,
+  type RoadCaptureFingerprintEntry
+} from "../lib/roadCaptureState";
 import { comparisonGeoJson } from "../lib/comparisonMapData";
 import { controlPointNumbers } from "../lib/controlPointNumbers";
 import { applyAffineTransform, fromWebMercator, type AffineTransform } from "../lib/georeference";
 import { historicPixelFromMapCoordinate } from "../lib/inverseAffine";
 import { MAX_SUGGESTION_PINS, type SuggestionPin } from "../lib/suggestionPins";
+import { findingHistoricPixel } from "../lib/aiFindingLocation";
+import type { RevisionFinding } from "../lib/reviewRevision";
 import { historicExtentBounds } from "../lib/historicExtent";
 import type { HistoricOverlayCorners } from "../lib/historicOverlay";
 import { fadeLightBackground, type HistoricOverlayStyle } from "../lib/overlayTransparency";
@@ -17,6 +29,9 @@ import { installModernPointDrag } from "./modernPointDrag";
 
 interface ModernMapPaneProps {
   controlPoints: GroundControlPoint[];
+  mapId?: string;
+  roadCaptureContext?: string;
+  onRoadCandidateCapture?: (capture: RoadCandidateCapture, context: string) => void;
   onPick: (point: MapCoordinate) => void;
   showOverlay: boolean;
   overlayOpacity: number;
@@ -39,6 +54,7 @@ interface ModernMapPaneProps {
   toolbarContent?: ReactNode;
   allowMapPick?: boolean;
   suggestionPins?: SuggestionPin[];
+  aiFindings?: RevisionFinding[];
   editingSuggestion?: SuggestionPin;
   suggestionEditingEnabled?: boolean;
   onEditingSuggestionChange?: (pin: SuggestionPin | undefined) => void;
@@ -63,9 +79,13 @@ const overlayLayerId = "historical-overlay-layer";
 const referenceBasemap = resolveReferenceBasemap(import.meta.env);
 const noResidualVectors: ResidualVector[] = [];
 const noSuggestionPins: SuggestionPin[] = [];
+const noAiFindings: RevisionFinding[] = [];
 
 export function ModernMapPane({
   controlPoints,
+  mapId,
+  roadCaptureContext,
+  onRoadCandidateCapture,
   onPick,
   showOverlay,
   overlayOpacity,
@@ -88,6 +108,7 @@ export function ModernMapPane({
   toolbarContent,
   allowMapPick = true,
   suggestionPins = noSuggestionPins,
+  aiFindings = noAiFindings,
   editingSuggestion,
   suggestionEditingEnabled = false,
   onEditingSuggestionChange,
@@ -100,6 +121,12 @@ export function ModernMapPane({
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const captureRoadsRef = useRef<(() => void) | undefined>(undefined);
+  const pruneRoadCaptureFingerprintsRef = useRef<
+    ((points: GroundControlPoint[]) => void) | undefined
+  >(undefined);
+  const roadCaptureInputRef = useRef({ mapId, roadCaptureContext, onRoadCandidateCapture });
+  roadCaptureInputRef.current = { mapId, roadCaptureContext, onRoadCandidateCapture };
   const onPickRef = useRef(onPick);
   const pointsRef = useRef(controlPoints);
   const residualVectorsRef = useRef(residualVectors);
@@ -129,6 +156,8 @@ export function ModernMapPane({
   const [downloading, setDownloading] = useState(false);
   const [placingSuggestion, setPlacingSuggestion] = useState(false);
   const [suggestionMessage, setSuggestionMessage] = useState("");
+  const [selectedAiFindingId, setSelectedAiFindingId] = useState<string>();
+  const aiFindingButtons = useRef(new Map<string, HTMLButtonElement>());
   const [, setMapFrame] = useState(0);
   const suggestionStateRef = useRef({
     placingSuggestion,
@@ -213,7 +242,13 @@ export function ModernMapPane({
       selectedComparisonId,
       movingPointId ?? selectedPointId
     );
+    pruneRoadCaptureFingerprintsRef.current?.(controlPoints);
+    captureRoadsRef.current?.();
   }, [controlPoints, selectedComparisonId, movingPointId, selectedPointId]);
+
+  useEffect(() => {
+    captureRoadsRef.current?.();
+  }, [roadCaptureContext]);
 
   useEffect(() => {
     residualVectorsRef.current = residualVectors;
@@ -266,6 +301,38 @@ export function ModernMapPane({
       canvasContextAttributes: { preserveDrawingBuffer: showOverlay }
     });
     mapRef.current = map;
+    const priorCaptures = new Map<string, RoadCaptureFingerprintEntry>();
+    pruneRoadCaptureFingerprintsRef.current = (points) =>
+      pruneRoadCaptureFingerprints(priorCaptures, points);
+    const captureRoads = () => {
+      const input = roadCaptureInputRef.current;
+      if (disposed || !input.mapId || !input.roadCaptureContext || !input.onRoadCandidateCapture)
+        return;
+      try {
+        const snapshots = captureRoadCandidates(
+          map as unknown as RoadCaptureMap,
+          input.mapId,
+          pointsRef.current,
+          referenceBasemap.style === DEFAULT_REFERENCE_STYLE_URL
+        );
+        for (const snapshot of snapshots) {
+          // Ignore observation time when checking whether the evidence changed.
+          const fingerprint = roadCaptureFingerprint(snapshot, input.roadCaptureContext);
+          if (priorCaptures.get(snapshot.pointId)?.fingerprint === fingerprint) continue;
+          priorCaptures.set(snapshot.pointId, {
+            longitude: snapshot.longitude,
+            latitude: snapshot.latitude,
+            fingerprint
+          });
+          input.onRoadCandidateCapture(snapshot, input.roadCaptureContext);
+        }
+      } catch {
+        // Basemap tiles or browser resources may be unavailable. The handoff
+        // marks these points unavailable instead of claiming empty roads.
+      }
+    };
+    captureRoadsRef.current = captureRoads;
+    map.on("idle", captureRoads);
     const updateSuggestionPositions = () => setMapFrame((frame) => frame + 1);
     map.on("move", updateSuggestionPositions);
     map.on("resize", updateSuggestionPositions);
@@ -492,6 +559,9 @@ export function ModernMapPane({
 
     return () => {
       disposed = true;
+      captureRoadsRef.current = undefined;
+      pruneRoadCaptureFingerprintsRef.current = undefined;
+      map.off("idle", captureRoads);
       cancelComparisonDragRef.current = undefined;
       cancelModernDragRef.current = undefined;
       removeComparisonDrag?.dispose();
@@ -570,14 +640,32 @@ export function ModernMapPane({
     }
   }
 
-  function pinPosition(pin: SuggestionPin) {
+  function pixelPosition(pixel: { x: number; y: number }) {
     if (!showOverlay || !historicTransform || !mapRef.current) return undefined;
-    const location = fromWebMercator(applyAffineTransform(historicTransform, pin.historicPixel));
+    const location = fromWebMercator(applyAffineTransform(historicTransform, pixel));
     if (!Number.isFinite(location.longitude) || !Number.isFinite(location.latitude))
       return undefined;
     return mapRef.current.project([location.longitude, location.latitude]);
   }
 
+  function pinPosition(pin: SuggestionPin) {
+    return pixelPosition(pin.historicPixel);
+  }
+
+  function selectAiFinding(finding: RevisionFinding, focusSidebar = false) {
+    setSelectedAiFindingId(finding.id);
+    const pixel = findingHistoricPixel(finding, controlPoints);
+    if (pixel && historicTransform) {
+      const location = fromWebMercator(applyAffineTransform(historicTransform, pixel));
+      if (Number.isFinite(location.longitude) && Number.isFinite(location.latitude))
+        mapRef.current?.jumpTo({ center: [location.longitude, location.latitude] });
+    }
+    if (focusSidebar)
+      aiFindingButtons.current.get(finding.id)?.scrollIntoView({ block: "nearest" });
+  }
+
+  const pointNumbers = controlPointNumbers(controlPoints);
+  const visibleAiFindings = aiFindings.slice(0, 100);
   const editorPoint = editingSuggestion ? pinPosition(editingSuggestion) : undefined;
   const stageWidth = stageRef.current?.clientWidth ?? 300;
   const stageHeight = stageRef.current?.clientHeight ?? 300;
@@ -670,6 +758,66 @@ export function ModernMapPane({
       <div className={showOverlay ? "overlay-map-layout" : undefined}>
         {showOverlay ? (
           <aside className="overlay-suggestion-sidebar" aria-label="Map suggestions">
+            <section className="overlay-ai-findings" aria-label="AI review findings">
+              <h3>AI review findings</h3>
+              <p className="panel-note">
+                Purple AI markers identify draft findings. Verify each against the map and sources;
+                a marker is not an approved landmark. Point markers follow the current point, but
+                finding text describes the imported review and may be stale after edits. Map-wide
+                findings have no marker.
+              </p>
+              {!historicTransform && visibleAiFindings.length > 0 ? (
+                <p className="panel-note">Findings are listed below; markers need a usable fit.</p>
+              ) : null}
+              {aiFindings.length > visibleAiFindings.length ? (
+                <p className="panel-note">Only the first 100 findings are displayed.</p>
+              ) : null}
+              {visibleAiFindings.length === 0 ? (
+                <p className="panel-note">No AI findings loaded.</p>
+              ) : (
+                <ol className="overlay-suggestion-list overlay-ai-list" aria-label="AI findings">
+                  {visibleAiFindings.map((finding, index) => {
+                    const target = finding.target;
+                    const point =
+                      target.kind === "point"
+                        ? controlPoints.find((item) => item.id === target.pointId)
+                        : undefined;
+                    const locationLabel =
+                      target.kind === "map"
+                        ? "Whole map"
+                        : target.kind === "pixel"
+                          ? "Historic map location"
+                          : point
+                            ? `${point.role === "fit" ? "Fit" : "Check"} ${pointNumbers.get(point.id) ?? "?"}`
+                            : "Point unavailable";
+                    return (
+                      <li key={finding.id}>
+                        <button
+                          ref={(element) => {
+                            if (element) aiFindingButtons.current.set(finding.id, element);
+                            else aiFindingButtons.current.delete(finding.id);
+                          }}
+                          type="button"
+                          className="overlay-suggestion-item ai-finding-item"
+                          aria-pressed={selectedAiFindingId === finding.id}
+                          onClick={() => selectAiFinding(finding)}
+                        >
+                          <span className="ai-finding-number" aria-hidden="true">
+                            A{index + 1}
+                          </span>
+                          <span>
+                            <strong>
+                              AI finding {index + 1} · {locationLabel}
+                            </strong>
+                            <span className="overlay-suggestion-comment">{finding.text}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </section>
             <h3>Map suggestions</h3>
             <button
               className={placingSuggestion ? "primary-button" : "text-button"}
@@ -758,6 +906,27 @@ export function ModernMapPane({
           style={{ aspectRatio: viewportAspectRatio, position: "relative", overflow: "hidden" }}
         >
           <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
+          {showOverlay
+            ? visibleAiFindings.map((finding, index) => {
+                const pixel = findingHistoricPixel(finding, controlPoints);
+                const position = pixel ? pixelPosition(pixel) : undefined;
+                if (!position) return null;
+                return (
+                  <button
+                    key={finding.id}
+                    type="button"
+                    className="ai-finding-pin"
+                    style={{ left: position.x, top: position.y }}
+                    aria-label={`Show AI finding ${index + 1}`}
+                    aria-pressed={selectedAiFindingId === finding.id}
+                    title={`AI finding ${index + 1}`}
+                    onClick={() => selectAiFinding(finding, true)}
+                  >
+                    A{index + 1}
+                  </button>
+                );
+              })
+            : null}
           {showOverlay
             ? suggestionPins.map((pin, index) => {
                 const position = pinPosition(pin);

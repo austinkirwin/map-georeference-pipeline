@@ -85,4 +85,50 @@ describe("untrusted AI revision validation", () => {
     expect(result.points.map((point) => point.role)).toEqual(["fit", "check"]);
     expect(result.omittedPointIds).toEqual([]);
   });
+
+  it("preserves bounded, unapproved findings for point, pixel and whole-map targets", () => {
+    const findings = [
+      {
+        id: "finding-1",
+        text: " Verify this check point. ",
+        target: { kind: "point", pointId: "check-1" }
+      },
+      {
+        id: "finding-2",
+        text: "Review this area",
+        target: { kind: "pixel", historicPixel: { x: 30, y: 40 } }
+      },
+      { id: "finding-3", text: "Check overall skew", target: { kind: "map" } }
+    ];
+    const result = validateReviewRevision({ ...draft, findings }, context);
+    expect(result.findings).toEqual([
+      { ...findings[0], text: "Verify this check point." },
+      findings[1],
+      findings[2]
+    ]);
+    expect(result.omittedPointIds).toContain("check-1");
+    expect(validateReviewRevision(draft, context).findings).toBeUndefined();
+  });
+
+  it("rejects malformed, oversized and ambiguously located findings", () => {
+    const good = { id: "finding-1", text: "Review", target: { kind: "point", pointId: "fit-1" } };
+    for (const bad of [
+      null,
+      { ...good, id: "<script>" },
+      { ...good, text: " " },
+      { ...good, text: "x".repeat(2001) },
+      { ...good, text: "bad\u0001text" },
+      { ...good, target: { kind: "point", pointId: "unknown" } },
+      { ...good, target: { kind: "point", pointId: "fit-1", historicPixel: { x: 1, y: 1 } } },
+      { ...good, target: { kind: "pixel", historicPixel: { x: -1, y: 1 } } },
+      { ...good, target: { kind: "pixel", historicPixel: { x: 1, y: 3001 } } },
+      { ...good, target: { kind: "pixel", historicPixel: { x: NaN, y: 1 } } },
+      { ...good, target: { kind: "map", pointId: "fit-1" } }
+    ])
+      expect(() => validateReviewRevision({ ...draft, findings: [bad] }, context)).toThrow();
+    expect(() => validateReviewRevision({ ...draft, findings: [good, good] }, context)).toThrow();
+    expect(() =>
+      validateReviewRevision({ ...draft, findings: Array(101).fill(good) }, context)
+    ).toThrow();
+  });
 });

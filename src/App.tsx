@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HistoricMapPane, type HistoricMapInteractionMode } from "./components/HistoricMapPane";
 import { LandmarkSuggestions } from "./components/LandmarkSuggestions";
 import { ManualRevisionImport, type ManualRevisionApply } from "./components/ManualRevisionImport";
@@ -26,6 +26,9 @@ import { calculateResidualVectors } from "./lib/residualVectors";
 import { validateSuggestionPins, type SuggestionPin } from "./lib/suggestionPins";
 import { revisionContextMatches } from "./lib/manualRevisionImport";
 import type { HistoricOverlayStyle } from "./lib/overlayTransparency";
+import type { RoadCandidateCapture } from "./lib/roadCandidateCapture";
+import type { RevisionFinding } from "./lib/reviewRevision";
+import { pruneRoadCaptureState, storeRoadCapture } from "./lib/roadCaptureState";
 import {
   getIssueContext,
   localMapIdFromFileName,
@@ -64,6 +67,14 @@ export default function App() {
   const [selectedEditId, setSelectedEditId] = useState<string>();
   const [selectedComparisonId, setSelectedComparisonId] = useState<string>();
   const [suggestionPins, setSuggestionPins] = useState<SuggestionPin[]>([]);
+  const [roadCaptureState, setRoadCaptureState] = useState<{
+    context: string;
+    captures: RoadCandidateCapture[];
+  }>({ context: "", captures: [] });
+  const [aiFindingState, setAiFindingState] = useState<{
+    context: string;
+    findings: RevisionFinding[];
+  }>();
   const [editingSuggestion, setEditingSuggestion] = useState<SuggestionPin>();
   const [hydratedSuggestionKey, setHydratedSuggestionKey] = useState("");
   const [comparisonDragSide, setComparisonDragSide] = useState<PointMove["side"]>("modern");
@@ -96,6 +107,64 @@ export default function App() {
       historicMap: { ...activeProject.historicMap, rawImageUrl: pinnedImage.url }
     };
   }, [activeProject, pinnedImage]);
+
+  // Keep captures across map-view changes, but never reuse them for a different
+  // source map or a point that has moved since its candidates were collected.
+  const roadCaptureContext = JSON.stringify([
+    activeProject.id,
+    activeProject.historicMap.rawImageUrl,
+    activeProject.historicMap.widthPx,
+    activeProject.historicMap.heightPx,
+    activeIssueNumber
+  ]);
+  const roadCaptureCurrent = useRef({
+    context: roadCaptureContext,
+    mapId: activeProject.id,
+    points: controlPoints
+  });
+  roadCaptureCurrent.current = {
+    context: roadCaptureContext,
+    mapId: activeProject.id,
+    points: controlPoints
+  };
+  useLayoutEffect(() => {
+    setRoadCaptureState((previous) =>
+      pruneRoadCaptureState(previous, roadCaptureContext, controlPoints)
+    );
+  }, [roadCaptureContext, controlPoints]);
+  useLayoutEffect(() => {
+    setAiFindingState((previous) =>
+      previous && previous.context !== roadCaptureContext ? undefined : previous
+    );
+  }, [roadCaptureContext]);
+  const aiFindings = aiFindingState?.context === roadCaptureContext ? aiFindingState.findings : [];
+  const handleRoadCandidateCapture = useCallback(
+    (capture: RoadCandidateCapture, sourceContext: string) => {
+      setRoadCaptureState((previous) => {
+        const current = roadCaptureCurrent.current;
+        return storeRoadCapture(
+          previous,
+          current.context,
+          current.mapId,
+          current.points,
+          capture,
+          sourceContext
+        );
+      });
+    },
+    []
+  );
+  const roadCandidateCaptures = useMemo(() => {
+    if (roadCaptureState.context !== roadCaptureContext) return [];
+    return roadCaptureState.captures.filter((capture) =>
+      controlPoints.some(
+        (point) =>
+          point.id === capture.pointId &&
+          point.modernLocation.longitude === capture.longitude &&
+          point.modernLocation.latitude === capture.latitude
+      )
+    );
+  }, [controlPoints, roadCaptureContext, roadCaptureState]);
 
   useEffect(() => {
     if (!requestedMapId) {
@@ -502,6 +571,7 @@ export default function App() {
   function resetCurrentProject() {
     window.localStorage.removeItem(storageKeyFor(activeProject.id));
     setControlPoints(cloneControlPoints(activeProject.controlPoints));
+    setAiFindingState(undefined);
     setPendingHistoricPoint(undefined);
     setMovingPoint(undefined);
     setSelectedEditId(undefined);
@@ -516,6 +586,7 @@ export default function App() {
       return;
     setMovingPoint(undefined);
     setPinnedImage(undefined);
+    setAiFindingState(undefined);
     setEditingSuggestion(undefined);
     setLocalImageUrl(undefined);
     setRequestedMapId(input.mapId);
@@ -550,6 +621,7 @@ export default function App() {
         issueNumber: input.issueNumber
       });
       setPinnedImage(undefined);
+      setAiFindingState(undefined);
       setLocalImageUrl(imageUrl);
       setRequestedMapId(undefined);
       setActiveIssueNumber(input.issueNumber);
@@ -594,10 +666,11 @@ export default function App() {
       url
     });
     setControlPoints(value.candidatePoints);
+    setAiFindingState({ context: roadCaptureContext, findings: value.findings });
     setSelectedEditId(undefined);
     setSelectedComparisonId(undefined);
     setNotice(
-      "Applied proposed points as an unapproved draft. Recheck the landmarks, suggestion pins, and independent checks."
+      "Applied proposed points as an unapproved draft. Review any AI findings on the overlay and recheck the landmarks and independent checks."
     );
     return true;
   }
@@ -761,6 +834,9 @@ export default function App() {
               />
               <ModernMapPane
                 controlPoints={controlPoints}
+                mapId={activeProject.id}
+                roadCaptureContext={roadCaptureContext}
+                onRoadCandidateCapture={handleRoadCandidateCapture}
                 movingPointId={movingPoint?.id}
                 selectedPointId={selectedEditId}
                 onSelectPoint={setSelectedEditId}
@@ -801,6 +877,7 @@ export default function App() {
             />
             <PointDataDownload
               project={displayProject}
+              roadCandidateCaptures={roadCandidateCaptures}
               suggestionPins={suggestionPins}
               hasPendingSuggestion={Boolean(editingSuggestion)}
               controlPoints={controlPoints}
@@ -830,6 +907,9 @@ export default function App() {
         >
           <ModernMapPane
             controlPoints={controlPoints}
+            mapId={activeProject.id}
+            roadCaptureContext={roadCaptureContext}
+            onRoadCandidateCapture={handleRoadCandidateCapture}
             historicHeight={activeProject.historicMap.heightPx}
             historicImageUrl={displayProject.historicMap.rawImageUrl}
             historicTransform={analysis.transform}
@@ -869,6 +949,7 @@ export default function App() {
             <QaPanel analysis={analysis} />
             <PointDataDownload
               project={displayProject}
+              roadCandidateCaptures={roadCandidateCaptures}
               suggestionPins={suggestionPins}
               hasPendingSuggestion={Boolean(editingSuggestion)}
               controlPoints={controlPoints}
@@ -885,6 +966,10 @@ export default function App() {
         <section className="review-workbench" aria-label="Overlay review">
           <ModernMapPane
             controlPoints={controlPoints}
+            aiFindings={aiFindings}
+            mapId={activeProject.id}
+            roadCaptureContext={roadCaptureContext}
+            onRoadCandidateCapture={handleRoadCandidateCapture}
             allowMapPick={false}
             suggestionPins={suggestionPins}
             editingSuggestion={editingSuggestion}
@@ -971,6 +1056,7 @@ export default function App() {
             <QaPanel analysis={analysis} />
             <PointDataDownload
               project={displayProject}
+              roadCandidateCaptures={roadCandidateCaptures}
               suggestionPins={suggestionPins}
               hasPendingSuggestion={Boolean(editingSuggestion)}
               controlPoints={controlPoints}

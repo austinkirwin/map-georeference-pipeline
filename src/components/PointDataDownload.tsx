@@ -16,6 +16,7 @@ import {
   reviewSubmissionFileName
 } from "../lib/reviewSubmission";
 import type { SuggestionPin } from "../lib/suggestionPins";
+import type { RoadCandidateCapture } from "../lib/roadCandidateCapture";
 
 async function reviewImageSha(url: string): Promise<string | undefined> {
   try {
@@ -70,6 +71,7 @@ interface PointDataDownloadProps {
   issueNumber?: number;
   localReviewActive?: boolean;
   suggestionPins: SuggestionPin[];
+  roadCandidateCaptures?: RoadCandidateCapture[];
 }
 
 export function PointDataDownload({
@@ -82,7 +84,8 @@ export function PointDataDownload({
   disabled = false,
   issueNumber,
   localReviewActive = false,
-  suggestionPins
+  suggestionPins,
+  roadCandidateCaptures = []
 }: PointDataDownloadProps) {
   const [message, setMessage] = useState("");
   const [submissionMessage, setSubmissionMessage] = useState("");
@@ -188,6 +191,7 @@ export function PointDataDownload({
         issueNumber: issueInput ? Number(issueInput) : undefined,
         round: Number(round),
         suggestionPins,
+        roadCandidateCaptures,
         image: { kind: localReviewActive ? "local-review-copy" : "repository-review-copy", sha256 }
       });
       objectUrl = URL.createObjectURL(
@@ -349,6 +353,7 @@ export function PointDataDownload({
         issueNumber: Number(issueInput),
         round: Number(round),
         suggestionPins,
+        roadCandidateCaptures,
         image: { kind: localReviewActive ? "local-review-copy" : "repository-review-copy", sha256 }
       });
       const result = await markGitHubReview({
@@ -418,6 +423,14 @@ export function PointDataDownload({
         </p>
       ) : null}
       <h3>Prepare a review round</h3>
+      <p className="panel-note">
+        Nearby modern-road candidates captured for {Math.min(roadCandidateCaptures.length, 20)} of{" "}
+        {controlPoints.length} points. To collect candidates, zoom in on the modern map and center
+        each point until the map finishes loading. Up to 20 points include candidate details; other
+        points are marked unavailable. These are partial, unverified references, not confirmed
+        landmarks. The point coordinates and candidate road names are shared with the Issue's
+        audience when you submit.
+      </p>
       <p className="panel-note">
         Download a versioned draft to share with the Codex operator. The image is not included or
         uploaded. This does not post to GitHub, close the Issue, or approve points.

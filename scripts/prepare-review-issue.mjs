@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import process from "node:process";
+import { TextDecoder } from "node:util";
 import { pathToFileURL } from "node:url";
 import { inspectReviewSubmission } from "./inspect-review-submission.mjs";
 
@@ -9,25 +10,167 @@ const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_BODY_BYTES = 60 * 1024;
 const MAX_LATITUDE = 85.0511287798;
 const DIGEST = /^[a-f0-9]{64}$/;
+const FINDING_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
+const MAX_FINDINGS = 100;
+const BUNDLE_START = "<!-- georef-ai-revision-bundle:start -->";
+const BUNDLE_END = "<!-- georef-ai-revision-bundle:end -->";
+const REVISION_START = "<!-- georef-ai-revision-json-base64:start -->";
+const REVISION_END = "<!-- georef-ai-revision-json-base64:end -->";
+const CREDENTIAL =
+  /\b(?:gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|sk-[a-z0-9_-]+|bearer\s+\S+|(?:api[_-]?key|access[_-]?token|token|password|secret)\s*[:=]\s*\S+)/i;
 
 function object(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Exact revision bytes are published, so ignored extension fields are not safe. */
+function onlyKeys(value, allowed) {
+  return object(value) && Object.keys(value).every((key) => allowed.includes(key));
+}
+
+/** JSON.parse accepts duplicate keys, leaving ignored original bytes in the published bundle. */
+function rejectDuplicateKeys(json) {
+  const containers = [];
+  for (let i = 0; i < json.length; i += 1) {
+    const char = json[i];
+    if (char === '"') {
+      const start = i;
+      i += 1;
+      while (i < json.length) {
+        if (json[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (json[i] === '"') break;
+        i += 1;
+      }
+      let next = i + 1;
+      while (next < json.length && /\s/.test(json[next])) next += 1;
+      if (json[next] === ":") {
+        const container = containers.at(-1);
+        const key = JSON.parse(json.slice(start, i + 1));
+        if (!(container instanceof Set) || container.has(key))
+          throw new Error("The revision contains duplicate or malformed JSON keys.");
+        container.add(key);
+      }
+    } else if (char === "{") {
+      containers.push(new Set());
+    } else if (char === "[") {
+      containers.push(null);
+    } else if (char === "}" || char === "]") {
+      containers.pop();
+    }
+  }
 }
 
 function note(value) {
   if (value == null) return undefined;
   if (typeof value !== "string" || value.length > 2000) throw new Error("Invalid revision note.");
   // A conservative guard, not a complete secret or sensitive-data detector.
-  if (
-    /\b(?:gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|sk-[a-z0-9_-]+|bearer\s+\S+|(?:api[_-]?key|access[_-]?token|token|password|secret)\s*[:=]\s*\S+)/i.test(
-      value
-    )
-  ) {
+  if (CREDENTIAL.test(value)) {
     throw new Error(
       "Revision note may contain a credential. Remove it before preparing the draft."
     );
   }
   return value.trim() || undefined;
+}
+
+/** Revision bytes are embedded exactly; reject known credentials in every field,
+ * including unknown fields and decoded JSON escapes, before constructing a draft. */
+function rejectCredentials(value) {
+  const pending = [value];
+  while (pending.length) {
+    const current = pending.pop();
+    if (typeof current === "string") {
+      if (CREDENTIAL.test(current))
+        throw new Error("Revision may contain a credential. Remove it before preparing the draft.");
+    } else if (Array.isArray(current)) {
+      for (const item of current) pending.push(item);
+    } else if (object(current)) {
+      for (const [key, item] of Object.entries(current)) {
+        if (
+          /^(?:api[_-]?key|access[_-]?token|token|password|secret)$/i.test(key) &&
+          item != null &&
+          item !== ""
+        )
+          throw new Error(
+            "Revision may contain a credential. Remove it before preparing the draft."
+          );
+        pending.push(key, item);
+      }
+    }
+  }
+}
+
+function escapeText(value) {
+  return value
+    .replace(/[\r\n]+/g, " ")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replace(/([\\`*_{}[\]()#!|])/g, "\\$1")
+    .replaceAll("@", "&#64;");
+}
+
+/** Findings are untrusted draft data; positions are never inferred. */
+function reviewFindings(value, originals, map) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_FINDINGS)
+    throw new Error("Invalid AI review findings.");
+  const seen = new Set();
+  return value.map((item) => {
+    if (
+      !onlyKeys(item, ["id", "text", "target"]) ||
+      typeof item.id !== "string" ||
+      !FINDING_ID.test(item.id) ||
+      seen.has(item.id) ||
+      typeof item.text !== "string" ||
+      !item.text.trim() ||
+      item.text.length > 2000 ||
+      // eslint-disable-next-line no-control-regex -- reject controls and bidi overrides in untrusted text.
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(
+        item.text
+      ) ||
+      !object(item.target)
+    )
+      throw new Error("Invalid AI review finding.");
+    const text = note(item.text);
+    if (!text) throw new Error("Invalid AI review finding.");
+    seen.add(item.id);
+    const target = item.target;
+    const keys = Object.keys(target);
+    if (
+      target.kind === "point" &&
+      keys.length === 2 &&
+      typeof target.pointId === "string" &&
+      originals.has(target.pointId)
+    ) {
+      note(target.pointId);
+      return { id: item.id, text, target: { kind: "point", pointId: target.pointId } };
+    }
+    if (target.kind === "pixel" && keys.length === 2 && object(target.historicPixel)) {
+      const pixel = target.historicPixel;
+      if (
+        Object.keys(pixel).length === 2 &&
+        typeof pixel.x === "number" &&
+        Number.isFinite(pixel.x) &&
+        pixel.x >= 0 &&
+        pixel.x <= map.widthPx &&
+        typeof pixel.y === "number" &&
+        Number.isFinite(pixel.y) &&
+        pixel.y >= 0 &&
+        pixel.y <= map.heightPx
+      )
+        return {
+          id: item.id,
+          text,
+          target: { kind: "pixel", historicPixel: { x: pixel.x, y: pixel.y } }
+        };
+    }
+    if (target.kind === "map" && keys.length === 1)
+      return { id: item.id, text, target: { kind: "map" } };
+    throw new Error("Invalid AI review finding target.");
+  });
 }
 
 /** Generate a reviewable Markdown draft from the exact submission and revision files. */
@@ -42,16 +185,32 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
     throw new Error("The revision must be nonempty and at most 1 MiB.");
   const source = JSON.parse(submissionBytes.toString("utf8"));
   let revision;
+  let revisionText;
   try {
-    revision = JSON.parse(revisionBytes.toString("utf8"));
+    revisionText = new TextDecoder("utf-8", { fatal: true }).decode(revisionBytes);
+    revision = JSON.parse(revisionText);
   } catch {
-    throw new Error("The revision is not valid JSON.");
+    throw new Error("The revision is not valid UTF-8 JSON.");
   }
+  rejectDuplicateKeys(revisionText);
+  rejectCredentials(revision);
   const imageHash = source.image.sha256?.toLowerCase();
   if (
     source.pointData.version !== "1.0" ||
     !DIGEST.test(imageHash ?? "") ||
-    !object(revision) ||
+    !onlyKeys(revision, [
+      "format",
+      "version",
+      "status",
+      "mapId",
+      "imageSha256",
+      "sourceSubmissionId",
+      "round",
+      "points",
+      "omittedPointIds",
+      "aiNote",
+      "findings"
+    ]) ||
     revision.format !== "map-georeference-ai-revision" ||
     revision.version !== "1.0" ||
     revision.status !== "draft" ||
@@ -70,16 +229,17 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
     const original = object(point) ? originals.get(point.id) : undefined;
     if (
       !original ||
+      !onlyKeys(point, ["id", "role", "historicPixel", "modernLocation", "aiNote"]) ||
       seen.has(point.id) ||
       point.role !== original.role ||
-      !object(point.historicPixel) ||
+      !onlyKeys(point.historicPixel, ["x", "y"]) ||
       !Number.isFinite(point.historicPixel.x) ||
       !Number.isFinite(point.historicPixel.y) ||
       point.historicPixel.x < 0 ||
       point.historicPixel.y < 0 ||
       point.historicPixel.x > source.pointData.map.widthPx ||
       point.historicPixel.y > source.pointData.map.heightPx ||
-      !object(point.modernLocation) ||
+      !onlyKeys(point.modernLocation, ["longitude", "latitude", "crs"]) ||
       point.modernLocation.crs !== "EPSG:4326" ||
       !Number.isFinite(point.modernLocation.longitude) ||
       Math.abs(point.modernLocation.longitude) > 180 ||
@@ -113,9 +273,23 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
       ...(aiNote ? { aiNote } : {})
     };
   });
+  if (revision.omittedPointIds !== undefined) {
+    const expectedOmitted = [...originals.keys()].filter((id) => !seen.has(id));
+    if (
+      !Array.isArray(revision.omittedPointIds) ||
+      revision.omittedPointIds.length !== expectedOmitted.length ||
+      revision.omittedPointIds.some((id, index) => id !== expectedOmitted[index])
+    )
+      throw new Error("The revision contains invalid omitted point identifiers.");
+  }
   const overview = note(revision.aiNote);
+  const findings = reviewFindings(revision.findings, originals, source.pointData.map);
   const details = JSON.stringify(
-    { ...(overview ? { aiNote: overview } : {}), points: changes },
+    {
+      ...(overview ? { aiNote: overview } : {}),
+      points: changes,
+      ...(findings.length ? { findings } : {})
+    },
     null,
     2
   )
@@ -140,6 +314,22 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
     "",
     "**Unapproved draft for human review.** Confirm the map source, each proposed match, independent check points, residuals and uncertainty. This is not a zoning determination.",
     "",
+    ...(findings.length
+      ? [
+          "### AI findings for review",
+          "",
+          ...findings.map((finding) => {
+            const target =
+              finding.target.kind === "point"
+                ? `Point ${escapeText(finding.target.pointId)}`
+                : finding.target.kind === "pixel"
+                  ? `Historic pixel (${finding.target.historicPixel.x}, ${finding.target.historicPixel.y})`
+                  : "Whole map";
+            return `- ${escapeText(finding.id)} — ${target}: ${escapeText(finding.text)}`;
+          }),
+          ""
+        ]
+      : []),
     `Revision entries: ${changes.length}; source points omitted and unchanged: ${originals.size - seen.size}. Fit and check roles and enabled states are preserved.`,
     "",
     "The following is proposed point data, not an independently recomputed fit. A reviewer must inspect the overlay and calculate QA in the picker.",
@@ -152,7 +342,19 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
     `Recorded image SHA-256: \`${imageHash}\``,
     `Revision file SHA-256: \`${revisionHash}\``,
     "",
-    "To inspect the actual draft, obtain the exact original submission and revision JSON files through an authorized channel. Open the same map and the follow-up or original Issue in the picker, preview both files, and explicitly apply the revision as a draft. Confirm the follow-up's relationship to the original Issue independently. An Issue description alone cannot import the revision. Share the map separately when authorized. Source suggestion pins are not restored in a fresh session; consult the original submission for them.",
+    "<details><summary>Machine-readable revision draft</summary>",
+    "",
+    BUNDLE_START,
+    `source-issue:${info.issueNumber}`,
+    `revision-sha256:${revisionHash}`,
+    REVISION_START,
+    revisionBytes.toString("base64"),
+    REVISION_END,
+    BUNDLE_END,
+    "",
+    "</details>",
+    "",
+    "This Issue contains the exact revision JSON, but not the original submission or historic image. Open GitHub Pages, enter this map ID and the newly created follow-up Issue number in the launcher, and select Load review from this Issue. The Issue number is assigned only after the Issue is created. Confirm the follow-up's relationship to the source Issue independently. Preview the verified submission and revision, then explicitly apply the draft. If the source Issue's original submission has changed, use the exact saved submission and revision files instead. Share the authorized map separately. Source suggestion pins are not restored in a fresh session; consult the original submission for them.",
     "",
     "Before creating this Issue, inspect all content for credentials, private data, accuracy and the audience's permission to see the coordinates and comments."
   ].join("\n");

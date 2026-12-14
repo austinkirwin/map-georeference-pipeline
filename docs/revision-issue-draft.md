@@ -30,14 +30,25 @@ The draft reports proposed coordinates and notes, source Issue and round,
 checksums, unchanged omitted points, and the need for human inspection. The
 generator validates the revision's point IDs, roles, coordinates, submission
 checksum and recorded image digest. It does **not** inspect an image, verify that
-it was originally displayed, recompute residuals, or assess correctness. The
-Issue does not contain the image or the files needed by the picker. Share the
-exact original submission, revision JSON, and authorized image separately
-through a suitable channel. A recipient can use the picker's manual revision
-preview to load the files against the same source map and source points. Confirm
-the follow-up Issue's relationship to the original Issue independently. Source
-suggestion pins are not restored in a fresh picker session; consult the
-original submission for them.
+it was originally displayed, recompute residuals, or assess correctness.
+
+The generated Issue description contains the exact revision JSON in a bounded
+machine-readable section, together with the source Issue number and revision
+checksum. It does not contain the original submission or historic image. A
+recipient needs the source Issue's exact submission and the authorized image to
+verify and preview the revision in the picker; if the source Issue has changed,
+provide the original submission separately. Confirm the follow-up Issue's
+relationship to the original Issue independently. Source suggestion pins are
+not restored in a fresh picker session; consult the original submission for them.
+
+After creating the follow-up Issue, open the GitHub Pages picker. In the
+launcher, enter the same map ID and the **new follow-up Issue number**, then
+open the repository copy or an authorized local copy. In **Preview a proposed
+point revision**, choose **Load review from this Issue** to retrieve the draft
+and its source submission through the GitHub API. Verify the source/follow-up
+relationship, review the preview, and explicitly apply the result as a draft.
+The follow-up Issue number is not available when the offline draft is created;
+the generated Issue therefore does not assume a direct link to it.
 
 Credential detection is best effort; always inspect the result. The body
 contains location data and AI notes. An Issue on a public repository is public.

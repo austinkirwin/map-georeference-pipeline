@@ -58,10 +58,13 @@ authoritative zoning determinations.
 6. Codex can prepare proposed point changes and notes for human review. Continue
    on the existing Issue, or prepare and create a separate follow-up Issue.
    The follow-up Issue body is generated locally and must be reviewed and
-   posted; it does not automatically attach the files or show an overlay.
-7. In the picker, use **Preview a proposed point revision** with the original
-   submission and compatible revision JSON. Review the changes and QA before
-   explicitly applying them as a draft. A fresh follow-up session can import
+   posted; it contains a machine-readable revision but not the historic image
+   or an automatically displayed overlay.
+7. In the picker, use **Preview a proposed point revision**. A reviewer can
+   load a compatible follow-up from its Issue with a saved GitHub token, or
+   select the original submission and revision JSON files manually. Review
+   the changes and QA before explicitly applying them as a draft. A fresh
+   follow-up session can import
    into an empty point set using **Start a fresh review from these files**;
    verify the connection between the Issues yourself. See
    [Manual Codex review queue](docs/manual-codex-review.md) and
@@ -176,6 +179,19 @@ reference map. This is a provisional view based on the current fit, including
 any margins on the sheet; the maps do not automatically synchronize their zoom
 or pan. Check the fit with independent points before relying on it.
 
+The default OpenFreeMap vector reference can also provide nearby road names and
+possible geometric crossings for a review submission. Zoom in on the modern
+map and center each point until the map finishes loading; the sharing panel
+shows how many points have candidate data. The submission includes up to three
+roads and three crossings for each of up to 20 captured points and marks the
+others unavailable. Moving a modern point invalidates its previous capture.
+Data comes only from already-loaded tiles and is incomplete; tile boundaries,
+labels, road changes and bridges can make results misleading. These are
+unverified modern reference suggestions, not evidence that a historic feature
+matches. A configured raster or unsupported basemap does not provide these
+candidates. Coordinates and nearby road names are shared with the Issue's
+audience when the review is submitted.
+
 The **Done — review overlay** button uses the current fit to display a draft
 overlay in the browser. It does not approve landmarks, close the Issue, or
 create a reviewed processing artifact. Local review images remain in the
@@ -195,6 +211,15 @@ map and Issue. Their comments are stored as entered, so do not put secrets in
 them. Local review-image pins last only for the current page session. Recheck
 pin locations if a source image is replaced; a matching URL and image size do
 not prove the image is unchanged.
+
+After a verified AI revision is applied as a draft, **AI review findings**
+appear separately in the overlay sidebar. Purple markers show findings tied
+to a point or historic-image location; map-wide findings have no marker.
+Selecting a finding centers the map on its location. Point markers follow the
+current point, but the finding text describes the imported review and can
+become stale after edits. Findings are unapproved and last for the Page
+session; load the review again after a reload. The revision must contain
+structured findings; ordinary prose is not automatically converted to pins.
 
 In overlay review, **Download overlay PNG** saves the currently visible map,
 including the historic overlay, point markers and reference-map attribution.
@@ -231,9 +256,9 @@ inspect a downloaded draft and optional source image using the commands in
 [Manual Codex review queue](docs/manual-codex-review.md). The queue identifies
 review Issues on open Issues or, with `--closed`, human-closed Issues. It may
 include requests already handled and is not a durable notification queue.
-The same guide explains the two-file manual revision preview and import: use
-the exact review submission JSON saved in the Issue to verify a compatible AI
-revision. A fresh-session import requires no current points and does not
+The same guide explains loading a follow-up revision from GitHub or using two
+local files: the exact review submission JSON is needed to verify a compatible
+AI revision. A fresh-session import requires no current points and does not
 restore the source suggestion pins.
 The earlier experimental hosted-helper service and dedicated review chat are
 not deployed or required for this token-based workflow; see
@@ -243,7 +268,9 @@ Review can continue on the existing map Issue or a manually created follow-up
 Issue. A human decides whether and when to close an Issue. **Done — review
 overlay** only opens the local preview: it does not post to GitHub, start
 Codex, close the Issue, or load an AI revision into the picker. Follow-up
-Issues and revision-file transfers are not automatic.
+Issues are not created automatically. Loading a follow-up requires the source
+Issue to retain the exact original submission, or both JSON files must be
+provided separately.
 
 **Submit review to Issue** uses a reviewer-supplied GitHub token to save review
 data to the Issue description and mark the Issue `changes-requested`. It posts
@@ -379,6 +406,7 @@ tokens, or other credentials. See [`.env.example`](.env.example).
 - Reviewer-initiated Issue description updates and review labels using a GitHub token
 - On-demand lookup of matching open or closed review Issues using GitHub CLI
 - Manual preview and draft import of compatible AI point revisions
+- AI finding markers and sidebar notes in the overlay review
 - Offline preparation of a follow-up Issue body describing proposed changes
 - Browser-local repository-map point storage (local-file sessions are temporary)
 

@@ -4,6 +4,8 @@ const DIGEST = /^[a-f0-9]{64}$/;
 const MAP_ID = /^[a-z0-9][a-z0-9-]{1,80}$/;
 const MAX_POINTS = 2000;
 const MAX_NOTE_LENGTH = 2000;
+const MAX_FINDINGS = 100;
+const FINDING_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 // The current affine analysis uses EPSG:3857 and cannot evaluate the poles.
 const MAX_MERCATOR_LATITUDE = 85.0511287798;
 
@@ -25,6 +27,16 @@ export interface RevisionPoint {
   aiNote?: string;
 }
 
+/** A model suggestion for human review, not a verified spatial finding. */
+export interface RevisionFinding {
+  id: string;
+  text: string;
+  target:
+    | { kind: "point"; pointId: string }
+    | { kind: "pixel"; historicPixel: HistoricPixel }
+    | { kind: "map" };
+}
+
 /** A validated shape, not evidence that the model's interpretation is correct. */
 export interface ReviewRevision {
   format: "map-georeference-ai-revision";
@@ -37,6 +49,7 @@ export interface ReviewRevision {
   points: RevisionPoint[];
   omittedPointIds: string[];
   aiNote?: string;
+  findings?: RevisionFinding[];
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -145,6 +158,65 @@ export function validateReviewRevision(value: unknown, context: RevisionContext)
     };
   });
   const aiNote = note(value.aiNote);
+  let findings: RevisionFinding[] | undefined;
+  if (value.findings !== undefined) {
+    if (!Array.isArray(value.findings) || value.findings.length > MAX_FINDINGS)
+      throw new Error("Invalid AI review findings.");
+    const findingIds = new Set<string>();
+    findings = value.findings.map((item: unknown): RevisionFinding => {
+      if (
+        !record(item) ||
+        typeof item.id !== "string" ||
+        !FINDING_ID.test(item.id) ||
+        findingIds.has(item.id) ||
+        typeof item.text !== "string" ||
+        !item.text.trim() ||
+        item.text.length > MAX_NOTE_LENGTH ||
+        // eslint-disable-next-line no-control-regex -- reject unsafe controls and text direction overrides in untrusted findings.
+        /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(
+          item.text
+        ) ||
+        !record(item.target)
+      )
+        throw new Error("Invalid AI review finding.");
+      findingIds.add(item.id);
+      const { target } = item;
+      const keys = Object.keys(target);
+      if (
+        target.kind === "point" &&
+        keys.length === 2 &&
+        typeof target.pointId === "string" &&
+        source.has(target.pointId)
+      )
+        return {
+          id: item.id,
+          text: item.text.trim(),
+          target: { kind: "point", pointId: target.pointId }
+        };
+      if (target.kind === "pixel" && keys.length === 2 && record(target.historicPixel)) {
+        const pixel = target.historicPixel;
+        if (
+          Object.keys(pixel).length === 2 &&
+          typeof pixel.x === "number" &&
+          Number.isFinite(pixel.x) &&
+          pixel.x >= 0 &&
+          pixel.x <= context.widthPx &&
+          typeof pixel.y === "number" &&
+          Number.isFinite(pixel.y) &&
+          pixel.y >= 0 &&
+          pixel.y <= context.heightPx
+        )
+          return {
+            id: item.id,
+            text: item.text.trim(),
+            target: { kind: "pixel", historicPixel: { x: pixel.x, y: pixel.y } }
+          };
+      }
+      if (target.kind === "map" && keys.length === 1)
+        return { id: item.id, text: item.text.trim(), target: { kind: "map" } };
+      throw new Error("Invalid AI review finding target.");
+    });
+  }
   return {
     format: "map-georeference-ai-revision",
     version: "1.0",
@@ -155,6 +227,7 @@ export function validateReviewRevision(value: unknown, context: RevisionContext)
     round: context.round,
     points,
     omittedPointIds: [...source.keys()].filter((id) => !seen.has(id)),
-    ...(aiNote ? { aiNote } : {})
+    ...(aiNote ? { aiNote } : {}),
+    ...(findings ? { findings } : {})
   };
 }

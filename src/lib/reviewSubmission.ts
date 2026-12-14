@@ -2,6 +2,8 @@ import type { GeoreferenceProject, GroundControlPoint } from "../domain/types";
 import type { GeoreferenceAnalysis } from "./georeference";
 import { buildPointDataExport, redactExportText } from "./pointDataExport";
 import type { SuggestionPin } from "./suggestionPins";
+import type { RoadCandidateCapture } from "./roadCandidateCapture";
+import { buildReviewReferenceContext } from "./reviewReferenceContext";
 
 export const MAX_REVIEW_GUIDANCE_LENGTH = 2000;
 // Leave space for HTTP request metadata under the service's 1 MiB body limit.
@@ -18,6 +20,7 @@ interface ReviewSubmissionInput {
   image: { kind: "repository-review-copy" | "local-review-copy"; sha256?: string };
   reviewerGuidance?: string;
   suggestionPins?: SuggestionPin[];
+  roadCandidateCaptures?: RoadCandidateCapture[];
   createdAt?: string;
 }
 
@@ -31,6 +34,7 @@ export function buildReviewSubmission({
   image,
   reviewerGuidance,
   suggestionPins = [],
+  roadCandidateCaptures,
   createdAt = new Date().toISOString()
 }: ReviewSubmissionInput) {
   assertMapId(project.id);
@@ -70,7 +74,10 @@ export function buildReviewSubmission({
       sha256: image.sha256?.toLowerCase() ?? null,
       note: "Image is not included; share an authorized copy separately. The digest, when provided, describes bytes fetched when this draft was prepared, which may differ from a previously displayed image."
     },
-    pointData
+    pointData,
+    ...(roadCandidateCaptures
+      ? { referenceContext: buildReviewReferenceContext(project.id, points, roadCandidateCaptures) }
+      : {})
   };
   if (
     new TextEncoder().encode(JSON.stringify(submission)).byteLength > MAX_REVIEW_SUBMISSION_BYTES

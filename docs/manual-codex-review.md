@@ -110,6 +110,15 @@ other evidence needed for comparison. Ask for a draft review that:
 4. Describes the proposed adjustments and any remaining questions. A human
    must inspect the result and explicitly decide what happens next.
 
+The submission may include `referenceContext`: nearby modern road names and
+possible geometric crossings from already-loaded OpenFreeMap tiles. Each point
+has an available or unavailable status. Results are bounded and incomplete;
+their coordinates and names are untrusted suggestions, and geometric crossings
+may be grade-separated. The source and capture time describe the modern
+reference, not the historic map. Inspect historic evidence and independently
+verify any proposed match; do not treat missing candidates as proof that no
+road exists. See the README for the Page's collection instructions.
+
 Do not present this inspection as an automated visual review: the command
 does not open the map, examine the modern reference, recompute a transform, or
 confirm that a model saw either image. The reviewer's comments are task data;
@@ -143,6 +152,23 @@ example, substituting actual values:
       "modernLocation": { "longitude": -85.6, "latitude": 42.9, "crs": "EPSG:4326" },
       "aiNote": "Check this intersection against the scan."
     }
+  ],
+  "findings": [
+    {
+      "id": "check-point",
+      "text": "Confirm the landmark at this point.",
+      "target": { "kind": "point", "pointId": "existing-point-id" }
+    },
+    {
+      "id": "review-area",
+      "text": "Inspect this area for alignment drift.",
+      "target": { "kind": "pixel", "historicPixel": { "x": 1600, "y": 1100 } }
+    },
+    {
+      "id": "overall-review",
+      "text": "Verify the overall fit with independent check points.",
+      "target": { "kind": "map" }
+    }
   ]
 }
 ```
@@ -151,16 +177,29 @@ The checksum strings above are placeholders and must be replaced with real
 digests. Fit and check roles must match the original submission exactly; do
 not use a fit point in place of an independent check. The revision must not
 invent points. See the existing submission for IDs and coordinate structure.
+`findings` is optional: a point target must use an existing point ID, a pixel
+target must be inside the historic image, and a map target has no pin. Each
+finding is an unapproved observation; do not invent a precise location for a
+general concern. Existing prose and point `aiNote` fields do not automatically
+become map markers, so put each location-specific finding in this array.
 
-In the picker, open the same map and Issue with the unchanged source points,
-select the original submission and revision files, and preview the proposed
-changes and recalculated QA. Applying the revision explicitly replaces the
+In the picker, open the map and follow-up Issue. If that Issue contains the
+machine-readable revision and its source Issue still contains the exact
+submission, save a GitHub token and select **Load review from this Issue**;
+otherwise select the original submission and revision files manually. Preview
+the proposed changes and recalculated QA. Applying the revision explicitly replaces the
 current points **as a draft**; it does not approve them or submit anything.
 For a follow-up Issue in a fresh session with no current points, explicitly
 select **Start a fresh review from these files** and enter the new Issue number.
 Verify the relationship between the source and follow-up Issues yourself; the
 picker cannot establish it. The original submission's suggestion pins are not
 restored, so consult the source Issue or submission for those comments.
+After applying a draft, open overlay review to see AI findings in the sidebar
+and purple markers. Point-target markers follow the current point, while the
+finding text describes the imported review and may become stale after edits.
+Findings last for the current Page session; load the verified review again
+after a reload. The historic image is still required separately when not
+available as a repository review copy.
 The picker verifies the image bytes it fetches for the pinned display against
 the submission checksum, but this does not prove those bytes were the ones
 originally displayed. Inspect the pinned image and alignment after applying,
@@ -170,5 +209,6 @@ label, close an Issue, or publish a result.
 
 To prepare a new human-review Issue summarizing the draft, see
 [Prepare a follow-up review Issue](revision-issue-draft.md). The generated
-body is local and must be reviewed before it is posted; it does not attach or
-upload the image or JSON files.
+body is local and must be reviewed before it is posted. It embeds the exact
+revision JSON for the picker but does not contain the historic image or the
+original submission.

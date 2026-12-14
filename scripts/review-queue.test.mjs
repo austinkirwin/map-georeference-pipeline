@@ -26,6 +26,65 @@ const comment = (id, body) => ({
 });
 
 describe("manual read-only review queue", () => {
+  it("extracts exact submitted modern-reference data and rejects mismatched point identifiers", () => {
+    const points = demoProject.controlPoints;
+    const point = points[0];
+    const captured = {
+      mapId: demoProject.id,
+      pointId: point.id,
+      longitude: point.modernLocation.longitude,
+      latitude: point.modernLocation.latitude,
+      capturedAt: "2026-01-02T03:04:05Z",
+      source: "OpenFreeMap / OpenMapTiles / OpenStreetMap contributors",
+      coverage: "loaded-viewport-only",
+      zoom: 15,
+      candidates: {
+        roads: [
+          {
+            name: "Main",
+            distanceMeters: 2,
+            nearest: {
+              longitude: point.modernLocation.longitude,
+              latitude: point.modernLocation.latitude
+            }
+          }
+        ],
+        intersections: [],
+        truncated: false
+      }
+    };
+    const draft = buildReviewSubmission({
+      project: demoProject,
+      points,
+      analysis: analyzeGeoreference(points, 4000, 3000),
+      issueNumber: 12,
+      round: 1,
+      image: { kind: "repository-review-copy", sha256: "a".repeat(64) },
+      roadCandidateCaptures: [captured],
+      createdAt: "2026-01-01T00:00:00Z"
+    });
+    const body = buildReviewIssueBody("Existing notes", draft, "T".repeat(24));
+    const decoded = issueBodySubmission(body, 12, demoProject.id);
+    expect(decoded.bytes.toString("utf8")).toBe(JSON.stringify(draft, null, 2));
+    expect(decoded.inspection.referenceContext).toMatchObject({
+      availablePoints: 1,
+      unavailablePoints: points.length - 1,
+      status: "partial-unverified-loaded-tiles"
+    });
+    const invalid = {
+      ...draft,
+      referenceContext: {
+        ...draft.referenceContext,
+        points: [
+          { ...draft.referenceContext.points[0], pointId: "unexpected" },
+          ...draft.referenceContext.points.slice(1)
+        ]
+      }
+    };
+    expect(() =>
+      issueBodySubmission(buildReviewIssueBody("", invalid, "T".repeat(24)), 12, demoProject.id)
+    ).toThrow("reference point identifier");
+  });
   it("selects the latest matching map and Issue, treating text as untrusted", () => {
     const comments = [
       comment(1, marker("kentwood-map", 42) + "first"),

@@ -1,9 +1,11 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { demoProject } from "../src/data/demoProject";
 import { analyzeGeoreference } from "../src/lib/georeference";
 import { buildReviewSubmission } from "../src/lib/reviewSubmission";
+import { buildReviewIssueBody } from "../src/lib/issueReviewSection";
+import { loadIssueRevision } from "../src/lib/issueRevisionLoader";
 import { prepareReviewIssue } from "./prepare-review-issue.mjs";
 import { inspectIssue } from "./review-queue.mjs";
 
@@ -89,7 +91,129 @@ describe("offline Issue draft preparation", () => {
     expect(draft.body).toContain(
       `source points omitted and unchanged: ${submission.pointData.controlPoints.length - 1}`
     );
-    expect(draft.body).toContain("An Issue description alone cannot import the revision");
+    expect(draft.body).toContain("not the original submission or historic image");
+  });
+
+  it("embeds exact revision bytes with source Issue and checksum, including Unicode", () => {
+    const { source, revision } = fixture();
+    revision.aiNote = "Réview this candidate — no approval yet.";
+    const revisionBytes = Buffer.from(JSON.stringify(revision, null, 2) + "\n", "utf8");
+    const draft = prepareReviewIssue(source, revisionBytes);
+    const match =
+      /<!-- georef-ai-revision-bundle:start -->\nsource-issue:(\d+)\nrevision-sha256:([a-f0-9]{64})\n<!-- georef-ai-revision-json-base64:start -->\n([A-Za-z0-9+/]+={0,2})\n<!-- georef-ai-revision-json-base64:end -->\n<!-- georef-ai-revision-bundle:end -->/.exec(
+        draft.body
+      );
+    expect(match).not.toBeNull();
+    expect(match[1]).toBe("12");
+    expect(match[2]).toBe(createHash("sha256").update(revisionBytes).digest("hex"));
+    expect(Buffer.from(match[3], "base64")).toEqual(revisionBytes);
+    expect(draft.body.match(/<!-- georef-ai-revision-bundle:start -->/g)).toHaveLength(1);
+  });
+
+  it("loads a generated follow-up and closed source Issue with the exact checked bytes", async () => {
+    const { revision, submission } = fixture();
+    revision.aiNote = "Réview this landmark.";
+    const sourceBytes = Buffer.from(JSON.stringify(submission, null, 2), "utf8");
+    revision.sourceSubmissionId = createHash("sha256").update(sourceBytes).digest("hex");
+    const revisionBytes = Buffer.from(JSON.stringify(revision, null, 2) + "\n", "utf8");
+    const followup = prepareReviewIssue(sourceBytes, revisionBytes);
+    const token = "T".repeat(24);
+    const sourceBody = buildReviewIssueBody("Original map details", submission, token);
+    const repoUrl = "https://api.github.com/repos/owner/maps";
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        globalThis.Response.json({
+          number: 42,
+          state: "open",
+          repository_url: repoUrl,
+          title: followup.title,
+          body: followup.body
+        })
+      )
+      .mockResolvedValueOnce(
+        globalThis.Response.json({
+          number: 12,
+          state: "closed",
+          repository_url: repoUrl,
+          title: `Map intake: ${submission.mapId}`,
+          body: sourceBody
+        })
+      );
+    const files = await loadIssueRevision(
+      {
+        repository: "owner/maps",
+        mapId: submission.mapId,
+        issueNumber: 42,
+        token
+      },
+      fetcher
+    );
+    expect(Buffer.from(files.sourceBytes)).toEqual(sourceBytes);
+    expect(Buffer.from(files.revisionBytes)).toEqual(revisionBytes);
+    expect(files.sourceIssueNumber).toBe(12);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.every(([, options]) => options.method === "GET")).toBe(true);
+  });
+
+  it("rejects credentials in fields outside the human-readable summary and invalid UTF-8", () => {
+    const { source, revision } = fixture();
+    revision.unexpected = { nested: "github_pat_1234567890abcdef" };
+    expect(() => prepareReviewIssue(source, bytes(revision))).toThrow("credential");
+    revision.unexpected = { password: "not-for-publication" };
+    expect(() => prepareReviewIssue(source, bytes(revision))).toThrow("credential");
+    expect(() => prepareReviewIssue(source, Buffer.from([0xff]))).toThrow("UTF-8 JSON");
+  });
+
+  it("rejects hidden or unsupported fields at every revision level", () => {
+    const mutations = [
+      (revision) => {
+        revision.hiddenImage = "iVBORw0KGgo=";
+      },
+      (revision) => {
+        revision.points[0].image = "iVBORw0KGgo=";
+      },
+      (revision) => {
+        revision.points[0].historicPixel.privateData = "hidden";
+      },
+      (revision) => {
+        revision.points[0].modernLocation.privateData = "hidden";
+      },
+      (revision) => {
+        revision.findings = [{ id: "x", text: "Review", target: { kind: "map" }, hidden: "data" }];
+      },
+      (revision) => {
+        revision.findings = [
+          {
+            id: "x",
+            text: "Review",
+            target: { kind: "pixel", historicPixel: { x: 0, y: 0, hidden: "data" } }
+          }
+        ];
+      }
+    ];
+    for (const mutate of mutations) {
+      const { source, revision } = fixture();
+      mutate(revision);
+      expect(() => prepareReviewIssue(source, bytes(revision))).toThrow();
+    }
+  });
+
+  it("rejects duplicate JSON keys, including escaped spellings of the same key", () => {
+    const { source, revision } = fixture();
+    const valid = JSON.stringify(revision);
+    const duplicate = valid.replace('"aiNote":', '"aiNote":"hidden material","aiNote":');
+    expect(() => prepareReviewIssue(source, Buffer.from(duplicate))).toThrow("duplicate");
+    const escaped = valid.replace('"aiNote":', '"ai\\u004eote":"hidden","aiNote":');
+    expect(() => prepareReviewIssue(source, Buffer.from(escaped))).toThrow("duplicate");
+  });
+
+  it("accepts the validator's exact omitted-point list and rejects mismatches", () => {
+    const { source, revision, submission } = fixture();
+    revision.omittedPointIds = submission.pointData.controlPoints.slice(1).map((point) => point.id);
+    expect(() => prepareReviewIssue(source, bytes(revision))).not.toThrow();
+    revision.omittedPointIds[0] = "not-a-source-point";
+    expect(() => prepareReviewIssue(source, bytes(revision))).toThrow("omitted");
   });
   it("rejects mismatched source, role, duplicate ID, and out-of-range points", () => {
     for (const mutation of [
@@ -117,6 +241,50 @@ describe("offline Issue draft preparation", () => {
     expect(() => prepareReviewIssue(source, bytes(revision))).toThrow("credential");
     revision.aiNote = "Escaped fence: ``` and suggestion";
     expect(prepareReviewIssue(source, bytes(revision)).body).toContain("````json");
+  });
+  it("shows draft findings with precise targets, safely escaping untrusted text", () => {
+    const { source, revision } = fixture();
+    revision.findings = [
+      {
+        id: "fit-1",
+        text: "Check <script> @reviewer",
+        target: { kind: "point", pointId: revision.points[0].id }
+      },
+      {
+        id: "edge",
+        text: "Check the corner",
+        target: { kind: "pixel", historicPixel: { x: 42, y: 73 } }
+      },
+      { id: "overall", text: "Verify sources", target: { kind: "map" } }
+    ];
+    const { body } = prepareReviewIssue(source, bytes(revision));
+    expect(body).toContain("### AI findings for review");
+    expect(body).toContain(`Point ${revision.points[0].id}`);
+    expect(body).toContain("Historic pixel (42, 73)");
+    expect(body).toContain("Whole map: Verify sources");
+    expect(body).toContain("&lt;script&gt; &#64;reviewer");
+    expect(body).not.toContain("<script>");
+  });
+
+  it("rejects ambiguous, duplicate, out-of-bounds, and credential-bearing findings", () => {
+    const candidates = [
+      () => [
+        { id: "same", text: "Check", target: { kind: "map" } },
+        { id: "same", text: "Check", target: { kind: "map" } }
+      ],
+      () => [{ id: "missing", text: "Check", target: { kind: "point", pointId: "no-such-point" } }],
+      () => [
+        { id: "bounds", text: "Check", target: { kind: "pixel", historicPixel: { x: -1, y: 0 } } }
+      ],
+      () => [{ id: "ambiguous", text: "Check", target: { kind: "map", pointId: "x" } }],
+      () => [{ id: "secret", text: "token=github_pat_1234567890", target: { kind: "map" } }],
+      () => [{ id: "controls", text: "Spoof\u202e", target: { kind: "map" } }]
+    ];
+    for (const make of candidates) {
+      const { source, revision } = fixture();
+      revision.findings = make(revision.points[0]);
+      expect(() => prepareReviewIssue(source, bytes(revision))).toThrow();
+    }
   });
   it("refuses a missing Issue number or checksum", () => {
     const first = fixture();

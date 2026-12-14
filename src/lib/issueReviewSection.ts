@@ -69,6 +69,36 @@ export function buildReviewIssueBody(
     (pin, index) =>
       `- Pin ${index + 1}, pixel (${pin.historicPixel.x}, ${pin.historicPixel.y}): ${safeText(pin.comment)}`
   );
+  const reference = submission.referenceContext;
+  const captured = reference?.points.filter((point) => point.status === "available") ?? [];
+  const referenceLines = reference
+    ? [
+        "**Modern reference candidates**",
+        `Partial and unverified: ${captured.length} of ${reference.points.length} points have a loaded-tile snapshot. Geometric crossings may not be road intersections.`,
+        ...(reference.source
+          ? [
+              "Source: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright); [OpenMapTiles](https://openmaptiles.org/); [OpenFreeMap](https://openfreemap.org/). Map data: [ODbL-1.0](https://opendatacommons.org/licenses/odbl/1-0/)."
+            ]
+          : []),
+        ...captured.map((point) => {
+          if (point.status !== "available") return "";
+          const roads = point.roads
+            .map((road) => (road ? `${safeText(road.name)} (${road.distanceMeters} m)` : ""))
+            .filter(Boolean)
+            .join(", ");
+          const crossings = point.intersections
+            .map((item) =>
+              item
+                ? `${safeText(item.roads[0])} / ${safeText(item.roads[1])} (${item.distanceMeters} m)`
+                : ""
+            )
+            .filter(Boolean)
+            .join(", ");
+          return `- ${safeText(point.pointId)}: roads: ${roads || "none captured"}; possible crossings: ${crossings || "none captured"}${point.truncated ? "; results truncated" : ""}`;
+        }),
+        ""
+      ]
+    : [];
   const section = [
     SECTION_START,
     `**Draft review round ${submission.round}** — human verification required.`,
@@ -79,6 +109,7 @@ export function buildReviewIssueBody(
     "**Suggestion pins**",
     ...(pins.length ? pins : ["- No suggestions."]),
     "",
+    ...referenceLines,
     "The original map image is not included. Residuals and point locations require human review.",
     "",
     "<details><summary>Machine-readable review data</summary>",

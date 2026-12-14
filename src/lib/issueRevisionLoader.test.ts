@@ -1,0 +1,167 @@
+import { describe, expect, it, vi } from "vitest";
+import { loadIssueRevision, type IssueRevisionRequest } from "./issueRevisionLoader";
+
+const token = "t".repeat(32);
+const request: IssueRevisionRequest = {
+  repository: "owner/maps",
+  mapId: "kentwood-map",
+  issueNumber: 20,
+  token
+};
+const encoder = new TextEncoder();
+const text = (value: Uint8Array) => new TextDecoder().decode(value);
+const b64 = (value: string) => btoa(String.fromCharCode(...encoder.encode(value)));
+async function sha(value: string) {
+  const result = await crypto.subtle.digest("SHA-256", encoder.encode(value));
+  return [...new Uint8Array(result)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function fixture() {
+  const source = JSON.stringify({
+    format: "map-georeference-review-submission",
+    version: "1.0",
+    status: "draft",
+    mapId: "kentwood-map",
+    issueNumber: 12,
+    round: 1,
+    suggestion: "Vérifier l’intersection"
+  });
+  const revision = JSON.stringify({
+    format: "map-georeference-ai-revision",
+    version: "1.0",
+    status: "draft",
+    mapId: "kentwood-map",
+    round: 1,
+    sourceSubmissionId: await sha(source),
+    findings: [{ id: "one", text: "Vérifier", target: { kind: "map" } }]
+  });
+  const sourceBody = [
+    "<!-- map-intake:maps/inbox/kentwood-map/map.json -->",
+    "<!-- georef-review-submission:start -->",
+    "<!-- georef-review-submission-json-base64:start -->",
+    b64(source),
+    "<!-- georef-review-submission-json-base64:end -->",
+    "<!-- georef-review-submission:end -->"
+  ].join("\n");
+  const followupBody = [
+    "### Map identifier",
+    "",
+    "kentwood-map",
+    "",
+    "### Review context",
+    "<!-- georef-ai-revision-bundle:start -->",
+    "source-issue:12",
+    `revision-sha256:${await sha(revision)}`,
+    "<!-- georef-ai-revision-json-base64:start -->",
+    b64(revision),
+    "<!-- georef-ai-revision-json-base64:end -->",
+    "<!-- georef-ai-revision-bundle:end -->"
+  ].join("\n");
+  const issue = (number: number, body: string, state = "open") => ({
+    number,
+    state,
+    repository_url: "https://api.github.com/repos/owner/maps",
+    title: number === 20 ? "[Map intake]: AI review" : "Map intake: kentwood-map",
+    body
+  });
+  return {
+    source,
+    revision,
+    followup: issue(20, followupBody),
+    original: issue(12, sourceBody, "closed")
+  };
+}
+
+function stub(...responses: Response[]) {
+  const fake = vi.fn();
+  for (const response of responses) fake.mockResolvedValueOnce(response);
+  return fake as ReturnType<typeof vi.fn> & typeof fetch;
+}
+
+describe("loading a follow-up review from GitHub", () => {
+  it("retrieves exact UTF-8 JSON bytes from a closed source Issue using fixed GET requests", async () => {
+    const data = await fixture();
+    const fake = stub(Response.json(data.followup), Response.json(data.original));
+    const loaded = await loadIssueRevision(request, fake);
+    expect(text(loaded.sourceBytes)).toBe(data.source);
+    expect(text(loaded.revisionBytes)).toBe(data.revision);
+    expect(loaded.sourceIssueNumber).toBe(12);
+    expect(fake).toHaveBeenCalledTimes(2);
+    expect(fake.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.github.com/repos/owner/maps/issues/20",
+      "https://api.github.com/repos/owner/maps/issues/12"
+    ]);
+    expect(
+      fake.mock.calls.every(
+        ([, options]) => options?.method === "GET" && options.redirect === "error"
+      )
+    ).toBe(true);
+    expect(
+      fake.mock.calls.every(
+        ([, options]) =>
+          (options?.headers as Record<string, string>).Authorization === `Bearer ${token}`
+      )
+    ).toBe(true);
+  });
+
+  it("rejects duplicate and malformed markers before requesting the source", async () => {
+    const data = await fixture();
+    for (const extra of [
+      "\n<!-- georef-ai-revision-bundle:start -->",
+      "\n<!-- GEOREF-AI-REVISION-BUNDLE:bogus -->",
+      "\n<!-- georef-ai-revision-json-base64:end -->"
+    ]) {
+      const fake = stub(Response.json({ ...data.followup, body: data.followup.body + extra }));
+      await expect(loadIssueRevision(request, fake)).rejects.toThrow();
+      expect(fake).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("refuses a mismatched map, repository, pull request or invalid selection", async () => {
+    const data = await fixture();
+    for (const issue of [
+      { ...data.followup, body: data.followup.body.replace("kentwood-map", "other-map") },
+      { ...data.followup, repository_url: "https://api.github.com/repos/other/maps" },
+      { ...data.followup, pull_request: {} }
+    ]) {
+      const fake = stub(Response.json(issue));
+      await expect(loadIssueRevision(request, fake)).rejects.toThrow();
+      expect(fake).toHaveBeenCalledTimes(1);
+    }
+    const fake = stub();
+    await expect(
+      loadIssueRevision({ ...request, repository: "owner/../other" }, fake)
+    ).rejects.toThrow();
+    expect(fake).not.toHaveBeenCalled();
+  });
+
+  it("refuses to use a changed original submission even if both Issues exist", async () => {
+    const data = await fixture();
+    const changed = data.original.body.replace(
+      b64(data.source),
+      b64(data.source.replace("Vérifier", "Changed"))
+    );
+    const fake = stub(
+      Response.json(data.followup),
+      Response.json({ ...data.original, body: changed })
+    );
+    await expect(loadIssueRevision(request, fake)).rejects.toThrow("no longer matches");
+  });
+
+  it("refuses modified revision bytes, oversized responses and non-success responses", async () => {
+    const data = await fixture();
+    const tampered = data.followup.body.replace(
+      b64(data.revision),
+      b64(data.revision.replace("Vérifier", "Changed"))
+    );
+    await expect(
+      loadIssueRevision(request, stub(Response.json({ ...data.followup, body: tampered })))
+    ).rejects.toThrow("recorded identity");
+    await expect(
+      loadIssueRevision(request, stub(new Response("x".repeat(600000))))
+    ).rejects.toThrow("could not provide");
+    await expect(
+      loadIssueRevision(request, stub(new Response("secret provider body", { status: 403 })))
+    ).rejects.toThrow("could not provide");
+  });
+});

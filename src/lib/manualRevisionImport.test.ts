@@ -106,6 +106,26 @@ describe("manual revision preview", () => {
     );
   });
 
+  it("exposes verified-shape findings on the preview without changing source points", () => {
+    const { input, revision, points } = fixture();
+    const findings = [
+      {
+        id: "note-1",
+        text: "Check this location",
+        target: { kind: "point", pointId: points[0].id }
+      },
+      {
+        id: "note-2",
+        text: "Check this region",
+        target: { kind: "pixel", historicPixel: { x: 20, y: 30 } }
+      }
+    ];
+    expect(
+      previewManualRevision({ ...input, revision: { ...revision, findings } }).findings
+    ).toEqual(findings);
+    expect(previewManualRevision(input).findings).toEqual([]);
+  });
+
   it("rejects mismatched files, image, Issue and stale current point coordinates", () => {
     const { input, points, source } = fixture();
     expect(() => previewManualRevision({ ...input, imageSha256: "c".repeat(64) })).toThrow();

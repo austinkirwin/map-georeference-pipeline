@@ -472,6 +472,29 @@ h2 {
   box-shadow: 0 1px 4px #0008;
 }
 
+.ai-finding-pin {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.2rem;
+  border: 2px solid white;
+  border-radius: 0.35rem;
+  background: #614397;
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 4px #0008;
+}
+
+.ai-finding-pin[aria-pressed="true"] {
+  outline: 3px solid #31165f;
+  z-index: 4;
+}
+
 .suggestion-editor {
   position: absolute;
   z-index: 4;
@@ -772,6 +795,36 @@ h2 {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 0.8rem;
+}
+
+.overlay-ai-findings {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #c4ceca;
+}
+
+.overlay-ai-list {
+  max-height: 18rem;
+}
+
+.ai-finding-item[aria-pressed="true"] {
+  border-color: #614397;
+  box-shadow: 0 0 0 2px #61439733;
+}
+
+.ai-finding-number {
+  display: inline-flex;
+  flex: 0 0 1.8rem;
+  justify-content: center;
+  align-items: center;
+  height: 1.8rem;
+  border-radius: 0.35rem;
+  background: #614397;
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
 }
 
 .historic-extent-button {

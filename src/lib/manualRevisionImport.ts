@@ -254,6 +254,7 @@ export function previewManualRevision(input: ManualRevisionInput) {
       .filter((point) => point.aiNote)
       .map((point) => ({ id: point.id, text: point.aiNote! })),
     note: validated.aiNote,
+    findings: validated.findings ?? [],
     analysis: analyzeGeoreference(
       candidatePoints,
       project.historicMap.widthPx,

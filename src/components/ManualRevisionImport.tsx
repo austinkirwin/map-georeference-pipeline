@@ -6,11 +6,16 @@ import {
   type ManualRevisionContext
 } from "../lib/manualRevisionImport";
 import { readRevisionImage } from "../lib/revisionImage";
+import type { RevisionFinding } from "../lib/reviewRevision";
+import { readReviewToken } from "../lib/githubReview";
+import { loadIssueRevision } from "../lib/issueRevisionLoader";
+import { issueReviewMatches, type LoadedIssueReview } from "../lib/issueRevisionBinding";
 
 const MAX_JSON_BYTES = 1024 * 1024;
 
 export interface ManualRevisionApply extends ManualRevisionContext {
   candidatePoints: GroundControlPoint[];
+  findings: RevisionFinding[];
   image: Blob;
 }
 
@@ -49,6 +54,8 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [freshSession, setFreshSession] = useState(false);
+  const [loadedFromIssue, setLoadedFromIssue] = useState<LoadedIssueReview>();
+  const repository = import.meta.env.VITE_GITHUB_REPOSITORY;
   const snapshot = JSON.stringify(points);
   const context: ManualRevisionContext = {
     projectId: project.id,
@@ -59,9 +66,68 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
     pointSnapshot: snapshot
   };
   const stale = !!preview && !revisionContextMatches(preview, context);
+  const loadedContextMatches = issueReviewMatches(loadedFromIssue, {
+    mapId: project.id,
+    issueNumber,
+    imageUrl: project.historicMap.rawImageUrl
+  });
+
+  async function loadFromIssue() {
+    if (!repository || !issueNumber || disabled || busy) return;
+    let token: string | undefined;
+    try {
+      token = readReviewToken(window.localStorage);
+    } catch {
+      setMessage("Browser token storage is unavailable.");
+      return;
+    }
+    if (!token) {
+      setMessage(
+        "Save your GitHub token in Share point data before loading a review from an Issue."
+      );
+      return;
+    }
+    const requested = { mapId: project.id, issueNumber, imageUrl: project.historicMap.rawImageUrl };
+    setPreview(undefined);
+    setSource(undefined);
+    setRevision(undefined);
+    setLoadedFromIssue(undefined);
+    setBusy(true);
+    setMessage("Loading the follow-up and source review data from GitHub…");
+    try {
+      const files = await loadIssueRevision({
+        repository,
+        mapId: requested.mapId,
+        issueNumber: requested.issueNumber,
+        token
+      });
+      setSource(
+        new File([Uint8Array.from(files.sourceBytes).buffer], "source-review.json", {
+          type: "application/json"
+        })
+      );
+      setRevision(
+        new File([Uint8Array.from(files.revisionBytes).buffer], "ai-revision.json", {
+          type: "application/json"
+        })
+      );
+      setLoadedFromIssue({ ...requested, sourceIssueNumber: files.sourceIssueNumber });
+      setMessage(
+        "Review files loaded. Verify the source Issue, then preview the draft. For an empty point set, select the fresh-review option first."
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The Issue review could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function inspect() {
     if (!source || !revision || disabled || busy) return;
+    if (!loadedContextMatches) {
+      setMessage("The map or Issue changed. Load the review from the current Issue again.");
+      return;
+    }
     setPreview(undefined);
     setBusy(true);
     setMessage("Checking the submitted draft, revision and review image…");
@@ -80,7 +146,7 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
         imageSha256: image.sha256,
         revision: revisionFile.data,
         project,
-        issueNumber,
+        issueNumber: loadedFromIssue?.sourceIssueNumber ?? issueNumber,
         currentPoints: points,
         freshSession
       });
@@ -116,8 +182,28 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
       <p className="panel-note">
         Select the exact review submission JSON and proposed revision JSON. The image must match.
         Normally the source Issue and current points must match too. Applying changes keeps
-        fit/check roles; a human must verify them.
+        fit/check roles; a human must verify them. Any AI findings appear on the overlay for this
+        page session after applying the draft.
       </p>
+      <button
+        type="button"
+        className="text-button"
+        disabled={!repository || !issueNumber || disabled || busy}
+        onClick={() => void loadFromIssue()}
+      >
+        Load review from this Issue
+      </button>
+      <p className="panel-note">
+        Uses your saved GitHub token to read this follow-up Issue and its source Issue. Check that
+        the Issues are related; the data remains an unapproved draft. If either Issue lacks its
+        matching review data, select the original and revision JSON files below instead.
+      </p>
+      {loadedFromIssue ? (
+        <p className="panel-note">
+          Source Issue #{loadedFromIssue.sourceIssueNumber}; current Issue #{issueNumber}. Their
+          relationship must be verified by a human.
+        </p>
+      ) : null}
       <label className="field-label">
         <input
           type="checkbox"
@@ -146,6 +232,7 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
           disabled={busy}
           onChange={(event) => {
             setSource(event.currentTarget.files?.[0]);
+            setLoadedFromIssue(undefined);
             setPreview(undefined);
           }}
         />
@@ -158,6 +245,7 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
           disabled={busy}
           onChange={(event) => {
             setRevision(event.currentTarget.files?.[0]);
+            setLoadedFromIssue(undefined);
             setPreview(undefined);
           }}
         />
@@ -185,7 +273,8 @@ export function ManualRevisionImport({ project, issueNumber, points, disabled, o
           ) : null}
           <p>
             {preview.changedCount} changed point pairs; {preview.omittedPointIds.length} omitted
-            points stay unchanged.
+            points stay unchanged. {preview.findings.length} AI findings will be available in the
+            overlay.
           </p>
           <p className="panel-note">
             Fit RMSE: {preview.analysis.fitRmseMeters?.toFixed(1) ?? "not fitted"} m · Independent
