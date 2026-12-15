@@ -36,7 +36,7 @@ authoritative zoning determinations.
    independent check roles, then select **Done — review overlay**. Inspect the
    provisional overlay, residuals, and coverage; return to **Side-by-side
    edit** to make corrections. Add suggestion pins in overlay review.
-4. In **Prepare a review round**, enter the Issue number and round. Select
+4. Open **Share point data**. In **Prepare a review round**, enter the Issue number and round. Select
    **Download review submission JSON** if you want a local copy. While the
    Issue is open, select **Submit review to Issue** with a repository-scoped
    GitHub token. This saves a readable summary and exact versioned submission
@@ -60,13 +60,13 @@ authoritative zoning determinations.
    The follow-up Issue body is generated locally and must be reviewed and
    posted; it contains a machine-readable revision but not the historic image
    or an automatically displayed overlay.
-7. In the picker, use **Preview a proposed point revision**. A reviewer can
-   load a compatible follow-up from its Issue with a saved GitHub token, or
-   select the original submission and revision JSON files manually. Review
-   the changes and QA before explicitly applying them as a draft. A fresh
-   follow-up session can import
-   into an empty point set using **Start a fresh review from these files**;
-   verify the connection between the Issues yourself. See
+7. Open the follow-up Issue's picker link. The picker tries to load and preview
+   its structured review automatically. Public Issues need no token; private
+   Issues require a saved token with access. If automatic loading fails, use
+   **Preview a proposed point revision** to retry or select the original
+   submission and revision JSON files manually. Review the changes and QA
+   before explicitly applying them as a draft, and verify the relationship
+   between the Issues yourself. See
    [Manual Codex review queue](docs/manual-codex-review.md) and
    [Prepare a follow-up review Issue](docs/revision-issue-draft.md).
 8. A human reviews the evidence, fit/check results, and uncertainty. Prepare a
@@ -122,7 +122,7 @@ Their residuals test how well the transform predicts landmarks it did not use,
 so the same landmark must not serve as both a fit point and a check point.
 
 Fit and check points each have their own number sequence. The numbers and
-colors match between the historic map, modern map and control-point list.
+colors match between the historic map, modern map and comparison list.
 Temporarily excluding a point does not renumber the others. A point being
 moved is highlighted until its position is updated or the move is canceled.
 
@@ -154,22 +154,27 @@ Use the historic-map controls to select **Place points** before clicking a
 landmark. Select **Move around** to scroll-zoom around the cursor and
 click-drag the historic scan without creating a point. The zoom only changes
 the view; stored historic coordinates remain in the map's native pixel space.
+When using a mouse or other hovering pointer, the readout beside the cursor
+shows the original image's x, y pixel coordinates, including while zoomed or
+panned. The top-left pixel is the origin.
 Keyboard users can focus the scan in **Move around** mode and pan with the
 arrow keys; hold Shift for a larger move.
 
 To correct an existing pair in the side-by-side editor, select or drag its
 numbered marker on either map. Its counterpart is highlighted on the other
 map. A selected historic marker can also be nudged with the arrow keys; hold
-Shift for a larger move. The **Selected landmark** controls below the maps
-offer a point list, fit/check inclusion and **Move historic by click** / **Move
-modern by click** alternatives. Select **Cancel move** to leave a pending move
+Shift for a larger move. The controls below the maps appear when a marker is
+selected and offer fit/check inclusion and **Move historic by click** / **Move
+modern by click** alternatives. Select an excluded marker on the historic map
+to include it again. Select **Cancel move** to leave a pending move
 unchanged. The other side and the fit/check role stay the same; QA and the
 provisional fit update after a move. Recheck the landmark and its source after
 changing its position.
 
 When **Place points** is selected, choose the next point's fit or independent
 check role in the historic-map controls. The Kentwood review copy includes a
-precomputed, AI-assisted list of possible landmarks from a visual scan; those
+precomputed, AI-assisted list of possible landmarks to the left of the maps
+(above them on smaller screens) from a visual scan; those
 suggestions and their modern counterparts require human verification and are
 not added as control points. Other maps are not automatically scanned.
 
@@ -181,7 +186,8 @@ or pan. Check the fit with independent points before relying on it.
 
 The default OpenFreeMap vector reference can also provide nearby road names and
 possible geometric crossings for a review submission. Zoom in on the modern
-map and center each point until the map finishes loading; the sharing panel
+map and center each point until the map finishes loading; the **Share point
+data** popup
 shows how many points have candidate data. The submission includes up to three
 roads and three crossings for each of up to 20 captured points and marks the
 others unavailable. Moving a modern point invalidates its previous capture.
@@ -212,13 +218,15 @@ them. Local review-image pins last only for the current page session. Recheck
 pin locations if a source image is replaced; a matching URL and image size do
 not prove the image is unchanged.
 
-After a verified AI revision is applied as a draft, **AI review findings**
-appear separately in the overlay sidebar. Purple markers show findings tied
+After the picker verifies a structured AI review, an unchanged revision whose
+source points match the current points can show its findings automatically.
+Otherwise, review and explicitly apply the draft points before opening the
+overlay. **AI review findings** appear in its sidebar. Purple markers show findings tied
 to a point or historic-image location; map-wide findings have no marker.
 Selecting a finding centers the map on its location. Point markers follow the
 current point, but the finding text describes the imported review and can
 become stale after edits. Findings are unapproved and last for the Page
-session; load the review again after a reload. The revision must contain
+session; the picker attempts to reload the review on a new visit. The revision must contain
 structured findings; ordinary prose is not automatically converted to pins.
 
 In overlay review, **Download overlay PNG** saves the currently visible map,

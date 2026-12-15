@@ -15,6 +15,8 @@ import type {
 } from "../domain/types";
 import { controlPointNumbers } from "../lib/controlPointNumbers";
 import { historicPixelAfterDrag, releaseHistoricMarkerCapture } from "../lib/historicPointDrag";
+import { historicPixelAtCursor } from "../lib/historicCursor";
+import "./HistoricCursor.css";
 
 const minimumHistoricZoom = 1;
 const maximumHistoricZoom = 4;
@@ -91,6 +93,9 @@ export function HistoricMapPane({
 }: HistoricMapPaneProps) {
   const [zoom, setZoom] = useState(minimumHistoricZoom);
   const [isPanning, setIsPanning] = useState(false);
+  const [cursorReadout, setCursorReadout] = useState<
+    { pixel: HistoricPixel; left: number; top: number } | undefined
+  >();
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const markerDragRef = useRef<MarkerDragState | undefined>(undefined);
@@ -138,6 +143,7 @@ export function HistoricMapPane({
     zoomRef.current = minimumHistoricZoom;
     setZoom(minimumHistoricZoom);
     setIsPanning(false);
+    setCursorReadout(undefined);
     const stage = stageRef.current;
     if (stage) {
       stage.scrollLeft = 0;
@@ -337,6 +343,7 @@ export function HistoricMapPane({
     if (next === zoomRef.current) {
       return;
     }
+    setCursorReadout(undefined);
 
     const stage = stageRef.current;
     if (stage && !anchor) {
@@ -379,6 +386,40 @@ export function HistoricMapPane({
     };
     setIsPanning(true);
     event.preventDefault();
+  }
+
+  function updateCursorReadout(event: PointerEvent<HTMLDivElement>) {
+    // A touch has no hovering cursor. Hide the readout while the image moves.
+    if (event.pointerType === "touch" || panStateRef.current) {
+      setCursorReadout(undefined);
+      return;
+    }
+    const image = imageRef.current;
+    const stage = event.currentTarget.getBoundingClientRect();
+    if (
+      !image ||
+      event.clientX < stage.left ||
+      event.clientX > stage.right ||
+      event.clientY < stage.top ||
+      event.clientY > stage.bottom
+    ) {
+      setCursorReadout(undefined);
+      return;
+    }
+    const pixel = historicPixelAtCursor(
+      { x: event.clientX, y: event.clientY },
+      image.getBoundingClientRect(),
+      { width: map.widthPx, height: map.heightPx }
+    );
+    setCursorReadout(
+      pixel
+        ? {
+            pixel,
+            left: Math.max(0, Math.min(event.clientX + 14, window.innerWidth - 130)),
+            top: Math.max(0, Math.min(event.clientY + 18, window.innerHeight - 28))
+          }
+        : undefined
+    );
   }
 
   function handleStagePointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -451,10 +492,12 @@ export function HistoricMapPane({
       default:
         return;
     }
+    setCursorReadout(undefined);
     event.preventDefault();
   }
 
   function resetHistoricView() {
+    setCursorReadout(undefined);
     const stage = stageRef.current;
     if (zoomRef.current === minimumHistoricZoom) {
       if (stage) {
@@ -483,6 +526,7 @@ export function HistoricMapPane({
         {interactionMode === "place"
           ? "Place-points mode: scroll to zoom, then click a durable landmark and choose its counterpart on the modern map. Drag an existing marker to move it."
           : "Move-around mode: scroll to zoom and drag the map to pan. Drag an existing marker to move it. Switch to Place points to add a landmark."}
+        {" Hover over the scan to see its original pixel coordinates (x, y)."}
       </p>
       <div className="historic-map-toolbar">
         <div className="historic-map-mode-control">
@@ -588,8 +632,11 @@ export function HistoricMapPane({
         }
         onPointerCancel={finishStagePan}
         onPointerDown={handleStagePointerDown}
+        onPointerMoveCapture={updateCursorReadout}
+        onPointerLeave={() => setCursorReadout(undefined)}
         onPointerMove={handleStagePointerMove}
         onPointerUp={finishStagePan}
+        onScroll={() => setCursorReadout(undefined)}
         onKeyDown={handleStageKeyDown}
         ref={stageRef}
         role="region"
@@ -666,6 +713,15 @@ export function HistoricMapPane({
           ) : null}
         </div>
       </div>
+      {cursorReadout ? (
+        <span
+          aria-hidden="true"
+          className="historic-cursor-readout"
+          style={{ left: cursorReadout.left, top: cursorReadout.top }}
+        >
+          x: {cursorReadout.pixel.x}, y: {cursorReadout.pixel.y}
+        </span>
+      ) : null}
       <div className="historic-map-footer">
         <div className="historic-map-key" aria-label="Control point roles">
           <span>

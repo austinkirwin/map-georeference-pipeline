@@ -185,20 +185,26 @@ become map markers, so put each location-specific finding in this array.
 
 In the picker, open the map and follow-up Issue. If that Issue contains the
 machine-readable revision and its source Issue still contains the exact
-submission, save a GitHub token and select **Load review from this Issue**;
-otherwise select the original submission and revision files manually. Preview
-the proposed changes and recalculated QA. Applying the revision explicitly replaces the
+submission, the picker attempts to load and preview it automatically. Public
+Issues do not require a token; private Issues require a saved GitHub token with
+access to both Issues. If needed, select **Load review from this Issue** to retry,
+or select the original submission and revision files manually. Preview the
+proposed changes and recalculated QA. Applying the revision explicitly replaces the
 current points **as a draft**; it does not approve them or submit anything.
-For a follow-up Issue in a fresh session with no current points, explicitly
-select **Start a fresh review from these files** and enter the new Issue number.
+For a follow-up Issue in a fresh session with no current points, the automatic
+preview can reconstruct them; apply the draft explicitly before using them.
+For a manual import, select **Start a fresh review from these files** and enter
+the new Issue number.
 Verify the relationship between the source and follow-up Issues yourself; the
 picker cannot establish it. The original submission's suggestion pins are not
 restored, so consult the source Issue or submission for those comments.
-After applying a draft, open overlay review to see AI findings in the sidebar
+When the validated revision makes no point changes and its source matches the
+current points, its findings can appear without applying the draft. Otherwise,
+apply the draft first. Open overlay review to see AI findings in the sidebar
 and purple markers. Point-target markers follow the current point, while the
 finding text describes the imported review and may become stale after edits.
-Findings last for the current Page session; load the verified review again
-after a reload. The historic image is still required separately when not
+Findings last for the current Page session; the picker tries to reload the
+review on a new visit. The historic image is still required separately when not
 available as a repository review copy.
 The picker verifies the image bytes it fetches for the pinned display against
 the submission checksum, but this does not prove those bytes were the ones

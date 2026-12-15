@@ -180,6 +180,33 @@ h2 {
   align-items: start;
 }
 
+.edit-workspace.has-suggestions {
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+}
+
+.editor-main {
+  min-width: 0;
+}
+
+.landmark-suggestions summary {
+  cursor: pointer;
+  color: #315b57;
+  font-weight: 800;
+}
+
+.landmark-suggestions p,
+.landmark-suggestions li {
+  color: #405c59;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.landmark-suggestions ul {
+  display: grid;
+  gap: 0.8rem;
+  padding-left: 1.1rem;
+}
+
 .edit-sidebar {
   display: grid;
   gap: 1rem;
@@ -1425,7 +1452,7 @@ td small {
 }
 
 @media (max-width: 1220px) {
-  .edit-workspace {
+  .edit-workspace.has-suggestions {
     grid-template-columns: 1fr;
   }
 

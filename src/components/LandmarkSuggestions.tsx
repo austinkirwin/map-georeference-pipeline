@@ -11,7 +11,7 @@ export function LandmarkSuggestions({ mapId }: LandmarkSuggestionsProps) {
   }
 
   return (
-    <details className="panel landmark-suggestions">
+    <details className="panel landmark-suggestions" open>
       <summary>Preliminary landmark suggestions ({suggestions.length})</summary>
       <p>
         These AI-assisted suggestions come from an initial visual inspection of this Kentwood scan.

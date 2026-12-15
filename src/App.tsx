@@ -5,10 +5,12 @@ import { ManualRevisionImport, type ManualRevisionApply } from "./components/Man
 import { ModernMapPane } from "./components/ModernMapPane";
 import { PointComparisonPanel } from "./components/PointComparisonPanel";
 import { PointDataDownload } from "./components/PointDataDownload";
+import { PointDataDialog } from "./components/PointDataDialog";
 import { PrivateReviewLauncher } from "./components/PrivateReviewLauncher";
 import { QaPanel } from "./components/QaPanel";
 import { ResearchFinding } from "./components/ResearchFinding";
 import { SelectedPointControls } from "./components/SelectedPointControls";
+import { landmarkSuggestionsFor } from "./data/landmarkSuggestions";
 import { demoProject } from "./data/demoProject";
 import type {
   ControlPointRole,
@@ -138,6 +140,24 @@ export default function App() {
     );
   }, [roadCaptureContext]);
   const aiFindings = aiFindingState?.context === roadCaptureContext ? aiFindingState.findings : [];
+  // Async review loads must still match the map and points visible now.
+  const revisionContextNow = {
+    context: {
+      projectId: activeProject.id,
+      imageUrl: displayProject.historicMap.rawImageUrl,
+      widthPx: activeProject.historicMap.widthPx,
+      heightPx: activeProject.historicMap.heightPx,
+      issueNumber: activeIssueNumber,
+      pointSnapshot: JSON.stringify(controlPoints)
+    },
+    roadCaptureContext,
+    disabled:
+      mapLoadState !== "ready" ||
+      hydratedProjectId !== activeProject.id ||
+      Boolean(pendingHistoricPoint || movingPoint || editingSuggestion)
+  };
+  const revisionCurrent = useRef(revisionContextNow);
+  revisionCurrent.current = revisionContextNow;
   const handleRoadCandidateCapture = useCallback(
     (capture: RoadCandidateCapture, sourceContext: string) => {
       setRoadCaptureState((previous) => {
@@ -675,37 +695,11 @@ export default function App() {
     return true;
   }
 
-  const workspaceInformation = (
-    <section className="workspace-information" aria-label="Review information">
-      <details className="panel workflow-panel">
-        <summary>Human review workflow</summary>
-        <ol className="workflow-list">
-          <li className={mode === "edit" ? "active" : ""}>Pair durable landmarks</li>
-          <li className={mode === "review" ? "active" : ""}>Inspect provisional overlay</li>
-          <li>Build with fit points; validate with independent checks</li>
-          <li>Publish a reproducible artifact</li>
-        </ol>
-      </details>
-
-      <details className="panel layers-panel">
-        <summary>Reference layers</summary>
-        <ul className="layer-list">
-          {activeProject.referenceLayers.map((layer) => (
-            <li key={layer.id}>
-              <span className={"layer-dot " + layer.status} />
-              <span>
-                <strong>{layer.name}</strong>
-                <small>
-                  {layer.authority === "authoritative" ? "Authoritative" : "Reference only"}
-                </small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </details>
-      <LandmarkSuggestions mapId={activeProject.id} />
-    </section>
-  );
+  function showMatchingFindings(value: ManualRevisionApply) {
+    const current = revisionCurrent.current;
+    if (current.disabled || !revisionContextMatches(value, current.context)) return;
+    setAiFindingState({ context: current.roadCaptureContext, findings: value.findings });
+  }
 
   return (
     <main className="app-shell">
@@ -793,101 +787,120 @@ export default function App() {
         </section>
       ) : null}
 
-      {workspaceInformation}
-
       <ManualRevisionImport
+        key={JSON.stringify([
+          activeProject.id,
+          activeIssueNumber,
+          activeProject.historicMap.rawImageUrl
+        ])}
         project={displayProject}
         issueNumber={activeIssueNumber}
         points={controlPoints}
         disabled={
           mapLoadState !== "ready" ||
+          hydratedProjectId !== activeProject.id ||
           Boolean(pendingHistoricPoint || movingPoint || editingSuggestion)
         }
         onApply={applyManualRevision}
+        onMatchingFindings={showMatchingFindings}
       />
 
       {mode === "edit" ? (
         <section className="workbench" aria-label="Side-by-side georeferencing editor">
-          <div className="edit-workspace">
-            <div className="map-pair">
-              <HistoricMapPane
-                key={suggestionIdentity}
-                controlPoints={controlPoints}
-                interactionMode={historicInteractionMode}
-                map={displayProject.historicMap}
-                movingPointId={movingPoint?.id}
-                selectedPointId={selectedEditId}
-                onSelectPoint={setSelectedEditId}
-                onMovePoint={handleDirectHistoricMove}
-                pointDragEnabled={
-                  !pendingHistoricPoint &&
-                  !movingPoint &&
-                  mapLoadState !== "loading" &&
-                  mapLoadState !== "error"
+          <div
+            className={
+              landmarkSuggestionsFor(activeProject.id).length
+                ? "edit-workspace has-suggestions"
+                : "edit-workspace"
+            }
+          >
+            {landmarkSuggestionsFor(activeProject.id).length ? (
+              <aside aria-label="Preliminary landmark suggestions">
+                <LandmarkSuggestions mapId={activeProject.id} />
+              </aside>
+            ) : null}
+            <div className="editor-main">
+              <div className="map-pair">
+                <HistoricMapPane
+                  key={suggestionIdentity}
+                  controlPoints={controlPoints}
+                  interactionMode={historicInteractionMode}
+                  map={displayProject.historicMap}
+                  movingPointId={movingPoint?.id}
+                  selectedPointId={selectedEditId}
+                  onSelectPoint={setSelectedEditId}
+                  onMovePoint={handleDirectHistoricMove}
+                  pointDragEnabled={
+                    !pendingHistoricPoint &&
+                    !movingPoint &&
+                    mapLoadState !== "loading" &&
+                    mapLoadState !== "error"
+                  }
+                  nextPointRole={nextPointRole}
+                  onClearPoints={resetCurrentProject}
+                  onInteractionModeChange={setHistoricMapInteractionMode}
+                  onPick={handleHistoricPick}
+                  onPointRoleChange={setNextPointRole}
+                  pendingPoint={pendingHistoricPoint}
+                />
+                <ModernMapPane
+                  controlPoints={controlPoints}
+                  mapId={activeProject.id}
+                  roadCaptureContext={roadCaptureContext}
+                  onRoadCandidateCapture={handleRoadCandidateCapture}
+                  movingPointId={movingPoint?.id}
+                  selectedPointId={selectedEditId}
+                  onSelectPoint={setSelectedEditId}
+                  onMovePoint={handleDirectModernMove}
+                  pointDragEnabled={
+                    !pendingHistoricPoint &&
+                    !movingPoint &&
+                    mapLoadState !== "loading" &&
+                    mapLoadState !== "error"
+                  }
+                  toolbarContent={<QaPanel analysis={analysis} compact />}
+                  historicHeight={activeProject.historicMap.heightPx}
+                  historicImageUrl={displayProject.historicMap.rawImageUrl}
+                  historicTransform={analysis.transform}
+                  historicWidth={activeProject.historicMap.widthPx}
+                  initialView={activeProject.modernMapView}
+                  onPick={handleModernPick}
+                  overlayCorners={overlayCorners}
+                  overlayOpacity={overlayOpacity}
+                  overlayStyle={overlayStyle}
+                  showOverlay={false}
+                  viewportAspectRatio={historicViewportAspectRatio}
+                />
+              </div>
+              <SelectedPointControls
+                points={controlPoints}
+                selectedId={selectedEditId}
+                movingPoint={movingPoint}
+                disabled={
+                  Boolean(pendingHistoricPoint) ||
+                  mapLoadState === "loading" ||
+                  mapLoadState === "error"
                 }
-                nextPointRole={nextPointRole}
-                onClearPoints={resetCurrentProject}
-                onInteractionModeChange={setHistoricMapInteractionMode}
-                onPick={handleHistoricPick}
-                onPointRoleChange={setNextPointRole}
-                pendingPoint={pendingHistoricPoint}
+                onToggle={toggleControlPoint}
+                onMove={startPointMove}
+                onCancelMove={cancelPointMove}
               />
-              <ModernMapPane
-                controlPoints={controlPoints}
-                mapId={activeProject.id}
-                roadCaptureContext={roadCaptureContext}
-                onRoadCandidateCapture={handleRoadCandidateCapture}
-                movingPointId={movingPoint?.id}
-                selectedPointId={selectedEditId}
-                onSelectPoint={setSelectedEditId}
-                onMovePoint={handleDirectModernMove}
-                pointDragEnabled={
-                  !pendingHistoricPoint &&
-                  !movingPoint &&
-                  mapLoadState !== "loading" &&
-                  mapLoadState !== "error"
-                }
-                toolbarContent={<QaPanel analysis={analysis} compact />}
-                historicHeight={activeProject.historicMap.heightPx}
-                historicImageUrl={displayProject.historicMap.rawImageUrl}
-                historicTransform={analysis.transform}
-                historicWidth={activeProject.historicMap.widthPx}
-                initialView={activeProject.modernMapView}
-                onPick={handleModernPick}
-                overlayCorners={overlayCorners}
-                overlayOpacity={overlayOpacity}
-                overlayStyle={overlayStyle}
-                showOverlay={false}
-                viewportAspectRatio={historicViewportAspectRatio}
-              />
+              <PointDataDialog>
+                <PointDataDownload
+                  project={displayProject}
+                  roadCandidateCaptures={roadCandidateCaptures}
+                  suggestionPins={suggestionPins}
+                  hasPendingSuggestion={Boolean(editingSuggestion)}
+                  controlPoints={controlPoints}
+                  analysis={analysis}
+                  issueNumber={activeIssueNumber}
+                  localReviewActive={localReviewActive}
+                  disabled={mapLoadState === "loading" || mapLoadState === "error"}
+                  hasPendingPoint={Boolean(pendingHistoricPoint)}
+                  isMovePending={Boolean(movingPoint)}
+                />
+              </PointDataDialog>
             </div>
-            <SelectedPointControls
-              points={controlPoints}
-              selectedId={selectedEditId}
-              movingPoint={movingPoint}
-              disabled={
-                Boolean(pendingHistoricPoint) ||
-                mapLoadState === "loading" ||
-                mapLoadState === "error"
-              }
-              onSelect={setSelectedEditId}
-              onToggle={toggleControlPoint}
-              onMove={startPointMove}
-              onCancelMove={cancelPointMove}
-            />
-            <PointDataDownload
-              project={displayProject}
-              roadCandidateCaptures={roadCandidateCaptures}
-              suggestionPins={suggestionPins}
-              hasPendingSuggestion={Boolean(editingSuggestion)}
-              controlPoints={controlPoints}
-              analysis={analysis}
-              issueNumber={activeIssueNumber}
-              localReviewActive={localReviewActive}
-              disabled={mapLoadState === "loading" || mapLoadState === "error"}
-              hasPendingPoint={Boolean(pendingHistoricPoint)}
-              isMovePending={Boolean(movingPoint)}
-            />
           </div>
           <div className="review-action">
             <p>
@@ -947,19 +960,21 @@ export default function App() {
             aria-label="Quality assurance and sharing"
           >
             <QaPanel analysis={analysis} />
-            <PointDataDownload
-              project={displayProject}
-              roadCandidateCaptures={roadCandidateCaptures}
-              suggestionPins={suggestionPins}
-              hasPendingSuggestion={Boolean(editingSuggestion)}
-              controlPoints={controlPoints}
-              analysis={analysis}
-              issueNumber={activeIssueNumber}
-              localReviewActive={localReviewActive}
-              disabled={mapLoadState === "loading" || mapLoadState === "error"}
-              hasPendingPoint={Boolean(pendingHistoricPoint)}
-              isMovePending={Boolean(movingPoint)}
-            />
+            <PointDataDialog>
+              <PointDataDownload
+                project={displayProject}
+                roadCandidateCaptures={roadCandidateCaptures}
+                suggestionPins={suggestionPins}
+                hasPendingSuggestion={Boolean(editingSuggestion)}
+                controlPoints={controlPoints}
+                analysis={analysis}
+                issueNumber={activeIssueNumber}
+                localReviewActive={localReviewActive}
+                disabled={mapLoadState === "loading" || mapLoadState === "error"}
+                hasPendingPoint={Boolean(pendingHistoricPoint)}
+                isMovePending={Boolean(movingPoint)}
+              />
+            </PointDataDialog>
           </aside>
         </section>
       ) : (
@@ -1054,19 +1069,21 @@ export default function App() {
               </button>
             </section>
             <QaPanel analysis={analysis} />
-            <PointDataDownload
-              project={displayProject}
-              roadCandidateCaptures={roadCandidateCaptures}
-              suggestionPins={suggestionPins}
-              hasPendingSuggestion={Boolean(editingSuggestion)}
-              controlPoints={controlPoints}
-              analysis={analysis}
-              issueNumber={activeIssueNumber}
-              localReviewActive={localReviewActive}
-              disabled={mapLoadState === "loading" || mapLoadState === "error"}
-              hasPendingPoint={Boolean(pendingHistoricPoint)}
-              isMovePending={Boolean(movingPoint)}
-            />
+            <PointDataDialog>
+              <PointDataDownload
+                project={displayProject}
+                roadCandidateCaptures={roadCandidateCaptures}
+                suggestionPins={suggestionPins}
+                hasPendingSuggestion={Boolean(editingSuggestion)}
+                controlPoints={controlPoints}
+                analysis={analysis}
+                issueNumber={activeIssueNumber}
+                localReviewActive={localReviewActive}
+                disabled={mapLoadState === "loading" || mapLoadState === "error"}
+                hasPendingPoint={Boolean(pendingHistoricPoint)}
+                isMovePending={Boolean(movingPoint)}
+              />
+            </PointDataDialog>
           </aside>
         </section>
       )}

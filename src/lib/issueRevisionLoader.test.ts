@@ -8,6 +8,11 @@ const request: IssueRevisionRequest = {
   issueNumber: 20,
   token
 };
+const publicRequest: IssueRevisionRequest = {
+  repository: request.repository,
+  mapId: request.mapId,
+  issueNumber: request.issueNumber
+};
 const encoder = new TextEncoder();
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
 const b64 = (value: string) => btoa(String.fromCharCode(...encoder.encode(value)));
@@ -79,6 +84,33 @@ function stub(...responses: Response[]) {
 }
 
 describe("loading a follow-up review from GitHub", () => {
+  it("loads a public review without transmitting an authorization header", async () => {
+    const data = await fixture();
+    const fake = stub(Response.json(data.followup), Response.json(data.original));
+    const loaded = await loadIssueRevision(publicRequest, fake);
+    expect(text(loaded.revisionBytes)).toBe(data.revision);
+    expect(fake).toHaveBeenCalledTimes(2);
+    expect(
+      fake.mock.calls.every(
+        ([, options]) => !("Authorization" in (options?.headers as Record<string, string>))
+      )
+    ).toBe(true);
+  });
+
+  it("reports an inaccessible private issue without exposing a provider response", async () => {
+    const fake = stub(new Response("sensitive details", { status: 404 }));
+    await expect(loadIssueRevision(publicRequest, fake)).rejects.toThrow(
+      "GitHub could not provide the requested Issue"
+    );
+    expect(fake).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an invalid supplied token instead of silently omitting it", async () => {
+    const fake = stub();
+    await expect(loadIssueRevision({ ...request, token: "bad" }, fake)).rejects.toThrow();
+    expect(fake).not.toHaveBeenCalled();
+  });
+
   it("retrieves exact UTF-8 JSON bytes from a closed source Issue using fixed GET requests", async () => {
     const data = await fixture();
     const fake = stub(Response.json(data.followup), Response.json(data.original));

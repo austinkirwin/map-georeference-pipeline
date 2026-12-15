@@ -1,0 +1,25 @@
+.point-data-dialog-launcher {
+  margin-top: 0.8rem;
+}
+
+.point-data-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: min(85vh, 52rem);
+  padding: 1rem;
+  overflow: auto;
+  color: #173535;
+  background: #fcfcf8;
+  border: 1px solid #c3d2cf;
+  border-radius: 0.65rem;
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 25%);
+}
+
+.point-data-dialog::backdrop {
+  background: rgb(12 32 32 / 55%);
+}
+
+.point-data-dialog-close-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}

@@ -20,7 +20,7 @@ export interface IssueRevisionRequest {
   repository: string;
   mapId: string;
   issueNumber: number;
-  token: string;
+  token?: string;
 }
 
 export interface IssueRevisionFiles {
@@ -186,11 +186,10 @@ export async function loadIssueRevision(
     !MAP_ID.test(input.mapId) ||
     !Number.isSafeInteger(input.issueNumber) ||
     input.issueNumber < 1 ||
-    typeof input.token !== "string" ||
-    !TOKEN.test(input.token) ||
+    (input.token !== undefined && (typeof input.token !== "string" || !TOKEN.test(input.token))) ||
     typeof fetchImplementation !== "function"
   )
-    throw new Error("Enter a valid repository, map, Issue number, and GitHub token.");
+    throw new Error("Enter a valid repository, map, Issue number, and, if provided, GitHub token.");
   const repositoryUrl = `${API}/repos/${input.repository.split("/").map(encodeURIComponent).join("/")}`;
   async function readIssue(number: number): Promise<string> {
     let issue: unknown;
@@ -199,7 +198,7 @@ export async function loadIssueRevision(
         method: "GET",
         headers: {
           Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${input.token}`,
+          ...(input.token ? { Authorization: `Bearer ${input.token}` } : {}),
           "X-GitHub-Api-Version": "2022-11-28"
         },
         redirect: "error",

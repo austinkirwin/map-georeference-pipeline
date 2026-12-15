@@ -14,7 +14,6 @@ describe("selected landmark controls", () => {
       createElement(SelectedPointControls, {
         points: [check],
         selectedId: check.id,
-        onSelect: vi.fn(),
         onToggle: vi.fn(),
         onMove: vi.fn(),
         onCancelMove: vi.fn()
@@ -25,5 +24,6 @@ describe("selected landmark controls", () => {
     expect(html).toContain("Include independent check");
     expect(html).toContain("Move historic by click");
     expect(html).toContain("Move modern by click");
+    expect(html).not.toContain("<select");
   });
 });
