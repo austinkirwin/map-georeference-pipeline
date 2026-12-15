@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canDisplayMatchingFindings } from "./ManualRevisionImport";
+import { canDisplayMatchingFindings, findingsAtDraftPositions } from "./ManualRevisionImport";
+import { demoProject } from "../data/demoProject";
 
 describe("matching review findings", () => {
   const context = {
@@ -28,5 +29,36 @@ describe("matching review findings", () => {
     expect(
       canDisplayMatchingFindings(preview, { ...context, imageUrl: "/another.png" }, false, false)
     ).toBe(false);
+  });
+});
+
+describe("reviewed draft finding positions", () => {
+  it("anchors point findings to reviewed pixels and preserves map and pixel findings", () => {
+    const point = demoProject.controlPoints[0];
+    const result = findingsAtDraftPositions(
+      [
+        { id: "point", text: "Check this", target: { kind: "point", pointId: point.id } },
+        {
+          id: "area",
+          text: "Check area",
+          target: { kind: "pixel", historicPixel: { x: 20, y: 30 } }
+        },
+        { id: "map", text: "Check map", target: { kind: "map" } }
+      ],
+      [point]
+    );
+    expect(result[0]).toEqual({
+      id: "point",
+      text: "Reviewed draft position; current point may differ. Check this",
+      target: { kind: "pixel", historicPixel: point.historicPixel }
+    });
+    expect(result[1].target).toEqual({ kind: "pixel", historicPixel: { x: 20, y: 30 } });
+    expect(result[2].target).toEqual({ kind: "map" });
+    expect(() =>
+      findingsAtDraftPositions(
+        [{ id: "missing", text: "x", target: { kind: "point", pointId: "missing" } }],
+        [point]
+      )
+    ).toThrow();
   });
 });

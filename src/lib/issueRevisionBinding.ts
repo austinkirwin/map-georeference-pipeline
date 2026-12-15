@@ -4,6 +4,7 @@ export interface LoadedIssueReview {
   issueNumber: number;
   imageUrl: string;
   sourceIssueNumber: number;
+  reviewIssueNumber?: number;
 }
 
 export function issueReviewMatches(

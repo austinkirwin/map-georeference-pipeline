@@ -26,9 +26,28 @@ interface Props {
   disabled: boolean;
   onApply: (value: ManualRevisionApply) => boolean;
   onMatchingFindings?: (value: ManualRevisionApply) => void;
+  onDraftFindings?: (value: ManualRevisionContext & { findings: RevisionFinding[] }) => void;
 }
 
 type Preview = ReturnType<typeof previewManualRevision> & ManualRevisionApply;
+
+/** Pin point findings to the validated draft, never an unrelated current point. */
+export function findingsAtDraftPositions(
+  findings: RevisionFinding[],
+  draftPoints: GroundControlPoint[]
+): RevisionFinding[] {
+  return findings.map((finding) => {
+    if (finding.target.kind !== "point") return finding;
+    const pointId = finding.target.pointId;
+    const point = draftPoints.find((item) => item.id === pointId);
+    if (!point) throw new Error("The reviewed point is unavailable.");
+    return {
+      ...finding,
+      text: "Reviewed draft position; current point may differ. " + finding.text,
+      target: { kind: "pixel", historicPixel: { ...point.historicPixel } }
+    };
+  });
+}
 
 /** Only attach findings to the displayed points when the checked draft is unchanged. */
 export function canDisplayMatchingFindings(
@@ -69,7 +88,8 @@ export function ManualRevisionImport({
   points,
   disabled,
   onApply,
-  onMatchingFindings
+  onMatchingFindings,
+  onDraftFindings
 }: Props) {
   const [source, setSource] = useState<File>();
   const [revision, setRevision] = useState<File>();
@@ -85,6 +105,8 @@ export function ManualRevisionImport({
   current.current = { project, issueNumber, points, disabled, snapshot };
   const onMatchingFindingsRef = useRef(onMatchingFindings);
   onMatchingFindingsRef.current = onMatchingFindings;
+  const onDraftFindingsRef = useRef(onDraftFindings);
+  onDraftFindingsRef.current = onDraftFindings;
   const manualFiles = useRef(false);
   const autoAttempted = useRef(new Set<string>());
   const mounted = useRef(true);
@@ -191,7 +213,8 @@ export function ManualRevisionImport({
         mapId: requested.project.id,
         issueNumber: requestedIssue,
         imageUrl: requested.project.historicMap.rawImageUrl,
-        sourceIssueNumber: files.sourceIssueNumber
+        sourceIssueNumber: files.sourceIssueNumber,
+        reviewIssueNumber: files.reviewIssueNumber
       });
       try {
         const [sourceData, revisionData, image] = await Promise.all([
@@ -203,16 +226,27 @@ export function ManualRevisionImport({
           })
         ]);
         const fresh = requested.points.length === 0;
-        const candidate = previewManualRevision({
+        const sourceFileSha256 = await digest(sourceData.bytes);
+        const common = {
           source: sourceData.data,
-          sourceFileSha256: await digest(sourceData.bytes),
+          sourceFileSha256,
           imageSha256: image.sha256,
           revision: revisionData.data,
           project: requested.project,
-          issueNumber: files.sourceIssueNumber,
-          currentPoints: requested.points,
-          freshSession: fresh
-        });
+          issueNumber: files.sourceIssueNumber
+        };
+        // Independently validate and reconstruct the reviewed draft before
+        // attempting to match it against the user's current working points.
+        const draft = previewManualRevision({ ...common, currentPoints: [], freshSession: true });
+        let candidate: ReturnType<typeof previewManualRevision> | undefined;
+        if (fresh) candidate = draft;
+        else {
+          try {
+            candidate = previewManualRevision({ ...common, currentPoints: requested.points });
+          } catch {
+            // A changed working set must never be overwritten by this import.
+          }
+        }
         if (!matchesRequest()) {
           if (!cancelled && !manualFiles.current)
             setMessage(
@@ -220,29 +254,36 @@ export function ManualRevisionImport({
             );
           return;
         }
-        setFreshSession(fresh);
-        const result = {
-          ...candidate,
+        const checkedContext = {
           projectId: requested.project.id,
           imageUrl: requested.project.historicMap.rawImageUrl,
           widthPx: requested.project.historicMap.widthPx,
           heightPx: requested.project.historicMap.heightPx,
           issueNumber: requestedIssue,
-          pointSnapshot: requested.snapshot,
-          image: image.image
+          pointSnapshot: requested.snapshot
         };
-        setPreview(result);
-        const matching = canDisplayMatchingFindings(
-          result,
-          result,
-          fresh,
-          current.current.disabled
-        );
-        if (matching) onMatchingFindingsRef.current?.(result);
+        if (candidate) {
+          setFreshSession(fresh);
+          const result = { ...candidate, ...checkedContext, image: image.image };
+          setPreview(result);
+          if (canDisplayMatchingFindings(result, result, fresh, current.current.disabled)) {
+            onMatchingFindingsRef.current?.(result);
+            setMessage(
+              "A matching draft review was loaded. Its findings are available in the overlay; verify the source Issue and each finding."
+            );
+            return;
+          }
+        }
+        onDraftFindingsRef.current?.({
+          ...checkedContext,
+          findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints)
+        });
         setMessage(
-          matching
-            ? "A matching draft review was loaded. Its findings are available in the overlay; verify the source Issue and each finding."
-            : "A draft review was loaded. Verify its source Issue and findings, then explicitly apply it to display markers on the overlay."
+          fresh
+            ? "Review findings are loaded at draft positions. The overlay needs a usable fit; inspect the draft and explicitly apply its points to create one."
+            : candidate
+              ? "The review findings are loaded at draft positions. Your points have not changed. The overlay needs a usable fit; verify the source Issue before applying proposed points."
+              : "The review findings are shown at reviewed draft positions. Your current points differ from the submitted review and were not changed."
         );
       } catch {
         if (matchesRequest())
@@ -311,7 +352,11 @@ export function ManualRevisionImport({
           type: "application/json"
         })
       );
-      setLoadedFromIssue({ ...requested, sourceIssueNumber: files.sourceIssueNumber });
+      setLoadedFromIssue({
+        ...requested,
+        sourceIssueNumber: files.sourceIssueNumber,
+        reviewIssueNumber: files.reviewIssueNumber
+      });
       setMessage(
         "Review files loaded. Verify the source Issue, then preview the draft. For an empty point set, select the fresh-review option first."
       );
@@ -343,38 +388,67 @@ export function ManualRevisionImport({
           height: context.heightPx
         })
       ]);
-      const candidate = previewManualRevision({
+      const sourceFileSha256 = await digest(sourceFile.bytes);
+      const sourceIssue = loadedFromIssue?.sourceIssueNumber ?? issueNumber;
+      if (
+        !freshSession &&
+        !loadedFromIssue &&
+        (!sourceFile.data ||
+          typeof sourceFile.data !== "object" ||
+          !("issueNumber" in sourceFile.data) ||
+          sourceFile.data.issueNumber !== sourceIssue)
+      )
+        throw new Error("The submitted draft does not match this Issue.");
+      const common = {
         source: sourceFile.data,
-        sourceFileSha256: await digest(sourceFile.bytes),
+        sourceFileSha256,
         imageSha256: image.sha256,
         revision: revisionFile.data,
         project,
-        issueNumber: loadedFromIssue?.sourceIssueNumber ?? issueNumber,
-        currentPoints: points,
-        freshSession
-      });
+        issueNumber: sourceIssue
+      };
+      const draft = previewManualRevision({ ...common, currentPoints: [], freshSession: true });
+      let candidate: ReturnType<typeof previewManualRevision> | undefined;
+      try {
+        candidate = previewManualRevision({ ...common, currentPoints: points, freshSession });
+      } catch {
+        // The checked draft may be shown without replacing mismatched points.
+      }
       if (!mounted.current) return;
-      const result = { ...candidate, ...context, image: image.image };
-      setPreview(result);
       const latest = current.current;
-      if (
-        canDisplayMatchingFindings(
-          result,
-          {
-            projectId: latest.project.id,
-            imageUrl: latest.project.historicMap.rawImageUrl,
-            widthPx: latest.project.historicMap.widthPx,
-            heightPx: latest.project.historicMap.heightPx,
-            issueNumber: latest.issueNumber,
-            pointSnapshot: latest.snapshot
-          },
-          freshSession,
-          latest.disabled
-        )
-      )
+      const currentContext = {
+        projectId: latest.project.id,
+        imageUrl: latest.project.historicMap.rawImageUrl,
+        widthPx: latest.project.historicMap.widthPx,
+        heightPx: latest.project.historicMap.heightPx,
+        issueNumber: latest.issueNumber,
+        pointSnapshot: latest.snapshot
+      };
+      if (latest.disabled || !revisionContextMatches(context, currentContext)) {
+        setMessage("The map or points changed while checking the review. Preview again.");
+        return;
+      }
+      const result = candidate ? { ...candidate, ...context, image: image.image } : undefined;
+      if (result) setPreview(result);
+      const matching = Boolean(
+        result && canDisplayMatchingFindings(result, currentContext, freshSession, latest.disabled)
+      );
+      if (matching && result) {
         onMatchingFindingsRef.current?.(result);
+      } else {
+        onDraftFindingsRef.current?.({
+          ...context,
+          findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints)
+        });
+      }
       setMessage(
-        "Draft preview ready. The checksum matches bytes fetched now, which may differ from the image previously displayed. Check the proposed changes and QA; after applying, inspect the pinned image and alignment again."
+        points.length === 0
+          ? candidate
+            ? "Review findings are loaded at draft positions. The overlay needs a usable fit; inspect the draft and explicitly apply its points to create one."
+            : "Review findings are loaded at draft positions. Select the fresh review option and preview again to inspect and apply its points."
+          : matching
+            ? "Matching review findings are loaded. Verify the source Issue and each finding."
+            : "Review findings are loaded at draft positions. Your points have not changed. The overlay needs a usable fit; verify the source and alignment."
       );
     } catch (error) {
       if (mounted.current)
@@ -408,8 +482,8 @@ export function ManualRevisionImport({
       <p className="panel-note">
         Select the exact review submission JSON and proposed revision JSON. The image must match.
         Normally the source Issue and current points must match too. Applying changes keeps
-        fit/check roles; a human must verify them. Findings for an unchanged, matching draft appear
-        in the overlay for this session; changed points require explicit application first.
+        fit/check roles; a human must verify them. Findings for a changed or mismatched draft use
+        its reviewed positions; applying point changes always requires your explicit action.
       </p>
       <button
         type="button"
@@ -427,7 +501,8 @@ export function ManualRevisionImport({
       </p>
       {loadedFromIssue ? (
         <p className="panel-note">
-          Source Issue #{loadedFromIssue.sourceIssueNumber}; current Issue #{issueNumber}. Their
+          Source Issue #{loadedFromIssue.sourceIssueNumber}; review Issue #
+          {loadedFromIssue.reviewIssueNumber ?? issueNumber}; current Issue #{issueNumber}. Their
           relationship must be verified by a human.
         </p>
       ) : null}
@@ -511,7 +586,7 @@ export function ManualRevisionImport({
               <p className="panel-note">
                 {canDisplayMatchingFindings(preview, context, freshSession, disabled)
                   ? "These findings describe the matching draft and are shown on the overlay. Verify them against the source."
-                  : "These findings describe the proposed draft. Apply it before locating its markers on the overlay."}
+                  : "These findings describe reviewed draft positions. The overlay needs a usable fit. No proposed points have been applied."}
               </p>
               <ul>
                 {preview.findings.map((finding) => (

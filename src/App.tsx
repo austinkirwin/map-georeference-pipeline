@@ -26,7 +26,7 @@ import { resolveComparisonPointDrop } from "./lib/comparisonPointDrop";
 import { moveControlPoint } from "./lib/controlPointMoves";
 import { calculateResidualVectors } from "./lib/residualVectors";
 import { validateSuggestionPins, type SuggestionPin } from "./lib/suggestionPins";
-import { revisionContextMatches } from "./lib/manualRevisionImport";
+import { revisionContextMatches, type ManualRevisionContext } from "./lib/manualRevisionImport";
 import type { HistoricOverlayStyle } from "./lib/overlayTransparency";
 import type { RoadCandidateCapture } from "./lib/roadCandidateCapture";
 import type { RevisionFinding } from "./lib/reviewRevision";
@@ -695,7 +695,7 @@ export default function App() {
     return true;
   }
 
-  function showMatchingFindings(value: ManualRevisionApply) {
+  function showMatchingFindings(value: ManualRevisionContext & { findings: RevisionFinding[] }) {
     const current = revisionCurrent.current;
     if (current.disabled || !revisionContextMatches(value, current.context)) return;
     setAiFindingState({ context: current.roadCaptureContext, findings: value.findings });
@@ -803,6 +803,7 @@ export default function App() {
         }
         onApply={applyManualRevision}
         onMatchingFindings={showMatchingFindings}
+        onDraftFindings={showMatchingFindings}
       />
 
       {mode === "edit" ? (

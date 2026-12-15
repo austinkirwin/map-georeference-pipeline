@@ -84,6 +84,77 @@ function stub(...responses: Response[]) {
 }
 
 describe("loading a follow-up review from GitHub", () => {
+  it("finds a unique linked follow-up from the source Issue and verifies its exact submission", async () => {
+    const data = await fixture();
+    const source = {
+      ...data.original,
+      body: data.original.body + "\n[Review](https://github.com/owner/maps/issues/20)"
+    };
+    const fake = stub(Response.json(source), Response.json(data.followup));
+    const loaded = await loadIssueRevision({ ...request, issueNumber: 12 }, fake);
+    expect(loaded.sourceIssueNumber).toBe(12);
+    expect(loaded.reviewIssueNumber).toBe(20);
+    expect(text(loaded.revisionBytes)).toBe(data.revision);
+    expect(fake.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.github.com/repos/owner/maps/issues/12",
+      "https://api.github.com/repos/owner/maps/issues/20"
+    ]);
+  });
+
+  it("rejects ambiguous links and ignores links to other repositories", async () => {
+    const data = await fixture();
+    const cases = [
+      "https://github.com/owner/maps/issues/20 https://github.com/owner/maps/issues/21",
+      "https://github.com/other/maps/issues/20",
+      "https://github.com/owner/maps/issues/12"
+    ];
+    for (const links of cases) {
+      const fake = stub(
+        Response.json({ ...data.original, body: data.original.body + "\n" + links })
+      );
+      await expect(loadIssueRevision({ ...request, issueNumber: 12 }, fake)).rejects.toThrow(
+        "missing or ambiguous"
+      );
+      expect(fake).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("rejects a linked revision referencing a different source or a changed source draft", async () => {
+    const data = await fixture();
+    const body = data.original.body + "\nhttps://github.com/owner/maps/issues/20";
+    const badFollowup = {
+      ...data.followup,
+      body: data.followup.body.replace("source-issue:12", "source-issue:13")
+    };
+    await expect(
+      loadIssueRevision(
+        { ...request, issueNumber: 12 },
+        stub(Response.json({ ...data.original, body }), Response.json(badFollowup))
+      )
+    ).rejects.toThrow("does not reference");
+    const changed = body.replace(b64(data.source), b64(data.source.replace("Vérifier", "Changed")));
+    await expect(
+      loadIssueRevision(
+        { ...request, issueNumber: 12 },
+        stub(Response.json({ ...data.original, body: changed }), Response.json(data.followup))
+      )
+    ).rejects.toThrow("no longer matches");
+  });
+
+  it("does not fall back from malformed revision markers to a linked Issue", async () => {
+    const data = await fixture();
+    const fake = stub(
+      Response.json({
+        ...data.original,
+        body:
+          data.original.body +
+          "\n<!-- georef-ai-revision-bundle:bogus -->\nhttps://github.com/owner/maps/issues/20"
+      })
+    );
+    await expect(loadIssueRevision({ ...request, issueNumber: 12 }, fake)).rejects.toThrow();
+    expect(fake).toHaveBeenCalledTimes(1);
+  });
+
   it("loads a public review without transmitting an authorization header", async () => {
     const data = await fixture();
     const fake = stub(Response.json(data.followup), Response.json(data.original));

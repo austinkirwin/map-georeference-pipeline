@@ -762,9 +762,10 @@ export function ModernMapPane({
               <h3>AI review findings</h3>
               <p className="panel-note">
                 Purple AI markers identify draft findings. Verify each against the map and sources;
-                a marker is not an approved landmark. Point markers follow the current point, but
-                finding text describes the imported review and may be stale after edits. Map-wide
-                findings have no marker.
+                a marker is not an approved landmark. Point-target markers follow the current point;
+                draft-position markers stay at the reviewed historic image location. Finding text
+                describes the imported review and may be stale after edits. Map-wide findings have
+                no marker.
               </p>
               {!historicTransform && visibleAiFindings.length > 0 ? (
                 <p className="panel-note">Findings are listed below; markers need a usable fit.</p>
@@ -773,7 +774,12 @@ export function ModernMapPane({
                 <p className="panel-note">Only the first 100 findings are displayed.</p>
               ) : null}
               {visibleAiFindings.length === 0 ? (
-                <p className="panel-note">No AI findings loaded.</p>
+                <p className="panel-note">
+                  No AI findings loaded. Open the picker link from the follow-up review Issue, then
+                  check <strong>Preview a proposed point revision</strong> near the top of this
+                  page. If needed, load the review and explicitly apply the verified draft before
+                  returning to the overlay. Applying a draft does not approve its points.
+                </p>
               ) : (
                 <ol className="overlay-suggestion-list overlay-ai-list" aria-label="AI findings">
                   {visibleAiFindings.map((finding, index) => {

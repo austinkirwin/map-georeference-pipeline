@@ -27,6 +27,23 @@ export interface IssueRevisionFiles {
   sourceBytes: Uint8Array;
   revisionBytes: Uint8Array;
   sourceIssueNumber: number;
+  reviewIssueNumber: number;
+}
+
+/** Follow at most one explicitly linked same-repository Issue; never fetch a URL from the body. */
+function linkedReviewIssue(body: string, repository: string, sourceIssue: number): number {
+  const escaped = repository.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(
+    `https:\\/\\/github\\.com\\/${escaped}\\/issues\\/([1-9][0-9]{0,15})(?=$|[\\s)>\\]#?])`,
+    "gi"
+  );
+  const issues = new Set<number>();
+  for (const match of body.matchAll(pattern)) {
+    const number = Number(match[1]);
+    if (Number.isSafeInteger(number) && number !== sourceIssue) issues.add(number);
+  }
+  if (issues.size !== 1) throw new Error("The Issue's review data is missing or ambiguous.");
+  return [...issues][0];
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -172,7 +189,7 @@ async function hash(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** Fetches only the selected Issue and its source from the fixed GitHub API. */
+/** Fetches only verified Issues in the selected repository from the fixed GitHub API. */
 export async function loadIssueRevision(
   input: IssueRevisionRequest,
   fetchImplementation: typeof fetch = fetch
@@ -222,10 +239,21 @@ export async function loadIssueRevision(
       throw new Error("The Issue does not identify the expected repository and map.");
     return issue.body;
   }
-  const followupBody = await readIssue(input.issueNumber);
+  const selectedBody = await readIssue(input.issueNumber);
+  let reviewIssueNumber = input.issueNumber;
+  let followupBody = selectedBody;
+  let selectedSource: Uint8Array | undefined;
+  // Do not fall back when any revision markers are present but malformed.
+  if (!/<!--\s*georef-ai-revision(?:-bundle|-json-base64)\s*:/i.test(selectedBody)) {
+    selectedSource = sourceBytes(selectedBody);
+    reviewIssueNumber = linkedReviewIssue(selectedBody, input.repository, input.issueNumber);
+    followupBody = await readIssue(reviewIssueNumber);
+  }
   const bundle = revisionBundle(followupBody);
-  if (bundle.sourceIssueNumber === input.issueNumber)
+  if (bundle.sourceIssueNumber === reviewIssueNumber)
     throw new Error("The follow-up Issue must reference a separate source Issue.");
+  if (selectedSource && bundle.sourceIssueNumber !== input.issueNumber)
+    throw new Error("The linked review does not reference the selected source Issue.");
   const revision = parseJson(bundle.revisionBytes);
   if (
     !object(revision) ||
@@ -238,7 +266,7 @@ export async function loadIssueRevision(
     (await hash(bundle.revisionBytes)) !== bundle.revisionSha256
   )
     throw new Error("The follow-up Issue's revision does not match its recorded identity.");
-  const original = sourceBytes(await readIssue(bundle.sourceIssueNumber));
+  const original = selectedSource ?? sourceBytes(await readIssue(bundle.sourceIssueNumber));
   const submission = parseJson(original);
   if (
     !object(submission) ||
@@ -254,6 +282,7 @@ export async function loadIssueRevision(
   return {
     sourceBytes: original,
     revisionBytes: bundle.revisionBytes,
-    sourceIssueNumber: bundle.sourceIssueNumber
+    sourceIssueNumber: bundle.sourceIssueNumber,
+    reviewIssueNumber
   };
 }

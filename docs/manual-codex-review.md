@@ -198,10 +198,13 @@ the new Issue number.
 Verify the relationship between the source and follow-up Issues yourself; the
 picker cannot establish it. The original submission's suggestion pins are not
 restored, so consult the source Issue or submission for those comments.
-When the validated revision makes no point changes and its source matches the
-current points, its findings can appear without applying the draft. Otherwise,
-apply the draft first. Open overlay review to see AI findings in the sidebar
-and purple markers. Point-target markers follow the current point, while the
+The picker can also follow one uniquely linked same-repository review from the
+source Issue after checking the link against the structured source submission.
+Findings can appear without applying proposed points. If the current points
+differ from the reviewed draft, the markers show the draft's original historic
+image positions and leave the working points untouched. Open overlay review to
+see AI findings in the sidebar and purple markers. Matching point-target markers
+follow the current point, while the
 finding text describes the imported review and may become stale after edits.
 Findings last for the current Page session; the picker tries to reload the
 review on a new visit. The historic image is still required separately when not

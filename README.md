@@ -218,14 +218,15 @@ them. Local review-image pins last only for the current page session. Recheck
 pin locations if a source image is replaced; a matching URL and image size do
 not prove the image is unchanged.
 
-After the picker verifies a structured AI review, an unchanged revision whose
-source points match the current points can show its findings automatically.
-Otherwise, review and explicitly apply the draft points before opening the
-overlay. **AI review findings** appear in its sidebar. Purple markers show findings tied
-to a point or historic-image location; map-wide findings have no marker.
-Selecting a finding centers the map on its location. Point markers follow the
-current point, but the finding text describes the imported review and can
-become stale after edits. Findings are unapproved and last for the Page
+The picker can load a structured AI review from its follow-up Issue or from a
+source Issue with exactly one linked follow-up in the same repository. It checks
+the map, source submission and image before showing **AI review findings** in
+the overlay sidebar. If current points differ from the review, markers stay at
+the reviewed draft's historic image positions and do not change the current
+points. If the points match an unchanged review, point markers follow the
+current point. Finding text describes the imported review and can become stale
+after edits. Map-wide findings have no marker. Selecting a located finding
+centers the map on it. Findings are unapproved and last for the Page
 session; the picker attempts to reload the review on a new visit. The revision must contain
 structured findings; ordinary prose is not automatically converted to pins.
 

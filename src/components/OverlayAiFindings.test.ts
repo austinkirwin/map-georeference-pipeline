@@ -37,8 +37,28 @@ describe("overlay AI findings", () => {
     expect(html).toContain("Historic map location");
     expect(html).toContain("Whole map");
     expect(html).toContain("not an approved landmark");
+    expect(html).toContain("draft-position markers stay at the reviewed historic image location");
     expect(
       renderToStaticMarkup(createElement(ModernMapPane, { ...props, showOverlay: false }))
     ).not.toContain('aria-label="AI review findings"');
+  });
+
+  it("provides actionable guidance when the overlay has no loaded findings", () => {
+    const html = renderToStaticMarkup(
+      createElement(ModernMapPane, {
+        controlPoints: demoProject.controlPoints,
+        onPick: () => {},
+        showOverlay: true,
+        overlayOpacity: 0.9,
+        overlayStyle: "ink",
+        historicImageUrl: demoProject.historicMap.rawImageUrl,
+        viewportAspectRatio: 1,
+        historicWidth: demoProject.historicMap.widthPx,
+        historicHeight: demoProject.historicMap.heightPx
+      })
+    );
+    expect(html).toContain("follow-up review Issue");
+    expect(html).toContain("Preview a proposed point revision");
+    expect(html).toContain("does not approve its points");
   });
 });
