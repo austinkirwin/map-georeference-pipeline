@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "0.1",
+  "id": "lino-lakes-mn-106744-1958",
+  "title": "Village of Lino Lakes zoning map, 1958",
+  "placeName": "Lino Lakes, Minnesota",
+  "mapDate": "1958-05 (sheet; verify revision date)",
+  "reviewImage": "review-copy.png",
+  "widthPx": 3149,
+  "heightPx": 3673,
+  "targetCrs": "EPSG:3857",
+  "modernMapView": {
+    "longitude": -93.1,
+    "latitude": 45.17,
+    "zoom": 11
+  },
+  "source": {
+    "title": "Contributor-supplied annotated review image; original source not yet recorded",
+    "repository": "Contributor-provided files",
+    "locator": "Losslessly recompressed 106744_1958.overlay.png; sheet states May 1958 and shows a later revision notation.",
+    "accessedAt": "2026-12-18"
+  }
+}

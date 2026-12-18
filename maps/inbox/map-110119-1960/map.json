@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "0.1",
+  "id": "map-110119-1960",
+  "title": "Zoning map 110119, 1960 (location to verify)",
+  "placeName": "Likely Holly Springs, North Carolina (unconfirmed)",
+  "mapDate": "1960 (filename; verify)",
+  "reviewImage": "review-copy.jpg",
+  "widthPx": 5712,
+  "heightPx": 4284,
+  "targetCrs": "EPSG:3857",
+  "modernMapView": {
+    "longitude": -78.83362,
+    "latitude": 35.65127,
+    "zoom": 12
+  },
+  "source": {
+    "title": "Contributor-supplied annotated review image; original source not yet recorded",
+    "repository": "Contributor-provided files",
+    "locator": "Review JPEG derived from contributor-provided 110119_1960.overlay.png. Location and annotations require verification.",
+    "accessedAt": "2026-12-18"
+  }
+}

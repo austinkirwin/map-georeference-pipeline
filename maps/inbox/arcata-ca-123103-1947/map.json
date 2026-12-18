@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "0.1",
+  "id": "arcata-ca-123103-1947",
+  "title": "Arcata districting or zoning map, 1947",
+  "placeName": "Arcata, California",
+  "mapDate": "1947",
+  "reviewImage": "review-copy.png",
+  "widthPx": 1536,
+  "heightPx": 2048,
+  "targetCrs": "EPSG:3857",
+  "modernMapView": {
+    "longitude": -124.09056,
+    "latitude": 40.86806,
+    "zoom": 12
+  },
+  "source": {
+    "title": "Contributor-supplied annotated review image; original source not yet recorded",
+    "repository": "Contributor-provided files",
+    "locator": "Contributor-provided 123103_1947.overlay.png; verify map date, annotations and source.",
+    "accessedAt": "2026-12-18"
+  }
+}
