@@ -594,6 +594,40 @@ h2 {
   margin: 0 1rem 0.75rem;
 }
 
+.modern-location-control {
+  margin: 0.5rem 0;
+  text-align: left;
+}
+
+.modern-location-control summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.modern-location-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.modern-location-fields label {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.modern-location-fields input {
+  max-width: 13rem;
+}
+
+.modern-place-results {
+  display: grid;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+
 .clear-points-button {
   justify-self: start;
 }

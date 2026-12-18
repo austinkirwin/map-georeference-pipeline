@@ -20,12 +20,65 @@ the review button.
 This is a research workflow. It does not make legal, surveying, or
 authoritative zoning determinations.
 
+## Upload a map for intake
+
+Upload only a small, authorized review copy that may be public; uploads to a
+public repository are immediately public, even before the draft PR is reviewed.
+Do not commit raw scans or restricted maps. The upload accepts one
+`review-copy.png`, `review-copy.jpg`, `review-copy.jpeg`, or `review-copy.webp`
+of at most 8 MiB and 100 million pixels. JPEGs containing EXIF metadata must
+first be orientation-normalized and stripped of EXIF. Header and dimensions are
+checked; a human must also check that the image opens and is the intended map.
+
+1. On GitHub, create `maps/uploads/<map-id>/` using **Add file → Create new
+   file** (for example, create `maps/uploads/example-map/.gitkeep`), then use
+   **Add file → Upload files** inside that folder. Alternatively, use GitHub
+   Desktop. IDs use 2–81 lowercase letters, numbers and hyphens.
+2. Upload the review copy and, optionally, `intake.json` together in one commit
+   to the default branch. Example optional metadata:
+
+   ```json
+   {
+     "title": "Example zoning map",
+     "placeName": "Example City, Example State",
+     "mapDate": "1930",
+     "source": { "title": "Example archive", "accessedAt": "2026-01-01" },
+     "modernMapView": { "longitude": -85.61, "latitude": 42.88, "zoom": 12 }
+   }
+   ```
+
+   Supply real source details and coordinates; the values above are examples.
+   Omitted information is marked as not yet recorded. The optional coordinates
+   only set the starting modern-map view; they do not align the maps or establish
+   where individual landmarks belong.
+
+3. The Action creates a draft PR with `map.json` and an intake Issue. Inspect
+   the PR, verify the source, image, date, place and proposed map center, then
+   mark it ready and merge it. The Issue's picker link works after Pages deploys.
+   The Action avoids creating a duplicate Issue for a map ID; an existing Issue
+   may need manual attention. If an upload changes while its PR is open, review
+   and update or replace that PR. Failed or skipped uploads are reported in the
+   Action run; fix them and rerun it.
+
+An administrator must enable Actions and allow GitHub Actions to create pull
+requests under **Settings → Actions → General → Workflow permissions**. Branch
+protection still applies. Uploads in pull requests or non-default branches do
+not run this automation until merged. This process does not identify the map's
+location from its image or perform an automatic georeference.
+
+GitHub's default Actions token does not trigger ordinary pull-request or push
+workflows for the generated branch. Do not assume the draft PR has passed CI;
+a human can update the branch to trigger checks before merging, or run the
+appropriate checks explicitly where supported.
+
 ## Review workflow
 
-1. Add a small, authorized review copy and `map.json` under
+1. Upload a permitted review copy using [image-upload intake](#upload-a-map-for-intake),
+   add a small, authorized review copy and `map.json` under
    `maps/inbox/<map-id>/`, or stage them from Dropbox through a review PR.
    After a human merges the intake record to the default branch, the
-   map-intake Action creates an Issue and the Pages Action deploys the picker.
+   map-intake Action creates an Issue if one does not already exist, and the
+   Pages Action deploys the picker.
    For an externally hosted or restricted map, create a Map intake Issue
    manually instead; this route does not add the image to the repository.
 2. Open the picker from the Issue, or open the Pages site and choose **Open

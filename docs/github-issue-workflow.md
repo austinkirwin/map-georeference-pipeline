@@ -2,8 +2,8 @@
 
 ## Roles
 
-- **Map contributor** adds a small review copy and intake record, or opens the Map intake Issue form.
-- **GitHub Action** creates the canonical map Issue when a new map.json record reaches the default branch.
+- **Map contributor** adds a small authorized review copy, or opens the Map intake Issue form.
+- **GitHub Actions** prepare an intake record and Issue for a new upload, or create the canonical map Issue when a new map.json record reaches the default branch.
 - **Reviewer** uses the linked GitHub Pages picker for a repository review
   copy, or a local browser session for authorized restricted material, checks
   source/provenance, saves the submission, and marks the Issue for review.
@@ -29,6 +29,14 @@ authoritative zoning determination in a repository review copy. Keep
 restricted maps outside the repository and open them only through the
 browser's local-file route.
 
+For a new upload, the image-intake workflow accepts a small review copy under
+`maps/uploads/<map-id>/` and opens a draft pull request with the generated
+`map.json` and review image. It also opens an Issue containing the picker link.
+The reviewer checks the draft and merges it before Pages can open the map.
+The upload and the resulting intake are visible to everyone with repository
+access; a public repository makes them public. See the README for naming,
+optional metadata, and setup instructions.
+
 ### Dropbox review-PR route
 
 The manual Dropbox workflow accepts the same two-file contract from an App
@@ -42,7 +50,11 @@ After a human merges a Dropbox intake PR, the normal Pages deployment can make
 the small repository review copy available to the Issue-linked picker. Dropbox
 validation does not approve landmarks or make a zoning conclusion.
 
-The map-intake Action only reacts to map.json paths on the default branch. It does not open or parse raster files, so an uploaded map cannot cause the workflow to execute untrusted map content.
+The existing map-intake Action reacts to map.json paths on the default branch.
+The separate image-upload intake validates image headers and prepares a draft
+record for human review; it does not execute map content, approve landmarks,
+or establish the location or zoning of a property. See the README for the
+upload route and required repository settings.
 
 ## Issue contract
 
@@ -80,6 +92,14 @@ the corresponding marker is highlighted on the other map. The selected
 landmark controls below the maps retain an inclusion checkbox and click-based
 move alternatives, including for excluded points. Selecting or moving a
 point does not approve it.
+
+When an intake includes approximate `modernMapView` coordinates, the modern
+reference opens at that location. Otherwise, use **Find a modern location** in
+Step 2 to search for a place or enter coordinates. Search sends the entered
+place name to the Photon public demo, which is intended for occasional use and
+may be unavailable; see [Photon's demo server policy](https://github.com/komoot/photon#demo-server).
+Select and verify the result. Centering the reference does not align the image;
+that requires corresponding landmarks and independent checks.
 
 The picker saves repository-map control points in the current browser's local
 storage. Local-file sessions keep points only in the current page session;

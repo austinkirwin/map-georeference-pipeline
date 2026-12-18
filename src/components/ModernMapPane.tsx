@@ -27,6 +27,7 @@ import { fadeLightBackground, type HistoricOverlayStyle } from "../lib/overlayTr
 import { createOverlaySnapshot } from "../lib/overlaySnapshot";
 import type { ResidualVector } from "../lib/residualVectors";
 import { installModernPointDrag } from "./modernPointDrag";
+import { parsePlaceCandidates, type PlaceCandidate } from "../lib/placeSearch";
 
 interface ModernMapPaneProps {
   controlPoints: GroundControlPoint[];
@@ -129,6 +130,7 @@ export function ModernMapPane({
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const placeSearchSequenceRef = useRef(0);
   const captureRoadsRef = useRef<(() => void) | undefined>(undefined);
   const pruneRoadCaptureFingerprintsRef = useRef<
     ((points: GroundControlPoint[]) => void) | undefined
@@ -166,6 +168,13 @@ export function ModernMapPane({
   const [downloading, setDownloading] = useState(false);
   const [placingSuggestion, setPlacingSuggestion] = useState(false);
   const [suggestionMessage, setSuggestionMessage] = useState("");
+  const [centerLatitude, setCenterLatitude] = useState("");
+  const [centerLongitude, setCenterLongitude] = useState("");
+  const [centerMessage, setCenterMessage] = useState("");
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [placeCandidates, setPlaceCandidates] = useState<PlaceCandidate[]>([]);
+  const [placeMessage, setPlaceMessage] = useState("");
+  const [searchingPlace, setSearchingPlace] = useState(false);
   const [, setMapFrame] = useState(0);
   const suggestionStateRef = useRef({
     placingSuggestion,
@@ -741,6 +750,180 @@ export function ModernMapPane({
         {overlayResolutionNotice ? <p className="panel-note">{overlayResolutionNotice}</p> : null}
       </div>
       <div className="modern-map-toolbar-spacer">
+        {!comparisonMode && !showOverlay ? (
+          <details className="modern-location-control">
+            <summary>Find a modern location</summary>
+            <p className="panel-note">
+              Search sends the place name to the{" "}
+              <a
+                href="https://github.com/komoot/photon#demo-server"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Photon public demo
+              </a>{" "}
+              using{" "}
+              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                OpenStreetMap data
+              </a>
+              . Use only for occasional searches; the service may be unavailable. Choose a result to
+              center the map, then verify the location.
+            </p>
+            <form
+              className="modern-location-fields"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                const query = placeQuery.trim();
+                setPlaceCandidates([]);
+                if (query.length < 3 || query.length > 100) {
+                  setPlaceMessage("Enter a place name between 3 and 100 characters.");
+                  return;
+                }
+                setSearchingPlace(true);
+                setPlaceMessage("");
+                const sequence = ++placeSearchSequenceRef.current;
+                const controller = new AbortController();
+                const timeout = window.setTimeout(() => controller.abort(), 10000);
+                try {
+                  const params = new URLSearchParams({ q: query, limit: "5", lang: "en" });
+                  const response = await fetch(`https://photon.komoot.io/api/?${params}`, {
+                    signal: controller.signal,
+                    credentials: "omit",
+                    referrerPolicy: "no-referrer"
+                  });
+                  if (!response.ok) throw new Error("Place search failed.");
+                  const body = await response.text();
+                  if (body.length > 256_000) throw new Error("Place response was too large.");
+                  const candidates = parsePlaceCandidates(JSON.parse(body) as unknown);
+                  if (sequence !== placeSearchSequenceRef.current) return;
+                  setPlaceCandidates(candidates);
+                  setPlaceMessage(
+                    candidates.length
+                      ? "Choose a matching place below."
+                      : "No places found. Try another name or enter coordinates below."
+                  );
+                } catch {
+                  if (sequence === placeSearchSequenceRef.current)
+                    setPlaceMessage(
+                      "Place search is unavailable. Try again later or enter coordinates below."
+                    );
+                } finally {
+                  window.clearTimeout(timeout);
+                  setSearchingPlace(false);
+                }
+              }}
+            >
+              <label>
+                City or place
+                <input
+                  value={placeQuery}
+                  onChange={(event) => {
+                    placeSearchSequenceRef.current++;
+                    setPlaceQuery(event.target.value);
+                    setPlaceCandidates([]);
+                    setPlaceMessage("");
+                  }}
+                  maxLength={100}
+                  placeholder="City, state or country"
+                />
+              </label>
+              <button className="text-button" disabled={searchingPlace} type="submit">
+                {searchingPlace ? "Searching…" : "Search"}
+              </button>
+            </form>
+            {placeMessage ? (
+              <p className="panel-note" role="status">
+                {placeMessage}
+              </p>
+            ) : null}
+            {placeCandidates.length ? (
+              <ul className="modern-place-results" aria-label="Matching places">
+                {placeCandidates.map((candidate, index) => (
+                  <li key={`${candidate.longitude},${candidate.latitude},${index}`}>
+                    <button
+                      className="text-button"
+                      type="button"
+                      onClick={() => {
+                        const map = mapRef.current;
+                        if (!map) {
+                          setPlaceMessage("The reference map is not ready yet.");
+                          return;
+                        }
+                        map.jumpTo({ center: [candidate.longitude, candidate.latitude], zoom: 12 });
+                        setPlaceMessage(
+                          "Modern map centered. Verify the location before choosing landmarks."
+                        );
+                      }}
+                    >
+                      {candidate.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="panel-note">
+              Or enter approximate coordinates in decimal degrees. Centering the map does not align
+              the historic image.
+            </p>
+            <form
+              className="modern-location-fields"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const latitude = Number(centerLatitude);
+                const longitude = Number(centerLongitude);
+                if (
+                  !centerLatitude.trim() ||
+                  !centerLongitude.trim() ||
+                  !Number.isFinite(latitude) ||
+                  !Number.isFinite(longitude) ||
+                  Math.abs(latitude) > 85.0511287798 ||
+                  Math.abs(longitude) > 180
+                ) {
+                  setCenterMessage(
+                    "Enter a latitude from -85.0511287798 to 85.0511287798 and a longitude from -180 to 180."
+                  );
+                  return;
+                }
+                const map = mapRef.current;
+                if (!map) {
+                  setCenterMessage("The reference map is not ready yet.");
+                  return;
+                }
+                map.jumpTo({ center: [longitude, latitude], zoom: Math.max(map.getZoom(), 12) });
+                setCenterMessage(
+                  "Modern map centered. Verify the location before choosing landmarks."
+                );
+              }}
+            >
+              <label>
+                Latitude
+                <input
+                  value={centerLatitude}
+                  onChange={(event) => setCenterLatitude(event.target.value)}
+                  inputMode="decimal"
+                  placeholder="42.9"
+                />
+              </label>
+              <label>
+                Longitude
+                <input
+                  value={centerLongitude}
+                  onChange={(event) => setCenterLongitude(event.target.value)}
+                  inputMode="decimal"
+                  placeholder="-85.6"
+                />
+              </label>
+              <button className="text-button" type="submit">
+                Go
+              </button>
+            </form>
+            {centerMessage ? (
+              <p className="panel-note" role="status">
+                {centerMessage}
+              </p>
+            ) : null}
+          </details>
+        ) : null}
         <button
           className="text-button historic-extent-button"
           disabled={!historicBounds}

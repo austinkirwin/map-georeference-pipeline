@@ -1,0 +1,133 @@
+name: Prepare uploaded map reviews
+
+on:
+  push:
+    paths:
+      - "maps/uploads/**"
+      - ".github/workflows/image-map-intake.yml"
+      - "scripts/image-map-intake.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: image-map-intake
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate review copies and prepare draft manifests
+        run: node scripts/image-map-intake.mjs "$RUNNER_TEMP/map-intakes.json"
+      - name: Open draft pull requests and Issues
+        uses: actions/github-script@v7
+        env:
+          PICKER_REVIEW_URL: ${{ vars.PICKER_REVIEW_URL }}
+          PAGES_REVIEW_URL: ${{ vars.PAGES_REVIEW_URL }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { createHash } = require('node:crypto');
+            const { pathToFileURL } = require('node:url');
+            const { intakeReviewBaseUrl, intakeReviewUrl } = await import(
+              pathToFileURL(process.env.GITHUB_WORKSPACE + '/scripts/intake-review-url.mjs').href
+            );
+            const { INTAKE_LABELS, REVIEW_STATE_LABELS } = await import(
+              pathToFileURL(process.env.GITHUB_WORKSPACE + '/scripts/review-queue-labels.mjs').href
+            );
+            const { owner, repo } = context.repo;
+            const defaultBranch = context.payload.repository.default_branch;
+            const { intakes, errors } = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/map-intakes.json', 'utf8'));
+            let failureCount = errors.length;
+            for (const error of errors) core.warning('Skipping ' + error.id + ': ' + error.message);
+            const issues = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'all', per_page: 100 });
+            const openPulls = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base: defaultBranch, per_page: 100 });
+            const picker = intakeReviewBaseUrl({ owner, repo, pickerUrl: process.env.PICKER_REVIEW_URL, pagesUrl: process.env.PAGES_REVIEW_URL });
+            if (intakes.length) {
+              for (const label of [...INTAKE_LABELS, ...REVIEW_STATE_LABELS.filter((item) => item.name === 'queued')]) {
+                try { await github.rest.issues.getLabel({ owner, repo, name: label.name }); }
+                catch (error) {
+                  if (error.status !== 404) throw error;
+                  await github.rest.issues.createLabel({ owner, repo, ...label });
+                }
+              }
+            }
+            for (const { id, manifest, hasSidecar } of intakes) {
+              try {
+              const branchPrefix = 'codex/map-intake-' + id + '-';
+              const branch = branchPrefix + process.env.GITHUB_RUN_ID + '-' + process.env.GITHUB_RUN_ATTEMPT;
+              const path = 'maps/inbox/' + id + '/map.json';
+              const marker = '<!-- map-intake:' + path + ' -->';
+              const prMarker = '<!-- image-map-intake:' + id + ' -->';
+              let pull = openPulls.find((item) => item.head.repo?.full_name === owner + '/' + repo && item.head.ref.startsWith(branchPrefix) && (item.body || '').includes(prMarker));
+              const imagePath = 'maps/uploads/' + id + '/' + manifest.reviewImage;
+              const { data: source } = await github.rest.repos.getContent({ owner, repo, path: imagePath, ref: context.sha });
+              if (!source.sha || source.type !== 'file') throw new Error('Uploaded review image is unavailable: ' + imagePath);
+              const inputHash = createHash('sha256').update(source.sha + '\n' + JSON.stringify(manifest)).digest('hex');
+              const inputMarker = '<!-- image-map-input:' + inputHash + ' -->';
+              if (pull) {
+                if (!(pull.body || '').includes(inputMarker)) {
+                  core.warning('Upload ' + id + ' changed since PR #' + pull.number + ' was created. Review the differences and update or replace that PR before continuing.');
+                  failureCount++;
+                  continue;
+                }
+              }
+              if (!pull) {
+                const { data: parent } = await github.rest.git.getCommit({ owner, repo, commit_sha: context.sha });
+                const tree = [
+                  { path, mode: '100644', type: 'blob', content: JSON.stringify(manifest, null, 2) + '\n' },
+                  { path: 'maps/inbox/' + id + '/' + manifest.reviewImage, mode: '100644', type: 'blob', sha: source.sha },
+                  { path: imagePath, mode: '100644', type: 'blob', sha: null }
+                ];
+                if (hasSidecar) tree.push({ path: 'maps/uploads/' + id + '/intake.json', mode: '100644', type: 'blob', sha: null });
+                const { data: newTree } = await github.rest.git.createTree({ owner, repo, base_tree: parent.tree.sha, tree });
+                const { data: commit } = await github.rest.git.createCommit({ owner, repo, message: 'Prepare map intake ' + id, tree: newTree.sha, parents: [context.sha] });
+                await github.rest.git.createRef({ owner, repo, ref: 'refs/heads/' + branch, sha: commit.sha });
+                const { data } = await github.rest.pulls.create({
+                  owner, repo, head: branch, base: defaultBranch, draft: true,
+                  title: 'Prepare map intake: ' + id,
+                  body: prMarker + '\n' + inputMarker + '\n\nReview the generated draft manifest and the image before marking this pull request ready and merging. Verify the source, date, place, sharing permission, and any proposed starting coordinates. This draft does not approve landmarks or establish zoning.'
+                });
+                pull = data;
+              }
+              const existing = issues.find((issue) => !issue.pull_request && (issue.body || '').includes(marker));
+              if (existing) {
+                if ((existing.body || '').includes('<!-- image-map-intake-generated -->') && existing.body.includes('__ISSUE_NUMBER__')) {
+                  await github.rest.issues.update({ owner, repo, issue_number: existing.number, body: existing.body.split('__ISSUE_NUMBER__').join(String(existing.number)) });
+                }
+                core.warning('Existing ' + existing.state + ' Issue #' + existing.number + ' already uses the marker for ' + id + '; no new Issue was created. Verify that it is the intended review record.');
+                continue;
+              }
+              const token = '__ISSUE_NUMBER__';
+              const reviewUrl = intakeReviewUrl(picker.url, id, token);
+              const body = [marker, '<!-- image-map-intake-generated -->', '# Map intake: ' + id, '',
+                'A draft intake manifest and review image are waiting in [pull request #' + pull.number + '](' + pull.html_url + ').',
+                'Verify the metadata and sharing permission, then mark the pull request ready and merge it. The picker link works after the pull request is merged and Pages deploys.', '',
+                '### [Open the landmark picker](' + reviewUrl + ')', '',
+                '- [ ] Verify map date, place, source, and sharing permission.',
+                '- [ ] Pair well-distributed fit points and independent check points.',
+                '- [ ] Review the overlay and uncertainty before drawing conclusions.', '',
+                'Any supplied modern-map center is approximate and is not a georeference. This is a research tool, not a legal zoning determination.'
+              ].join('\n');
+              const { data: issue } = await github.rest.issues.create({ owner, repo, title: 'Map intake: ' + id, body, labels: [...INTAKE_LABELS.map((label) => label.name), 'queued'] });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, body: body.split(token).join(String(issue.number)) });
+              issues.push(issue);
+              core.notice('Created Issue #' + issue.number + ' and draft PR #' + pull.number + ' for ' + id + '.');
+              } catch (error) {
+                core.warning('Could not prepare ' + id + ': ' + error.message + '. Fix the problem and rerun the workflow.');
+                failureCount++;
+              }
+            }
+            await core.summary.addHeading('Image intake').addRaw('Processed ' + intakes.length + ' valid upload(s); ' + failureCount + ' upload(s) need attention. See the log for details.').write();
+            if (failureCount) core.setFailed(failureCount + ' upload(s) need attention; other valid uploads were processed.');
