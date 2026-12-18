@@ -20,6 +20,7 @@ import { historicPixelFromMapCoordinate } from "../lib/inverseAffine";
 import { MAX_SUGGESTION_PINS, type SuggestionPin } from "../lib/suggestionPins";
 import { findingHistoricPixel } from "../lib/aiFindingLocation";
 import type { RevisionFinding } from "../lib/reviewRevision";
+import type { ReviewerFinding } from "../lib/reviewerFindings";
 import { historicExtentBounds } from "../lib/historicExtent";
 import type { HistoricOverlayCorners } from "../lib/historicOverlay";
 import { fadeLightBackground, type HistoricOverlayStyle } from "../lib/overlayTransparency";
@@ -55,6 +56,7 @@ interface ModernMapPaneProps {
   allowMapPick?: boolean;
   suggestionPins?: SuggestionPin[];
   aiFindings?: RevisionFinding[];
+  reviewerFindings?: ReviewerFinding[];
   findingFocus?: { finding: RevisionFinding; sequence: number };
   onSelectAiFinding?: (finding: RevisionFinding) => void;
   editingSuggestion?: SuggestionPin;
@@ -82,6 +84,7 @@ const referenceBasemap = resolveReferenceBasemap(import.meta.env);
 const noResidualVectors: ResidualVector[] = [];
 const noSuggestionPins: SuggestionPin[] = [];
 const noAiFindings: RevisionFinding[] = [];
+const noReviewerFindings: ReviewerFinding[] = [];
 
 export function ModernMapPane({
   controlPoints,
@@ -111,6 +114,7 @@ export function ModernMapPane({
   allowMapPick = true,
   suggestionPins = noSuggestionPins,
   aiFindings = noAiFindings,
+  reviewerFindings = noReviewerFindings,
   findingFocus,
   onSelectAiFinding,
   editingSuggestion,
@@ -675,6 +679,20 @@ export function ModernMapPane({
   }
 
   const visibleAiFindings = aiFindings.slice(0, 100);
+  const comparisonFindings = [
+    ...visibleAiFindings.map((finding, index) => ({
+      finding,
+      label: `A${index + 1}`,
+      description: `AI finding ${index + 1}`,
+      reviewer: false
+    })),
+    ...reviewerFindings.slice(0, 100).map((finding) => ({
+      finding,
+      label: `R${finding.reviewerPinNumber}`,
+      description: `Reviewer pin ${finding.reviewerPinNumber}`,
+      reviewer: true
+    }))
+  ];
   const editorPoint = editingSuggestion ? pinPosition(editingSuggestion) : undefined;
   const stageWidth = stageRef.current?.clientWidth ?? 300;
   const stageHeight = stageRef.current?.clientHeight ?? 300;
@@ -861,7 +879,7 @@ export function ModernMapPane({
             </div>
           ) : null}
           {comparisonMode
-            ? visibleAiFindings.map((finding, index) => {
+            ? comparisonFindings.map(({ finding, label, description, reviewer }) => {
                 const pixel = findingHistoricPixel(finding, controlPoints);
                 const position = pixel ? pixelPosition(pixel) : undefined;
                 if (!position) return null;
@@ -869,14 +887,14 @@ export function ModernMapPane({
                   <button
                     key={finding.id}
                     type="button"
-                    className="ai-finding-pin"
+                    className={reviewer ? "ai-finding-pin reviewer-finding-pin" : "ai-finding-pin"}
                     style={{ left: position.x, top: position.y }}
-                    aria-label={`Show AI finding ${index + 1}`}
+                    aria-label={`Show ${description}`}
                     aria-pressed={findingFocus?.finding.id === finding.id}
-                    title={`AI finding ${index + 1}`}
+                    title={description}
                     onClick={() => onSelectAiFinding?.(finding)}
                   >
-                    A{index + 1}
+                    {label}
                   </button>
                 );
               })

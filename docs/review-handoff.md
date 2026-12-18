@@ -17,7 +17,7 @@ into processing.
    sidebar; select an entry or its numbered map marker to edit or delete it.
    Save or cancel an open note before sharing. The locations are recorded as
    source-image pixels using the current provisional fit, so recheck them
-   after changing the fit. In **Share point data**, enter the review
+   after changing the fit. Select **Submit** and enter the review
    round and, if available, the Issue number under **Prepare AI review**.
    Select **Download review submission JSON**. The Issue number and pins are
    optional; the round defaults to 1. A pin does not itself start AI review.

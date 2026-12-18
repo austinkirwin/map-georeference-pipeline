@@ -23,12 +23,13 @@ export function PointDataDialog({ children }: PointDataDialogProps) {
     <div className="point-data-dialog-launcher">
       <button
         ref={buttonRef}
-        className="text-button"
+        className="primary-button"
         type="button"
         onClick={openDialog}
         aria-haspopup="dialog"
+        title="Open submission and download options"
       >
-        Share point data
+        Submit
       </button>
       <dialog
         ref={dialogRef}

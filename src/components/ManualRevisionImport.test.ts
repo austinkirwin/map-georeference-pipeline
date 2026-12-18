@@ -50,7 +50,8 @@ describe("reviewed draft finding positions", () => {
     expect(result[0]).toEqual({
       id: "point",
       text: "Reviewed draft position; current point may differ. Check this",
-      target: { kind: "pixel", historicPixel: point.historicPixel }
+      target: { kind: "pixel", historicPixel: point.historicPixel },
+      reviewedPoint: { id: point.id, role: point.role, number: 1 }
     });
     expect(result[1].target).toEqual({ kind: "pixel", historicPixel: { x: 20, y: 30 } });
     expect(result[2].target).toEqual({ kind: "map" });

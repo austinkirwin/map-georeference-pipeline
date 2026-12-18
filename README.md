@@ -36,7 +36,7 @@ authoritative zoning determinations.
    independent check roles, then select **Done — review overlay**. Inspect the
    provisional overlay, residuals, and coverage; return to **Side-by-side
    edit** to make corrections. Add suggestion pins in overlay review.
-4. Open **Share point data**. In **Prepare a review round**, enter the Issue number and round. Select
+4. Select **Submit** to open the review options. In **Prepare a review round**, enter the Issue number and round. Select
    **Download review submission JSON** if you want a local copy. While the
    Issue is open, select **Submit review to Issue** with a repository-scoped
    GitHub token. This saves a readable summary and exact versioned submission
@@ -186,8 +186,7 @@ or pan. Check the fit with independent points before relying on it.
 
 The default OpenFreeMap vector reference can also provide nearby road names and
 possible geometric crossings for a review submission. Zoom in on the modern
-map and center each point until the map finishes loading; the **Share point
-data** popup
+map and center each point until the map finishes loading; the **Submit** popup
 shows how many points have candidate data. The submission includes up to three
 roads and three crossings for each of up to 20 captured points and marks the
 others unavailable. Moving a modern point invalidates its previous capture.
@@ -222,7 +221,10 @@ not prove the image is unchanged.
 The picker can load a structured AI review from its follow-up Issue or from a
 source Issue with exactly one linked follow-up in the same repository. It checks
 the map, source submission and image before showing **AI review findings** in
-**Compare points**. If current points differ from the review, markers stay at
+**Compare points**. The source submission's reviewer pins appear in their own
+section below the AI findings, with orange markers; AI findings use purple
+markers. These source snapshots are not restored as editable overlay pins.
+If current points differ from the review, markers stay at
 the reviewed draft's historic image positions and do not change the current
 points. If the points match an unchanged review, point markers follow the
 current point. Finding text describes the imported review and can become stale

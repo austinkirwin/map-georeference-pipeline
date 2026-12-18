@@ -7,6 +7,13 @@ import {
 } from "../lib/manualRevisionImport";
 import { readRevisionImage } from "../lib/revisionImage";
 import type { RevisionFinding } from "../lib/reviewRevision";
+import type { ReviewerFinding } from "../lib/reviewerFindings";
+import {
+  findingDisplayText,
+  findingLocationLabel,
+  withReviewedPoints,
+  type DisplayFinding
+} from "../lib/displayFinding";
 import { readReviewToken } from "../lib/githubReview";
 import { loadIssueRevision } from "../lib/issueRevisionLoader";
 import { issueReviewMatches, type LoadedIssueReview } from "../lib/issueRevisionBinding";
@@ -16,6 +23,8 @@ const MAX_JSON_BYTES = 1024 * 1024;
 export interface ManualRevisionApply extends ManualRevisionContext {
   candidatePoints: GroundControlPoint[];
   findings: RevisionFinding[];
+  reviewerFindings: ReviewerFinding[];
+  reviewerWarning?: string;
   image: Blob;
 }
 
@@ -26,7 +35,13 @@ interface Props {
   disabled: boolean;
   onApply: (value: ManualRevisionApply) => boolean;
   onMatchingFindings?: (value: ManualRevisionApply) => void;
-  onDraftFindings?: (value: ManualRevisionContext & { findings: RevisionFinding[] }) => void;
+  onDraftFindings?: (
+    value: ManualRevisionContext & {
+      findings: RevisionFinding[];
+      reviewerFindings: ReviewerFinding[];
+      reviewerWarning?: string;
+    }
+  ) => void;
 }
 
 type Preview = ReturnType<typeof previewManualRevision> & ManualRevisionApply;
@@ -35,8 +50,8 @@ type Preview = ReturnType<typeof previewManualRevision> & ManualRevisionApply;
 export function findingsAtDraftPositions(
   findings: RevisionFinding[],
   draftPoints: GroundControlPoint[]
-): RevisionFinding[] {
-  return findings.map((finding) => {
+): DisplayFinding[] {
+  return withReviewedPoints(findings, draftPoints).map((finding) => {
     if (finding.target.kind !== "point") return finding;
     const pointId = finding.target.pointId;
     const point = draftPoints.find((item) => item.id === pointId);
@@ -264,7 +279,12 @@ export function ManualRevisionImport({
         };
         if (candidate) {
           setFreshSession(fresh);
-          const result = { ...candidate, ...checkedContext, image: image.image };
+          const result = {
+            ...candidate,
+            findings: withReviewedPoints(candidate.findings, draft.baselinePoints),
+            ...checkedContext,
+            image: image.image
+          };
           setPreview(result);
           if (canDisplayMatchingFindings(result, result, fresh, current.current.disabled)) {
             onMatchingFindingsRef.current?.(result);
@@ -276,7 +296,9 @@ export function ManualRevisionImport({
         }
         onDraftFindingsRef.current?.({
           ...checkedContext,
-          findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints)
+          findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints),
+          reviewerFindings: draft.reviewerFindings,
+          reviewerWarning: draft.reviewerWarning
         });
         setMessage(
           fresh
@@ -428,7 +450,14 @@ export function ManualRevisionImport({
         setMessage("The map or points changed while checking the review. Preview again.");
         return;
       }
-      const result = candidate ? { ...candidate, ...context, image: image.image } : undefined;
+      const result = candidate
+        ? {
+            ...candidate,
+            findings: withReviewedPoints(candidate.findings, draft.baselinePoints),
+            ...context,
+            image: image.image
+          }
+        : undefined;
       if (result) setPreview(result);
       const matching = Boolean(
         result && canDisplayMatchingFindings(result, currentContext, freshSession, latest.disabled)
@@ -438,7 +467,9 @@ export function ManualRevisionImport({
       } else {
         onDraftFindingsRef.current?.({
           ...context,
-          findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints)
+          findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints),
+          reviewerFindings: draft.reviewerFindings,
+          reviewerWarning: draft.reviewerWarning
         });
       }
       setMessage(
@@ -591,12 +622,8 @@ export function ManualRevisionImport({
               <ul>
                 {preview.findings.map((finding) => (
                   <li key={finding.id}>
-                    {finding.target.kind === "point"
-                      ? `Point ${finding.target.pointId}`
-                      : finding.target.kind === "pixel"
-                        ? `Historic pixel (${finding.target.historicPixel.x}, ${finding.target.historicPixel.y})`
-                        : "Whole map"}
-                    : {finding.text}
+                    <strong>{findingLocationLabel(finding, points)}</strong>:{" "}
+                    {findingDisplayText(finding)}
                   </li>
                 ))}
               </ul>

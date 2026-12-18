@@ -1,6 +1,6 @@
 :root {
   color: #173535;
-  background: #f3f2eb;
+  background: #d8dddb;
   font-family:
     Inter,
     ui-sans-serif,
@@ -21,8 +21,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, rgba(220, 165, 87, 0.16), transparent 28rem), #f3f2eb;
+  background: #d8dddb;
 }
 
 button,
@@ -539,6 +538,18 @@ h2 {
   z-index: 4;
 }
 
+.reviewer-finding-pin {
+  background: #a94c16;
+}
+
+.reviewer-finding-pin::after {
+  background: #a94c16;
+}
+
+.reviewer-finding-pin[aria-pressed="true"] {
+  outline-color: #75300c;
+}
+
 .suggestion-editor {
   position: absolute;
   z-index: 4;
@@ -879,6 +890,15 @@ h2 {
   font-size: 0.8rem;
 }
 
+.ai-review-findings > h2,
+.reviewer-pin-findings > h2 {
+  margin-bottom: 0.65rem;
+  border: 1px solid #a7bab5;
+  border-radius: 0.4rem;
+  padding: 0.65rem 0.75rem;
+  background: #f4f8f6;
+}
+
 .ai-findings-list {
   max-height: min(70vh, 52rem);
 }
@@ -886,6 +906,11 @@ h2 {
 .ai-finding-item[aria-pressed="true"] {
   border-color: #614397;
   box-shadow: 0 0 0 2px #61439733;
+}
+
+.reviewer-finding-item[aria-pressed="true"] {
+  border-color: #a94c16;
+  box-shadow: 0 0 0 2px #a94c1633;
 }
 
 .ai-finding-number {
@@ -899,6 +924,10 @@ h2 {
   color: white;
   font-size: 0.7rem;
   font-weight: 700;
+}
+
+.reviewer-finding-number {
+  background: #a94c16;
 }
 
 .historic-extent-button {

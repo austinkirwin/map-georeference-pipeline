@@ -1,6 +1,7 @@
 import type { GeoreferenceProject, GroundControlPoint } from "../domain/types";
 import { analyzeGeoreference } from "./georeference";
 import { validateReviewRevision } from "./reviewRevision";
+import { separateReviewerFindings } from "./reviewerFindings";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const MAX_POINTS = 2000;
@@ -220,6 +221,12 @@ export function previewManualRevision(input: ManualRevisionInput) {
     heightPx: project.historicMap.heightPx,
     sourcePoints: baselinePoints.map(({ id, role }) => ({ id, role }))
   });
+  const separated = separateReviewerFindings(
+    source,
+    validated.findings ?? [],
+    project.historicMap.widthPx,
+    project.historicMap.heightPx
+  );
   const replacements = new Map(validated.points.map((point) => [point.id, point]));
   const candidatePoints = baselinePoints.map((point) => {
     const changed = replacements.get(point.id);
@@ -254,7 +261,9 @@ export function previewManualRevision(input: ManualRevisionInput) {
       .filter((point) => point.aiNote)
       .map((point) => ({ id: point.id, text: point.aiNote! })),
     note: validated.aiNote,
-    findings: validated.findings ?? [],
+    findings: separated.aiFindings,
+    reviewerFindings: separated.reviewerFindings,
+    reviewerWarning: separated.warning,
     analysis: analyzeGeoreference(
       candidatePoints,
       project.historicMap.widthPx,

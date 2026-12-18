@@ -126,6 +126,33 @@ describe("manual revision preview", () => {
     expect(previewManualRevision(input).findings).toEqual([]);
   });
 
+  it("separates submitted reviewer pins from exact copies in the AI review", () => {
+    const { input, source, revision } = fixture();
+    const pin = { id: "pin-1", historicPixel: { x: 20, y: 30 }, comment: "Check alignment" };
+    const finding = {
+      id: "reviewer-pin-1",
+      text: "Reviewer pin 1: Check alignment",
+      target: { kind: "pixel", historicPixel: pin.historicPixel }
+    };
+    const preview = previewManualRevision({
+      ...input,
+      source: {
+        ...source,
+        suggestionPins: [pin],
+        pointData: { ...source.pointData, suggestionPins: [pin] }
+      },
+      revision: { ...revision, findings: [finding] }
+    });
+    expect(preview.findings).toEqual([]);
+    expect(preview.reviewerFindings).toMatchObject([
+      {
+        reviewerPinNumber: 1,
+        text: "Check alignment",
+        target: { kind: "pixel", historicPixel: { x: 20, y: 30 } }
+      }
+    ]);
+  });
+
   it("rejects mismatched files, image, Issue and stale current point coordinates", () => {
     const { input, points, source } = fixture();
     expect(() => previewManualRevision({ ...input, imageSha256: "c".repeat(64) })).toThrow();

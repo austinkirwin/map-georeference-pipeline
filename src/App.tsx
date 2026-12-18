@@ -31,6 +31,7 @@ import { revisionContextMatches, type ManualRevisionContext } from "./lib/manual
 import type { HistoricOverlayStyle } from "./lib/overlayTransparency";
 import type { RoadCandidateCapture } from "./lib/roadCandidateCapture";
 import type { RevisionFinding } from "./lib/reviewRevision";
+import type { ReviewerFinding } from "./lib/reviewerFindings";
 import { pruneRoadCaptureState, storeRoadCapture } from "./lib/roadCaptureState";
 import {
   getIssueContext,
@@ -77,6 +78,8 @@ export default function App() {
   const [aiFindingState, setAiFindingState] = useState<{
     context: string;
     findings: RevisionFinding[];
+    reviewerFindings: ReviewerFinding[];
+    reviewerWarning?: string;
   }>();
   const [findingFocus, setFindingFocus] = useState<{
     context: string;
@@ -146,9 +149,13 @@ export default function App() {
     );
   }, [roadCaptureContext]);
   const aiFindings = aiFindingState?.context === roadCaptureContext ? aiFindingState.findings : [];
+  const reviewerFindings =
+    aiFindingState?.context === roadCaptureContext ? aiFindingState.reviewerFindings : [];
+  const reviewerWarning =
+    aiFindingState?.context === roadCaptureContext ? aiFindingState.reviewerWarning : undefined;
   const comparisonFindingFocus =
     findingFocus?.context === roadCaptureContext &&
-    aiFindings.some((finding) => finding.id === findingFocus.finding.id)
+    [...aiFindings, ...reviewerFindings].some((finding) => finding.id === findingFocus.finding.id)
       ? findingFocus
       : undefined;
   function selectAiFinding(finding: RevisionFinding) {
@@ -704,7 +711,12 @@ export default function App() {
       url
     });
     setControlPoints(value.candidatePoints);
-    setAiFindingState({ context: roadCaptureContext, findings: value.findings });
+    setAiFindingState({
+      context: roadCaptureContext,
+      findings: value.findings,
+      reviewerFindings: value.reviewerFindings,
+      reviewerWarning: value.reviewerWarning
+    });
     setSelectedEditId(undefined);
     setSelectedComparisonId(undefined);
     setNotice(
@@ -713,10 +725,21 @@ export default function App() {
     return true;
   }
 
-  function showMatchingFindings(value: ManualRevisionContext & { findings: RevisionFinding[] }) {
+  function showMatchingFindings(
+    value: ManualRevisionContext & {
+      findings: RevisionFinding[];
+      reviewerFindings: ReviewerFinding[];
+      reviewerWarning?: string;
+    }
+  ) {
     const current = revisionCurrent.current;
     if (current.disabled || !revisionContextMatches(value, current.context)) return;
-    setAiFindingState({ context: current.roadCaptureContext, findings: value.findings });
+    setAiFindingState({
+      context: current.roadCaptureContext,
+      findings: value.findings,
+      reviewerFindings: value.reviewerFindings,
+      reviewerWarning: value.reviewerWarning
+    });
   }
 
   return (
@@ -940,6 +963,7 @@ export default function App() {
           <ModernMapPane
             controlPoints={controlPoints}
             aiFindings={aiFindings}
+            reviewerFindings={reviewerFindings}
             findingFocus={comparisonFindingFocus}
             onSelectAiFinding={selectAiFinding}
             mapId={activeProject.id}
@@ -984,6 +1008,8 @@ export default function App() {
           >
             <AiReviewFindings
               findings={aiFindings}
+              reviewerFindings={reviewerFindings}
+              reviewerWarning={reviewerWarning}
               controlPoints={controlPoints}
               transformAvailable={Boolean(analysis.transform)}
               selectedId={comparisonFindingFocus?.finding.id}

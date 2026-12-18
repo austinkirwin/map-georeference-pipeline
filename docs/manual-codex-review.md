@@ -156,7 +156,7 @@ example, substituting actual values:
   "findings": [
     {
       "id": "check-point",
-      "text": "Confirm the landmark at this point.",
+      "text": "Fit Point 1: Confirm the landmark at this point.",
       "target": { "kind": "point", "pointId": "existing-point-id" }
     },
     {
@@ -183,6 +183,14 @@ finding is an unapproved observation; do not invent a precise location for a
 general concern. Existing prose and point `aiNote` fields do not automatically
 become map markers, so put each location-specific finding in this array.
 
+Start each point-specific finding with its displayed role and number, such as
+`Fit Point 2` or `Check Point 1`, and use the corresponding exact point ID in
+its target. Number fit and check points separately in submission order, counting
+excluded points so the labels remain stable. Describe the feature or action to
+review without repeating residual figures in the finding text. Keep fit/check
+residuals, coverage and uncertainty in the QA results and review summary;
+never omit poor results to make a draft look stronger.
+
 In the picker, open the map and follow-up Issue. If that Issue contains the
 machine-readable revision and its source Issue still contains the exact
 submission, the picker attempts to load and preview it automatically. Public
@@ -196,14 +204,15 @@ preview can reconstruct them; apply the draft explicitly before using them.
 For a manual import, select **Start a fresh review from these files** and enter
 the new Issue number.
 Verify the relationship between the source and follow-up Issues yourself; the
-picker cannot establish it. The original submission's suggestion pins are not
-restored, so consult the source Issue or submission for those comments.
+picker cannot establish it. The original submission's suggestion pins appear
+as reviewer-pin snapshots; they are not restored as editable overlay pins.
 The picker can also follow one uniquely linked same-repository review from the
 source Issue after checking the link against the structured source submission.
 Findings can appear without applying proposed points. If the current points
 differ from the reviewed draft, the markers show the draft's original historic
 image positions and leave the working points untouched. Open **Compare points** to
-see AI findings and purple markers. Matching point-target markers
+see AI findings and purple markers. Source-submitted reviewer pins appear
+separately below, with orange markers. Matching point-target markers
 follow the current point, while the
 finding text describes the imported review and may become stale after edits.
 Findings last for the current Page session; the picker tries to reload the

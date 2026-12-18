@@ -1,0 +1,91 @@
+import type { RevisionFinding } from "./reviewRevision";
+import { validateSuggestionPins, type SuggestionPin } from "./suggestionPins";
+
+/** A reviewer comment from the verified source submission, shown at its original pixel. */
+export interface ReviewerFinding extends RevisionFinding {
+  origin: "reviewer";
+  reviewerPinNumber: number;
+}
+
+export interface SeparatedReviewerFindings {
+  aiFindings: RevisionFinding[];
+  reviewerFindings: ReviewerFinding[];
+  warning?: string;
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function samePins(first: SuggestionPin[], second: SuggestionPin[]): boolean {
+  return (
+    first.length === second.length &&
+    first.every((pin, index) => {
+      const other = second[index];
+      return (
+        pin.id === other.id &&
+        pin.comment === other.comment &&
+        pin.historicPixel.x === other.historicPixel.x &&
+        pin.historicPixel.y === other.historicPixel.y
+      );
+    })
+  );
+}
+
+/**
+ * Source must already have passed the revision's source/image checksum checks.
+ * AI findings are untrusted and are never considered reviewer-authored by ID alone.
+ */
+export function separateReviewerFindings(
+  source: unknown,
+  findings: RevisionFinding[],
+  width: number,
+  height: number
+): SeparatedReviewerFindings {
+  const unchanged = { aiFindings: findings, reviewerFindings: [] };
+  if (!record(source))
+    return { ...unchanged, warning: "Reviewer pins could not be verified in the source review." };
+  const nested = record(source.pointData) ? source.pointData.suggestionPins : undefined;
+  const top = source.suggestionPins;
+  if (top === undefined && nested === undefined) return unchanged;
+
+  let pins: SuggestionPin[];
+  try {
+    const topPins = top === undefined ? undefined : validateSuggestionPins(top, width, height);
+    const nestedPins =
+      nested === undefined ? undefined : validateSuggestionPins(nested, width, height);
+    if (topPins && nestedPins && !samePins(topPins, nestedPins)) throw new Error();
+    pins = topPins ?? nestedPins ?? [];
+  } catch {
+    return { ...unchanged, warning: "Reviewer pins could not be verified in the source review." };
+  }
+
+  const aiFindings = findings.filter((finding) => {
+    const match = /^reviewer-pin-([1-9][0-9]*)$/.exec(finding.id);
+    if (!match || finding.target.kind !== "pixel") return true;
+    const number = Number(match[1]);
+    const pin = Number.isSafeInteger(number) ? pins[number - 1] : undefined;
+    return !(
+      pin &&
+      finding.target.historicPixel.x === pin.historicPixel.x &&
+      finding.target.historicPixel.y === pin.historicPixel.y &&
+      finding.text === `Reviewer pin ${number}: ${pin.comment}`
+    );
+  });
+
+  // UI-only IDs remain distinct from AI IDs, including malicious collisions.
+  const occupied = new Set(findings.map((finding) => finding.id));
+  const reviewerFindings = pins.map((pin, index): ReviewerFinding => {
+    let id = `source-reviewer-pin:${pin.id}`;
+    while (occupied.has(id)) id += "_";
+    occupied.add(id);
+    return {
+      id,
+      origin: "reviewer",
+      text: pin.comment,
+      target: { kind: "pixel", historicPixel: { ...pin.historicPixel } },
+      reviewerPinNumber: index + 1
+    };
+  });
+  return { aiFindings, reviewerFindings };
+}
