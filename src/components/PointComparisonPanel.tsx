@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { GroundControlPoint } from "../domain/types";
 import { controlPointNumbers } from "../lib/controlPointNumbers";
 import type { ResidualVectorResult } from "../lib/residualVectors";
@@ -9,6 +10,7 @@ interface PointComparisonPanelProps {
   selectedId?: string;
   dragSide: "historic" | "modern";
   dragDisabledReason?: string;
+  qualityAssurance: ReactNode;
   onSelect: (id: string) => void;
   onMove: (id: string, side: "historic" | "modern") => void;
   onDragSideChange: (side: "historic" | "modern") => void;
@@ -21,6 +23,7 @@ export function PointComparisonPanel({
   selectedId,
   dragSide,
   dragDisabledReason,
+  qualityAssurance,
   onSelect,
   onMove,
   onDragSideChange
@@ -66,25 +69,12 @@ export function PointComparisonPanel({
           Historic (hollow)
         </label>
       </fieldset>
-      <p className="panel-note">
-        Drag a hollow historic ring or a solid modern point directly. If both are equally close to
-        your click, this setting chooses which one moves. If different pairs overlap, select the
-        intended pair below first. The Move buttons offer a non-drag alternative.
-      </p>
+      {qualityAssurance}
       {dragDisabledReason ? (
         <p className="comparison-empty" role="status">
           {dragDisabledReason}
         </p>
       ) : null}
-      <p className="panel-note">
-        Dragging a historic fit point changes its source-image pixel and refits the map, so its
-        predicted location may move again after release. Check the feature on the original scan.
-      </p>
-      <p className="panel-note">
-        Residuals are Web Mercator projected metres, not ground distances. A large residual is a
-        reason to review the pair; it does not identify which click is wrong. Three fit points can
-        have near-zero fit error without proving accuracy; use separate independent checks.
-      </p>
       {!hasTransform ? (
         <p className="comparison-empty">
           Add at least three non-collinear fit points to compare locations.

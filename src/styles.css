@@ -277,6 +277,10 @@ h2 {
   gap: 0.3rem;
 }
 
+.comparison-panel > .qa-panel {
+  margin-top: 0.8rem;
+}
+
 .comparison-point-button {
   display: grid;
   gap: 0.2rem;
@@ -502,7 +506,7 @@ h2 {
 .ai-finding-pin {
   position: absolute;
   z-index: 3;
-  transform: translate(-50%, -50%);
+  transform: translate(0.5rem, calc(-100% - 0.5rem));
   min-width: 1.9rem;
   height: 1.9rem;
   padding: 0 0.2rem;
@@ -515,6 +519,19 @@ h2 {
   line-height: 1;
   cursor: pointer;
   box-shadow: 0 1px 4px #0008;
+  pointer-events: none;
+}
+
+.ai-finding-pin::after {
+  content: "";
+  position: absolute;
+  left: -0.5rem;
+  bottom: -0.5rem;
+  width: 0.7rem;
+  height: 2px;
+  background: #614397;
+  transform: rotate(-45deg);
+  transform-origin: left center;
 }
 
 .ai-finding-pin[aria-pressed="true"] {
@@ -761,6 +778,44 @@ h2 {
   margin: 0;
 }
 
+.overlay-pin-toolbar {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  z-index: 3;
+  max-width: calc(100% - 4rem);
+}
+
+.overlay-pin-toggle {
+  min-height: 2rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid #a7bab5;
+  border-radius: 0.35rem;
+  background: #fff;
+  color: #315a55;
+  font-weight: 700;
+  box-shadow: 0 1px 5px #0003;
+}
+
+.overlay-pin-toggle[aria-pressed="true"] {
+  border-color: #0d6e68;
+  background: #0d6e68;
+  color: #fff;
+}
+
+.overlay-pin-message {
+  margin: 0.35rem 0 0;
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.3rem;
+  background: #fff6e8;
+  color: #6b4a26;
+  font-size: 0.8rem;
+}
+
+.suggestion-placement-active .maplibregl-canvas {
+  cursor: crosshair;
+}
+
 .overlay-suggestion-sidebar {
   display: grid;
   gap: 0.5rem;
@@ -824,16 +879,8 @@ h2 {
   font-size: 0.8rem;
 }
 
-.overlay-ai-findings {
-  display: grid;
-  gap: 0.5rem;
-  min-width: 0;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid #c4ceca;
-}
-
-.overlay-ai-list {
-  max-height: 18rem;
+.ai-findings-list {
+  max-height: min(70vh, 52rem);
 }
 
 .ai-finding-item[aria-pressed="true"] {

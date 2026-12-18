@@ -55,6 +55,8 @@ interface ModernMapPaneProps {
   allowMapPick?: boolean;
   suggestionPins?: SuggestionPin[];
   aiFindings?: RevisionFinding[];
+  findingFocus?: { finding: RevisionFinding; sequence: number };
+  onSelectAiFinding?: (finding: RevisionFinding) => void;
   editingSuggestion?: SuggestionPin;
   suggestionEditingEnabled?: boolean;
   onEditingSuggestionChange?: (pin: SuggestionPin | undefined) => void;
@@ -109,6 +111,8 @@ export function ModernMapPane({
   allowMapPick = true,
   suggestionPins = noSuggestionPins,
   aiFindings = noAiFindings,
+  findingFocus,
+  onSelectAiFinding,
   editingSuggestion,
   suggestionEditingEnabled = false,
   onEditingSuggestionChange,
@@ -141,6 +145,8 @@ export function ModernMapPane({
   const comparisonDragSideRef = useRef(comparisonDragSide);
   const comparisonDragEnabledRef = useRef(comparisonDragEnabled);
   const historicTransformRef = useRef(historicTransform);
+  const findingFocusRef = useRef(findingFocus);
+  findingFocusRef.current = findingFocus;
   const comparisonPointDropRef = useRef(onComparisonPointDrop);
   const cancelComparisonDragRef = useRef<(() => void) | undefined>(undefined);
   const showOverlayRef = useRef(showOverlay);
@@ -156,8 +162,6 @@ export function ModernMapPane({
   const [downloading, setDownloading] = useState(false);
   const [placingSuggestion, setPlacingSuggestion] = useState(false);
   const [suggestionMessage, setSuggestionMessage] = useState("");
-  const [selectedAiFindingId, setSelectedAiFindingId] = useState<string>();
-  const aiFindingButtons = useRef(new Map<string, HTMLButtonElement>());
   const [, setMapFrame] = useState(0);
   const suggestionStateRef = useRef({
     placingSuggestion,
@@ -262,6 +266,15 @@ export function ModernMapPane({
       mapRef.current.easeTo({ center: vector.observed, duration: 250 });
     }
   }, [comparisonMode, selectedComparisonId]);
+
+  useEffect(() => {
+    if (!comparisonMode || !findingFocus || !historicTransformRef.current) return;
+    const pixel = findingHistoricPixel(findingFocus.finding, pointsRef.current);
+    if (!pixel) return;
+    const location = fromWebMercator(applyAffineTransform(historicTransformRef.current, pixel));
+    if (Number.isFinite(location.longitude) && Number.isFinite(location.latitude))
+      mapRef.current?.jumpTo({ center: [location.longitude, location.latitude] });
+  }, [comparisonMode, findingFocus]);
 
   useEffect(() => {
     showOverlayRef.current = showOverlay;
@@ -491,6 +504,14 @@ export function ModernMapPane({
         } else if (historicBounds) {
           map.fitBounds(historicBounds, { padding: 16, maxZoom: 18, duration: 0 });
         }
+        const focus = findingFocusRef.current;
+        const transform = historicTransformRef.current;
+        const pixel = focus ? findingHistoricPixel(focus.finding, pointsRef.current) : undefined;
+        if (pixel && transform) {
+          const location = fromWebMercator(applyAffineTransform(transform, pixel));
+          if (Number.isFinite(location.longitude) && Number.isFinite(location.latitude))
+            map.jumpTo({ center: [location.longitude, location.latitude] });
+        }
       }
       if (showOverlay && coordinates) {
         cancelOverlayLoad = addHistoricOverlay(
@@ -641,7 +662,8 @@ export function ModernMapPane({
   }
 
   function pixelPosition(pixel: { x: number; y: number }) {
-    if (!showOverlay || !historicTransform || !mapRef.current) return undefined;
+    if ((!showOverlay && !comparisonMode) || !historicTransform || !mapRef.current)
+      return undefined;
     const location = fromWebMercator(applyAffineTransform(historicTransform, pixel));
     if (!Number.isFinite(location.longitude) || !Number.isFinite(location.latitude))
       return undefined;
@@ -652,19 +674,6 @@ export function ModernMapPane({
     return pixelPosition(pin.historicPixel);
   }
 
-  function selectAiFinding(finding: RevisionFinding, focusSidebar = false) {
-    setSelectedAiFindingId(finding.id);
-    const pixel = findingHistoricPixel(finding, controlPoints);
-    if (pixel && historicTransform) {
-      const location = fromWebMercator(applyAffineTransform(historicTransform, pixel));
-      if (Number.isFinite(location.longitude) && Number.isFinite(location.latitude))
-        mapRef.current?.jumpTo({ center: [location.longitude, location.latitude] });
-    }
-    if (focusSidebar)
-      aiFindingButtons.current.get(finding.id)?.scrollIntoView({ block: "nearest" });
-  }
-
-  const pointNumbers = controlPointNumbers(controlPoints);
   const visibleAiFindings = aiFindings.slice(0, 100);
   const editorPoint = editingSuggestion ? pinPosition(editingSuggestion) : undefined;
   const stageWidth = stageRef.current?.clientWidth ?? 300;
@@ -755,155 +764,50 @@ export function ModernMapPane({
           </>
         ) : null}
       </div>
-      <div className={showOverlay ? "overlay-map-layout" : undefined}>
-        {showOverlay ? (
+      <div className={showOverlay && suggestionPins.length > 0 ? "overlay-map-layout" : undefined}>
+        {showOverlay && suggestionPins.length > 0 ? (
           <aside className="overlay-suggestion-sidebar" aria-label="Map suggestions">
-            <section className="overlay-ai-findings" aria-label="AI review findings">
-              <h3>AI review findings</h3>
-              <p className="panel-note">
-                Purple AI markers identify draft findings. Verify each against the map and sources;
-                a marker is not an approved landmark. Point-target markers follow the current point;
-                draft-position markers stay at the reviewed historic image location. Finding text
-                describes the imported review and may be stale after edits. Map-wide findings have
-                no marker.
-              </p>
-              {!historicTransform && visibleAiFindings.length > 0 ? (
-                <p className="panel-note">Findings are listed below; markers need a usable fit.</p>
-              ) : null}
-              {aiFindings.length > visibleAiFindings.length ? (
-                <p className="panel-note">Only the first 100 findings are displayed.</p>
-              ) : null}
-              {visibleAiFindings.length === 0 ? (
-                <p className="panel-note">
-                  No AI findings loaded. Open the picker link from the follow-up review Issue, then
-                  check <strong>Preview a proposed point revision</strong> near the top of this
-                  page. If needed, load the review and explicitly apply the verified draft before
-                  returning to the overlay. Applying a draft does not approve its points.
-                </p>
-              ) : (
-                <ol className="overlay-suggestion-list overlay-ai-list" aria-label="AI findings">
-                  {visibleAiFindings.map((finding, index) => {
-                    const target = finding.target;
-                    const point =
-                      target.kind === "point"
-                        ? controlPoints.find((item) => item.id === target.pointId)
-                        : undefined;
-                    const locationLabel =
-                      target.kind === "map"
-                        ? "Whole map"
-                        : target.kind === "pixel"
-                          ? "Historic map location"
-                          : point
-                            ? `${point.role === "fit" ? "Fit" : "Check"} ${pointNumbers.get(point.id) ?? "?"}`
-                            : "Point unavailable";
-                    return (
-                      <li key={finding.id}>
-                        <button
-                          ref={(element) => {
-                            if (element) aiFindingButtons.current.set(finding.id, element);
-                            else aiFindingButtons.current.delete(finding.id);
-                          }}
-                          type="button"
-                          className="overlay-suggestion-item ai-finding-item"
-                          aria-pressed={selectedAiFindingId === finding.id}
-                          onClick={() => selectAiFinding(finding)}
-                        >
-                          <span className="ai-finding-number" aria-hidden="true">
-                            A{index + 1}
-                          </span>
-                          <span>
-                            <strong>
-                              AI finding {index + 1} · {locationLabel}
-                            </strong>
-                            <span className="overlay-suggestion-comment">{finding.text}</span>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
+            {suggestionPins.length > 0 ? (
+              <>
+                <h3>Map suggestions</h3>
+                <ol className="overlay-suggestion-list" aria-label="Saved suggestions">
+                  {suggestionPins.map((pin, index) => (
+                    <li key={pin.id}>
+                      <button
+                        type="button"
+                        className="overlay-suggestion-item"
+                        disabled={!suggestionEditingEnabled || Boolean(editingSuggestion)}
+                        onClick={() => {
+                          const location = historicTransform
+                            ? fromWebMercator(
+                                applyAffineTransform(historicTransform, pin.historicPixel)
+                              )
+                            : undefined;
+                          if (
+                            location &&
+                            Number.isFinite(location.longitude) &&
+                            Number.isFinite(location.latitude)
+                          ) {
+                            mapRef.current?.jumpTo({
+                              center: [location.longitude, location.latitude]
+                            });
+                          }
+                          onEditingSuggestionChange?.({ ...pin });
+                        }}
+                      >
+                        <span className="overlay-suggestion-number" aria-hidden="true">
+                          {index + 1}
+                        </span>
+                        <span>
+                          <strong>Suggestion {index + 1}</strong>
+                          <span className="overlay-suggestion-comment">{pin.comment}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
                 </ol>
-              )}
-            </section>
-            <h3>Map suggestions</h3>
-            <button
-              className={placingSuggestion ? "primary-button" : "text-button"}
-              aria-pressed={placingSuggestion}
-              disabled={!suggestionEditingEnabled || !historicTransform || !overlayReady}
-              onClick={() => setPlacingSuggestion((value) => !value)}
-              type="button"
-            >
-              Place suggestion pins
-            </button>
-            <button
-              className="text-button"
-              disabled={
-                !suggestionEditingEnabled ||
-                !historicTransform ||
-                !overlayReady ||
-                Boolean(editingSuggestion)
-              }
-              onClick={() => {
-                const center = mapRef.current?.getCenter().wrap();
-                if (center)
-                  startSuggestion({
-                    longitude: center.lng,
-                    latitude: center.lat,
-                    crs: "EPSG:4326"
-                  });
-              }}
-              type="button"
-            >
-              Pin map center
-            </button>
-            <p className="panel-note">
-              Place a pin on the historic image. Select a numbered suggestion below or on the map to
-              edit it. Pins follow the provisional fit; recheck them if the image or fit changes.
-              Repository notes stay in this browser profile; local-image notes stay in this tab.
-            </p>
-            <p className="panel-note" role="status">
-              {suggestionMessage ||
-                `${suggestionPins.length} of ${MAX_SUGGESTION_PINS} pins saved.`}
-            </p>
-            {suggestionPins.length === 0 ? (
-              <p className="panel-note">No suggestions yet.</p>
-            ) : (
-              <ol className="overlay-suggestion-list" aria-label="Saved suggestions">
-                {suggestionPins.map((pin, index) => (
-                  <li key={pin.id}>
-                    <button
-                      type="button"
-                      className="overlay-suggestion-item"
-                      disabled={!suggestionEditingEnabled || Boolean(editingSuggestion)}
-                      onClick={() => {
-                        const location = historicTransform
-                          ? fromWebMercator(
-                              applyAffineTransform(historicTransform, pin.historicPixel)
-                            )
-                          : undefined;
-                        if (
-                          location &&
-                          Number.isFinite(location.longitude) &&
-                          Number.isFinite(location.latitude)
-                        ) {
-                          mapRef.current?.jumpTo({
-                            center: [location.longitude, location.latitude]
-                          });
-                        }
-                        onEditingSuggestionChange?.({ ...pin });
-                      }}
-                    >
-                      <span className="overlay-suggestion-number" aria-hidden="true">
-                        {index + 1}
-                      </span>
-                      <span>
-                        <strong>Suggestion {index + 1}</strong>
-                        <span className="overlay-suggestion-comment">{pin.comment}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            )}
+              </>
+            ) : null}
           </aside>
         ) : null}
         <div
@@ -911,8 +815,52 @@ export function ModernMapPane({
           ref={stageRef}
           style={{ aspectRatio: viewportAspectRatio, position: "relative", overflow: "hidden" }}
         >
-          <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
-          {showOverlay
+          <div
+            ref={containerRef}
+            className={showOverlay && placingSuggestion ? "suggestion-placement-active" : undefined}
+            style={{ position: "absolute", inset: 0 }}
+          />
+          {showOverlay ? (
+            <div className="overlay-pin-toolbar">
+              <button
+                type="button"
+                className="overlay-pin-toggle"
+                aria-label="Place suggestion pins"
+                aria-pressed={placingSuggestion}
+                aria-keyshortcuts="Shift+Enter"
+                title="Toggle pin placement, then click the historic map. Press Shift+Enter to pin the map center."
+                disabled={
+                  !suggestionEditingEnabled ||
+                  !historicTransform ||
+                  !overlayReady ||
+                  Boolean(editingSuggestion)
+                }
+                onClick={() => {
+                  setSuggestionMessage("");
+                  setPlacingSuggestion((value) => !value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || !event.shiftKey) return;
+                  event.preventDefault();
+                  const center = mapRef.current?.getCenter().wrap();
+                  if (center)
+                    startSuggestion({
+                      longitude: center.lng,
+                      latitude: center.lat,
+                      crs: "EPSG:4326"
+                    });
+                }}
+              >
+                Pin
+              </button>
+              {suggestionMessage ? (
+                <p className="overlay-pin-message" role="status">
+                  {suggestionMessage}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {comparisonMode
             ? visibleAiFindings.map((finding, index) => {
                 const pixel = findingHistoricPixel(finding, controlPoints);
                 const position = pixel ? pixelPosition(pixel) : undefined;
@@ -924,9 +872,9 @@ export function ModernMapPane({
                     className="ai-finding-pin"
                     style={{ left: position.x, top: position.y }}
                     aria-label={`Show AI finding ${index + 1}`}
-                    aria-pressed={selectedAiFindingId === finding.id}
+                    aria-pressed={findingFocus?.finding.id === finding.id}
                     title={`AI finding ${index + 1}`}
-                    onClick={() => selectAiFinding(finding, true)}
+                    onClick={() => onSelectAiFinding?.(finding)}
                   >
                     A{index + 1}
                   </button>

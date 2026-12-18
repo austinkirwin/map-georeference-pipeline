@@ -202,8 +202,8 @@ The picker can also follow one uniquely linked same-repository review from the
 source Issue after checking the link against the structured source submission.
 Findings can appear without applying proposed points. If the current points
 differ from the reviewed draft, the markers show the draft's original historic
-image positions and leave the working points untouched. Open overlay review to
-see AI findings in the sidebar and purple markers. Matching point-target markers
+image positions and leave the working points untouched. Open **Compare points** to
+see AI findings and purple markers. Matching point-target markers
 follow the current point, while the
 finding text describes the imported review and may become stale after edits.
 Findings last for the current Page session; the picker tries to reload the

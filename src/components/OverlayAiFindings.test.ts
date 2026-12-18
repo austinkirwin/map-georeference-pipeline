@@ -3,10 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { demoProject } from "../data/demoProject";
 import { ModernMapPane } from "./ModernMapPane";
+import { AiReviewFindings } from "./AiReviewFindings";
 import type { RevisionFinding } from "../lib/reviewRevision";
 
-describe("overlay AI findings", () => {
-  it("lists draft findings safely and identifies their target only in overlay review", () => {
+describe("AI review findings", () => {
+  it("lists draft findings safely and identifies their targets", () => {
     const point = demoProject.controlPoints[0];
     const findings: RevisionFinding[] = [
       { id: "one", text: "Check <road>", target: { kind: "point", pointId: point.id } },
@@ -29,32 +30,32 @@ describe("overlay AI findings", () => {
       historicWidth: demoProject.historicMap.widthPx,
       historicHeight: demoProject.historicMap.heightPx
     };
-    const html = renderToStaticMarkup(createElement(ModernMapPane, props));
+    const html = renderToStaticMarkup(
+      createElement(AiReviewFindings, {
+        findings,
+        controlPoints: props.controlPoints,
+        transformAvailable: true,
+        onSelect: () => {}
+      })
+    );
     expect(html).toContain('aria-label="AI review findings"');
     expect(html).toContain("AI finding 1");
     expect(html).toContain("Check &lt;road&gt;");
     expect(html).not.toContain("Check <road>");
     expect(html).toContain("Historic map location");
     expect(html).toContain("Whole map");
-    expect(html).toContain("not an approved landmark");
-    expect(html).toContain("draft-position markers stay at the reviewed historic image location");
-    expect(
-      renderToStaticMarkup(createElement(ModernMapPane, { ...props, showOverlay: false }))
-    ).not.toContain('aria-label="AI review findings"');
+    expect(renderToStaticMarkup(createElement(ModernMapPane, props))).not.toContain(
+      'aria-label="AI review findings"'
+    );
   });
 
-  it("provides actionable guidance when the overlay has no loaded findings", () => {
+  it("provides actionable guidance when no findings are loaded", () => {
     const html = renderToStaticMarkup(
-      createElement(ModernMapPane, {
+      createElement(AiReviewFindings, {
+        findings: [],
         controlPoints: demoProject.controlPoints,
-        onPick: () => {},
-        showOverlay: true,
-        overlayOpacity: 0.9,
-        overlayStyle: "ink",
-        historicImageUrl: demoProject.historicMap.rawImageUrl,
-        viewportAspectRatio: 1,
-        historicWidth: demoProject.historicMap.widthPx,
-        historicHeight: demoProject.historicMap.heightPx
+        transformAvailable: false,
+        onSelect: () => {}
       })
     );
     expect(html).toContain("follow-up review Issue");

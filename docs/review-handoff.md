@@ -10,10 +10,10 @@ into processing.
 
 1. Open the map's GitHub Pages picker, place points, and review the provisional
    overlay and independent checks.
-2. In **Overlay review**, use the sidebar to the left of the map to optionally
-   select **Place suggestion pins**, click locations within the historic scan
-   on the overlaid map, and enter a comment for each location. **Pin map center**
-   provides a keyboard alternative. Saved pins and comments appear in the
+2. In **Overlay review**, select **Pin** on the map, click locations within
+   the historic scan, and enter a comment for each location. For keyboard
+   placement, use the map's keyboard controls to center the intended location,
+   then focus **Pin** and press Shift+Enter. Saved pins and comments appear in the
    sidebar; select an entry or its numbered map marker to edit or delete it.
    Save or cancel an open note before sharing. The locations are recorded as
    source-image pixels using the current provisional fit, so recheck them

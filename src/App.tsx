@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HistoricMapPane, type HistoricMapInteractionMode } from "./components/HistoricMapPane";
+import { AiReviewFindings } from "./components/AiReviewFindings";
 import { LandmarkSuggestions } from "./components/LandmarkSuggestions";
 import { ManualRevisionImport, type ManualRevisionApply } from "./components/ManualRevisionImport";
 import { ModernMapPane } from "./components/ModernMapPane";
@@ -77,6 +78,11 @@ export default function App() {
     context: string;
     findings: RevisionFinding[];
   }>();
+  const [findingFocus, setFindingFocus] = useState<{
+    context: string;
+    finding: RevisionFinding;
+    sequence: number;
+  }>();
   const [editingSuggestion, setEditingSuggestion] = useState<SuggestionPin>();
   const [hydratedSuggestionKey, setHydratedSuggestionKey] = useState("");
   const [comparisonDragSide, setComparisonDragSide] = useState<PointMove["side"]>("modern");
@@ -140,6 +146,18 @@ export default function App() {
     );
   }, [roadCaptureContext]);
   const aiFindings = aiFindingState?.context === roadCaptureContext ? aiFindingState.findings : [];
+  const comparisonFindingFocus =
+    findingFocus?.context === roadCaptureContext &&
+    aiFindings.some((finding) => finding.id === findingFocus.finding.id)
+      ? findingFocus
+      : undefined;
+  function selectAiFinding(finding: RevisionFinding) {
+    setFindingFocus((previous) => ({
+      context: roadCaptureContext,
+      finding,
+      sequence: (previous?.sequence ?? 0) + 1
+    }));
+  }
   // Async review loads must still match the map and points visible now.
   const revisionContextNow = {
     context: {
@@ -690,7 +708,7 @@ export default function App() {
     setSelectedEditId(undefined);
     setSelectedComparisonId(undefined);
     setNotice(
-      "Applied proposed points as an unapproved draft. Review any AI findings on the overlay and recheck the landmarks and independent checks."
+      "Applied proposed points as an unapproved draft. Review any AI findings in Compare points and recheck the landmarks and independent checks."
     );
     return true;
   }
@@ -921,6 +939,9 @@ export default function App() {
         >
           <ModernMapPane
             controlPoints={controlPoints}
+            aiFindings={aiFindings}
+            findingFocus={comparisonFindingFocus}
+            onSelectAiFinding={selectAiFinding}
             mapId={activeProject.id}
             roadCaptureContext={roadCaptureContext}
             onRoadCandidateCapture={handleRoadCandidateCapture}
@@ -951,6 +972,7 @@ export default function App() {
               selectedId={selectedComparisonId}
               dragSide={comparisonDragSide}
               dragDisabledReason={comparisonDragDisabledReason}
+              qualityAssurance={<QaPanel analysis={analysis} />}
               onSelect={setSelectedComparisonId}
               onMove={startPointMove}
               onDragSideChange={setComparisonDragSide}
@@ -958,9 +980,15 @@ export default function App() {
           </aside>
           <aside
             className="review-sidebar comparison-review-sidebar"
-            aria-label="Quality assurance and sharing"
+            aria-label="AI findings and sharing"
           >
-            <QaPanel analysis={analysis} />
+            <AiReviewFindings
+              findings={aiFindings}
+              controlPoints={controlPoints}
+              transformAvailable={Boolean(analysis.transform)}
+              selectedId={comparisonFindingFocus?.finding.id}
+              onSelect={selectAiFinding}
+            />
             <PointDataDialog>
               <PointDataDownload
                 project={displayProject}
@@ -982,7 +1010,6 @@ export default function App() {
         <section className="review-workbench" aria-label="Overlay review">
           <ModernMapPane
             controlPoints={controlPoints}
-            aiFindings={aiFindings}
             mapId={activeProject.id}
             roadCaptureContext={roadCaptureContext}
             onRoadCandidateCapture={handleRoadCandidateCapture}

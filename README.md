@@ -203,9 +203,10 @@ overlay in the browser. It does not approve landmarks, close the Issue, or
 create a reviewed processing artifact. Local review images remain in the
 browser session.
 
-In **Overlay review**, use the sidebar to the left of the map to select
-**Place suggestion pins**, then click a location within the historic scan on
-the overlaid map and write a comment. Alternatively, use **Pin map center**.
+In **Overlay review**, select **Pin** on the map, then click a location within
+the historic scan and write a comment. For keyboard placement, use the map's
+keyboard controls to move its center to the desired location, then focus
+**Pin** and press Shift+Enter.
 Saved pins and their comments appear in the sidebar, while numbered markers
 remain on the map. Select a sidebar entry or a map marker to edit or delete
 its note. Save or cancel an open note before sharing. The pin is tied to the
@@ -221,7 +222,7 @@ not prove the image is unchanged.
 The picker can load a structured AI review from its follow-up Issue or from a
 source Issue with exactly one linked follow-up in the same repository. It checks
 the map, source submission and image before showing **AI review findings** in
-the overlay sidebar. If current points differ from the review, markers stay at
+**Compare points**. If current points differ from the review, markers stay at
 the reviewed draft's historic image positions and do not change the current
 points. If the points match an unchanged review, point markers follow the
 current point. Finding text describes the imported review and can become stale
@@ -415,7 +416,7 @@ tokens, or other credentials. See [`.env.example`](.env.example).
 - Reviewer-initiated Issue description updates and review labels using a GitHub token
 - On-demand lookup of matching open or closed review Issues using GitHub CLI
 - Manual preview and draft import of compatible AI point revisions
-- AI finding markers and sidebar notes in the overlay review
+- AI finding markers and notes alongside the point comparison
 - Offline preparation of a follow-up Issue body describing proposed changes
 - Browser-local repository-map point storage (local-file sessions are temporary)
 

@@ -269,7 +269,7 @@ export function ManualRevisionImport({
           if (canDisplayMatchingFindings(result, result, fresh, current.current.disabled)) {
             onMatchingFindingsRef.current?.(result);
             setMessage(
-              "A matching draft review was loaded. Its findings are available in the overlay; verify the source Issue and each finding."
+              "A matching draft review was loaded. Its findings are available in Compare points; verify the source Issue and each finding."
             );
             return;
           }
@@ -280,9 +280,9 @@ export function ManualRevisionImport({
         });
         setMessage(
           fresh
-            ? "Review findings are loaded at draft positions. The overlay needs a usable fit; inspect the draft and explicitly apply its points to create one."
+            ? "Review findings are loaded at draft positions. The comparison map needs a usable fit; inspect the draft and explicitly apply its points to create one."
             : candidate
-              ? "The review findings are loaded at draft positions. Your points have not changed. The overlay needs a usable fit; verify the source Issue before applying proposed points."
+              ? "The review findings are loaded at draft positions. Your points have not changed. The comparison map needs a usable fit; verify the source Issue before applying proposed points."
               : "The review findings are shown at reviewed draft positions. Your current points differ from the submitted review and were not changed."
         );
       } catch {
@@ -444,11 +444,11 @@ export function ManualRevisionImport({
       setMessage(
         points.length === 0
           ? candidate
-            ? "Review findings are loaded at draft positions. The overlay needs a usable fit; inspect the draft and explicitly apply its points to create one."
+            ? "Review findings are loaded at draft positions. The comparison map needs a usable fit; inspect the draft and explicitly apply its points to create one."
             : "Review findings are loaded at draft positions. Select the fresh review option and preview again to inspect and apply its points."
           : matching
             ? "Matching review findings are loaded. Verify the source Issue and each finding."
-            : "Review findings are loaded at draft positions. Your points have not changed. The overlay needs a usable fit; verify the source and alignment."
+            : "Review findings are loaded at draft positions. Your points have not changed. The comparison map needs a usable fit; verify the source and alignment."
       );
     } catch (error) {
       if (mounted.current)
@@ -577,16 +577,16 @@ export function ManualRevisionImport({
           ) : null}
           <p>
             {preview.changedCount} changed point pairs; {preview.omittedPointIds.length} omitted
-            points stay unchanged. {preview.findings.length} AI findings will be available in the
-            overlay.
+            points stay unchanged. {preview.findings.length} AI findings will be available in
+            Compare points.
           </p>
           {preview.findings.length ? (
             <div>
               <strong>AI findings in this draft</strong>
               <p className="panel-note">
                 {canDisplayMatchingFindings(preview, context, freshSession, disabled)
-                  ? "These findings describe the matching draft and are shown on the overlay. Verify them against the source."
-                  : "These findings describe reviewed draft positions. The overlay needs a usable fit. No proposed points have been applied."}
+                  ? "These findings describe the matching draft and are shown in Compare points. Verify them against the source."
+                  : "These findings describe reviewed draft positions. The comparison map needs a usable fit. No proposed points have been applied."}
               </p>
               <ul>
                 {preview.findings.map((finding) => (
