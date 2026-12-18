@@ -1,6 +1,6 @@
 :root {
   color: #173535;
-  background: #363c45;
+  background: #d8dddb;
   font-family:
     Inter,
     ui-sans-serif,
@@ -21,7 +21,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background: #363c45;
+  background: #d8dddb;
 }
 
 button,
@@ -51,11 +51,7 @@ button:disabled {
   justify-content: space-between;
   gap: 2rem;
   padding: 0 0 1.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-}
-
-.app-header .product-name {
-  color: #8dd7c9;
+  border-bottom: 1px solid rgba(23, 53, 53, 0.18);
 }
 
 .product-name,
@@ -77,7 +73,7 @@ p {
 h1 {
   max-width: 760px;
   margin: 0.25rem 0 0;
-  color: #f5f7f6;
+  color: #173535;
   font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(2rem, 4vw, 3.2rem);
   font-weight: 600;
@@ -95,7 +91,7 @@ h2 {
 .product-subtitle {
   max-width: 700px;
   margin: 0.8rem 0 0;
-  color: #d7e1df;
+  color: #526867;
   font-size: 0.98rem;
 }
 
@@ -116,7 +112,7 @@ h2 {
 
 .mode-button {
   border: 1px solid #9caead;
-  background: #f1f5f3;
+  background: rgba(255, 255, 255, 0.6);
   color: #395453;
   padding: 0.5rem 0.8rem;
 }
@@ -132,7 +128,7 @@ h2 {
   margin: 1rem 0;
   padding: 0.7rem 0.9rem;
   border-left: 3px solid #d49a45;
-  background: #f7f6ef;
+  background: rgba(255, 252, 244, 0.75);
   color: #4d615f;
   font-size: 0.9rem;
 }
@@ -1409,15 +1405,6 @@ td small {
 
 .selected-point-controls {
   margin-top: 1rem;
-  color: #f0f5f3;
-}
-
-.selected-point-controls .panel-note {
-  color: #d7e1df;
-}
-
-.selected-point-controls .text-button {
-  background: #f1f5f3;
 }
 
 .selected-point-actions {
@@ -1491,13 +1478,13 @@ td small {
   gap: 1rem;
   margin-top: 1.5rem;
   padding-top: 1.1rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  border-top: 1px solid rgba(23, 53, 53, 0.18);
 }
 
 .app-footer p {
   max-width: 860px;
   margin: 0;
-  color: #d7e1df;
+  color: #637a76;
   font-size: 0.78rem;
   line-height: 1.4;
 }
