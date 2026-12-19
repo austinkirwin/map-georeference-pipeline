@@ -207,9 +207,12 @@ Use the historic-map controls to select **Place points** before clicking a
 landmark. Select **Move around** to scroll-zoom around the cursor and
 click-drag the historic scan without creating a point. The zoom only changes
 the view; stored historic coordinates remain in the map's native pixel space.
+The historic map can also be rotated in quarter-turns for easier viewing. This
+changes only the display: points retain their original image coordinates, and
+the fitted transform and overlay are unchanged.
 When using a mouse or other hovering pointer, the readout beside the cursor
-shows the original image's x, y pixel coordinates, including while zoomed or
-panned. The top-left pixel is the origin.
+shows the original image's x, y pixel coordinates, including while zoomed,
+panned, or rotated. The original image's top-left pixel is the origin.
 Keyboard users can focus the scan in **Move around** mode and pan with the
 arrow keys; hold Shift for a larger move.
 

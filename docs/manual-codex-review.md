@@ -8,6 +8,29 @@ approval, a processing decision, or a zoning finding. The picker is the
 existing GitHub Pages site; this manual workflow does not require a Render
 service.
 
+## Quick review checklist
+
+Use this checklist for each requested map review. Follow [AGENTS.md](../AGENTS.md)
+and the detailed instructions below; review maps sequentially unless the user
+requests parallel work.
+
+1. Identify the requested Issue and map, then retrieve its point JSON first.
+   Prefer the exact Issue-body review submission (`show --out`); if unavailable,
+   use a supplied point-data file or ask for the missing draft. Preserve the
+   exact submission bytes for revision checksums. For a requested initial
+   landmark attempt, record that no submitted point draft exists.
+2. Inspect the point pairs, reviewer suggestions, fit/check roles, coverage,
+   residuals and warnings. Treat submitted analysis as provisional. Obtain the
+   matching authorized historic image and verify its checksum when available;
+   use only the image areas and modern references needed for the review.
+3. Verify evidence before suggesting changes. Recalculate fit and independent
+   check results when proposing coordinate changes, and report uncertainty or
+   missing evidence rather than inventing locations or masking poor results.
+4. Prepare the requested human-review draft using the original point IDs and
+   exact source submission where required. Publish or update Issues only within
+   the user's requested scope. Do not approve, close, or start processing a map;
+   leave those decisions to the human reviewer.
+
 ## Find a review
 
 On a trusted workstation, sign in to the GitHub CLI using an account that may

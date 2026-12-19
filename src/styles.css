@@ -662,7 +662,7 @@ h2 {
 
 .historic-map-controls {
   display: grid;
-  grid-template-columns: auto auto minmax(4rem, 1fr) auto auto auto;
+  grid-template-columns: auto auto minmax(4rem, 1fr) auto auto auto auto auto;
   align-items: center;
   gap: 0.4rem;
   color: #405c59;
@@ -678,6 +678,17 @@ h2 {
   width: 100%;
   min-width: 0;
   accent-color: #0d6e68;
+}
+
+@media (max-width: 520px) {
+  .historic-map-controls {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .historic-map-controls input[type="range"] {
+    flex: 1 1 5rem;
+  }
 }
 
 .historic-zoom-button,

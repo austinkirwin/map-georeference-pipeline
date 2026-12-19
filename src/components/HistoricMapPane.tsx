@@ -15,7 +15,11 @@ import type {
 } from "../domain/types";
 import { controlPointNumbers } from "../lib/controlPointNumbers";
 import { historicPixelAfterDrag, releaseHistoricMarkerCapture } from "../lib/historicPointDrag";
-import { historicPixelAtCursor } from "../lib/historicCursor";
+import {
+  inverseRotateMovement,
+  rotatedImagePixel,
+  type HistoricRotation
+} from "../lib/historicRotation";
 import "./HistoricCursor.css";
 
 const minimumHistoricZoom = 1;
@@ -72,6 +76,7 @@ interface MarkerDragState {
   clientY: number;
   initial: HistoricPixel;
   displayed: { width: number; height: number };
+  rotation: HistoricRotation;
   moved: boolean;
 }
 
@@ -92,6 +97,7 @@ export function HistoricMapPane({
   onPick
 }: HistoricMapPaneProps) {
   const [zoom, setZoom] = useState(minimumHistoricZoom);
+  const [rotation, setRotation] = useState<HistoricRotation>(0);
   const [isPanning, setIsPanning] = useState(false);
   const [cursorReadout, setCursorReadout] = useState<
     { pixel: HistoricPixel; left: number; top: number } | undefined
@@ -142,6 +148,7 @@ export function HistoricMapPane({
     suppressNextImageClickRef.current = false;
     zoomRef.current = minimumHistoricZoom;
     setZoom(minimumHistoricZoom);
+    setRotation(0);
     setIsPanning(false);
     setCursorReadout(undefined);
     const stage = stageRef.current;
@@ -227,16 +234,22 @@ export function HistoricMapPane({
     if (interactionMode !== "place") {
       return;
     }
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const x = clamp(((event.clientX - bounds.left) / bounds.width) * map.widthPx, 0, map.widthPx);
-    const y = clamp(((event.clientY - bounds.top) / bounds.height) * map.heightPx, 0, map.heightPx);
-    onPick({ x: Math.round(x), y: Math.round(y) });
+    const pixel = rotatedImagePixel(
+      { x: event.clientX, y: event.clientY },
+      event.currentTarget.getBoundingClientRect(),
+      { width: map.widthPx, height: map.heightPx },
+      rotation
+    );
+    if (pixel) onPick(pixel);
   }
 
   function markerDragPixel(event: PointerEvent<HTMLButtonElement>, drag: MarkerDragState) {
     return historicPixelAfterDrag(
       drag.initial,
-      { x: event.clientX - drag.clientX, y: event.clientY - drag.clientY },
+      inverseRotateMovement(
+        { x: event.clientX - drag.clientX, y: event.clientY - drag.clientY },
+        drag.rotation
+      ),
       drag.displayed,
       { width: map.widthPx, height: map.heightPx }
     );
@@ -262,7 +275,11 @@ export function HistoricMapPane({
       clientX: event.clientX,
       clientY: event.clientY,
       initial: point.historicPixel,
-      displayed: { width: bounds.width, height: bounds.height },
+      displayed:
+        rotation % 180 === 0
+          ? { width: bounds.width, height: bounds.height }
+          : { width: bounds.height, height: bounds.width },
+      rotation,
       moved: false
     };
     onSelectPoint?.(point.id);
@@ -328,7 +345,7 @@ export function HistoricMapPane({
     event.preventDefault();
     const pixel = historicPixelAfterDrag(
       point.historicPixel,
-      movement,
+      inverseRotateMovement(movement, rotation),
       { width: map.widthPx, height: map.heightPx },
       { width: map.widthPx, height: map.heightPx }
     );
@@ -406,10 +423,11 @@ export function HistoricMapPane({
       setCursorReadout(undefined);
       return;
     }
-    const pixel = historicPixelAtCursor(
+    const pixel = rotatedImagePixel(
       { x: event.clientX, y: event.clientY },
       image.getBoundingClientRect(),
-      { width: map.widthPx, height: map.heightPx }
+      { width: map.widthPx, height: map.heightPx },
+      rotation
     );
     setCursorReadout(
       pixel
@@ -498,6 +516,7 @@ export function HistoricMapPane({
 
   function resetHistoricView() {
     setCursorReadout(undefined);
+    setRotation(0);
     const stage = stageRef.current;
     if (zoomRef.current === minimumHistoricZoom) {
       if (stage) {
@@ -511,6 +530,22 @@ export function HistoricMapPane({
     resetViewRef.current = true;
     zoomRef.current = minimumHistoricZoom;
     setZoom(minimumHistoricZoom);
+  }
+
+  function rotateHistoricView() {
+    const drag = markerDragRef.current;
+    if (drag) {
+      markerDragRef.current = undefined;
+      releaseHistoricMarkerCapture(drag.target, drag.pointerId);
+      setMarkerPreview(undefined);
+    }
+    pendingViewportAnchorRef.current = undefined;
+    setCursorReadout(undefined);
+    setRotation((current) => ((current + 90) % 360) as HistoricRotation);
+    if (stageRef.current) {
+      stageRef.current.scrollLeft = 0;
+      stageRef.current.scrollTop = 0;
+    }
   }
 
   return (
@@ -577,7 +612,7 @@ export function HistoricMapPane({
             </p>
           </div>
         ) : null}
-        <div className="historic-map-controls" role="group" aria-label="Historic map zoom controls">
+        <div className="historic-map-controls" role="group" aria-label="Historic map view controls">
           <span className="historic-zoom-label">Zoom</span>
           <button
             aria-label="Zoom out of historic map"
@@ -612,6 +647,17 @@ export function HistoricMapPane({
           <button className="historic-reset-button" onClick={resetHistoricView} type="button">
             Reset
           </button>
+          <button
+            className="historic-reset-button"
+            onClick={rotateHistoricView}
+            type="button"
+            aria-label="Rotate historic map clockwise 90 degrees"
+          >
+            Rotate ↻
+          </button>
+          <output aria-live="polite" className="historic-zoom-value">
+            {rotation}°
+          </output>
         </div>
         <button className="text-button clear-points-button" onClick={onClearPoints} type="button">
           Clear saved points
@@ -640,77 +686,105 @@ export function HistoricMapPane({
         onKeyDown={handleStageKeyDown}
         ref={stageRef}
         role="region"
-        style={{ aspectRatio: map.widthPx + " / " + map.heightPx }}
+        style={{
+          aspectRatio:
+            rotation % 180 === 0
+              ? map.widthPx + " / " + map.heightPx
+              : map.heightPx + " / " + map.widthPx
+        }}
         tabIndex={0}
       >
-        <div className="historic-map-canvas" style={{ width: zoom * 100 + "%" }}>
-          <img
-            ref={imageRef}
-            src={map.rawImageUrl}
-            alt={map.title + " historical map"}
-            draggable={false}
-            onClick={handleImageClick}
-          />
-          {controlPoints.map((controlPoint) => (
-            <button
-              type="button"
-              className={
-                "point-marker " +
-                controlPoint.role +
-                (controlPoint.id === movingPointId ? " is-moving" : "") +
-                (controlPoint.id === selectedPointId ? " is-selected" : "") +
-                (!controlPoint.enabled ? " is-excluded" : "")
-              }
-              key={controlPoint.id}
-              style={{
-                left:
-                  ((markerPreview?.id === controlPoint.id
-                    ? markerPreview.pixel.x
-                    : controlPoint.historicPixel.x) /
-                    map.widthPx) *
-                    100 +
-                  "%",
-                top:
-                  ((markerPreview?.id === controlPoint.id
-                    ? markerPreview.pixel.y
-                    : controlPoint.historicPixel.y) /
-                    map.heightPx) *
-                    100 +
-                  "%"
-              }}
-              aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. Select or use arrow keys to move.`}
-              aria-pressed={controlPoint.id === selectedPointId}
-              aria-disabled={!pointDragEnabled}
-              onClick={(event) => {
-                event.stopPropagation();
-                if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
-              }}
-              onPointerDown={(event) => startMarkerDrag(event, controlPoint)}
-              onPointerMove={moveMarkerDrag}
-              onPointerUp={(event) => finishMarkerDrag(event)}
-              onPointerCancel={(event) => finishMarkerDrag(event, true)}
-              onLostPointerCapture={(event) => finishMarkerDrag(event, true)}
-              onKeyDown={(event) => handleMarkerKeyDown(event, controlPoint)}
-              title={
-                controlPoint.label +
-                (controlPoint.id === movingPointId ? " (moving)" : "") +
-                (!controlPoint.enabled ? " (excluded)" : "")
-              }
-            >
-              {pointNumberById.get(controlPoint.id)}
-            </button>
-          ))}
-          {pendingPoint ? (
-            <span
-              className="point-marker pending"
-              style={{
-                left: (pendingPoint.x / map.widthPx) * 100 + "%",
-                top: (pendingPoint.y / map.heightPx) * 100 + "%"
-              }}
-            >
-              ?
-            </span>
-          ) : null}
+        <div
+          style={{
+            width: zoom * 100 + "%",
+            aspectRatio:
+              rotation % 180 === 0
+                ? map.widthPx + " / " + map.heightPx
+                : map.heightPx + " / " + map.widthPx,
+            position: "relative"
+          }}
+        >
+          <div
+            className="historic-map-canvas"
+            style={{
+              position: "absolute",
+              minWidth: 0,
+              left: "50%",
+              top: "50%",
+              width: rotation % 180 === 0 ? "100%" : (map.widthPx / map.heightPx) * 100 + "%",
+              transform: `translate(-50%, -50%) rotate(${rotation}deg)`
+            }}
+          >
+            <img
+              ref={imageRef}
+              src={map.rawImageUrl}
+              alt={map.title + " historical map"}
+              draggable={false}
+              onClick={handleImageClick}
+            />
+            {controlPoints.map((controlPoint) => (
+              <button
+                type="button"
+                className={
+                  "point-marker " +
+                  controlPoint.role +
+                  (controlPoint.id === movingPointId ? " is-moving" : "") +
+                  (controlPoint.id === selectedPointId ? " is-selected" : "") +
+                  (!controlPoint.enabled ? " is-excluded" : "")
+                }
+                key={controlPoint.id}
+                style={{
+                  left:
+                    ((markerPreview?.id === controlPoint.id
+                      ? markerPreview.pixel.x
+                      : controlPoint.historicPixel.x) /
+                      map.widthPx) *
+                      100 +
+                    "%",
+                  transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
+                  top:
+                    ((markerPreview?.id === controlPoint.id
+                      ? markerPreview.pixel.y
+                      : controlPoint.historicPixel.y) /
+                      map.heightPx) *
+                      100 +
+                    "%"
+                }}
+                aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. Select or use arrow keys to move.`}
+                aria-pressed={controlPoint.id === selectedPointId}
+                aria-disabled={!pointDragEnabled}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
+                }}
+                onPointerDown={(event) => startMarkerDrag(event, controlPoint)}
+                onPointerMove={moveMarkerDrag}
+                onPointerUp={(event) => finishMarkerDrag(event)}
+                onPointerCancel={(event) => finishMarkerDrag(event, true)}
+                onLostPointerCapture={(event) => finishMarkerDrag(event, true)}
+                onKeyDown={(event) => handleMarkerKeyDown(event, controlPoint)}
+                title={
+                  controlPoint.label +
+                  (controlPoint.id === movingPointId ? " (moving)" : "") +
+                  (!controlPoint.enabled ? " (excluded)" : "")
+                }
+              >
+                {pointNumberById.get(controlPoint.id)}
+              </button>
+            ))}
+            {pendingPoint ? (
+              <span
+                className="point-marker pending"
+                style={{
+                  transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
+                  left: (pendingPoint.x / map.widthPx) * 100 + "%",
+                  top: (pendingPoint.y / map.heightPx) * 100 + "%"
+                }}
+              >
+                ?
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
       {cursorReadout ? (
