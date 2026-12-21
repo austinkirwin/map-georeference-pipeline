@@ -259,7 +259,7 @@ export function createGitHubIssueWriter({
         "AI-assisted draft for human review; it is not an approved alignment.",
         `Previous review Issue: #${context.issueNumber}`,
         `Review round: ${context.round + 1}`,
-        `[Open the draft in the picker](${link.href})`,
+        `## [Open Review Page](${link.href})`,
         "Review the source, fit and independent check points, residuals, and uncertainty."
       ].join("\n\n");
       let number;

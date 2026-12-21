@@ -8,7 +8,8 @@ import {
   markGitHubReview,
   readReviewToken,
   savePersistentReviewToken,
-  watchPersistentReviewToken
+  watchPersistentReviewToken,
+  type GitHubReviewResult
 } from "../lib/githubReview";
 import {
   buildReviewSubmission,
@@ -17,6 +18,38 @@ import {
 } from "../lib/reviewSubmission";
 import type { SuggestionPin } from "../lib/suggestionPins";
 import type { RoadCandidateCapture } from "../lib/roadCandidateCapture";
+
+type FeedbackKind = "neutral" | "success" | "warning" | "error";
+
+export function issueReviewFeedback(result: GitHubReviewResult, issue: number, checksum: boolean) {
+  if (result.status === "submitted") {
+    return {
+      kind: "success" as const,
+      message: checksum
+        ? `Review submitted to Issue #${issue}. The submitted snapshot was saved and marked changes requested. Share the authorized map image separately.`
+        : `Review submitted to Issue #${issue}. The submitted snapshot was saved and marked changes requested, but the image checksum was unavailable. Verify the image separately before applying revisions.`
+    };
+  }
+  if (result.status === "body-unconfirmed")
+    return {
+      kind: "warning" as const,
+      message:
+        "The Issue description update could not be confirmed. Check the Issue before trying again."
+    };
+  if (result.status === "saved-label-incomplete")
+    return {
+      kind: "warning" as const,
+      message:
+        "Review data was saved, but the label update may be incomplete. Check the Issue before trying again."
+    };
+  return {
+    kind: "error" as const,
+    message:
+      result.status === "invalid-review"
+        ? result.message
+        : "The review was not submitted. Check your token, Issue access, map ID, and whether the Issue changed."
+  };
+}
 
 async function reviewImageSha(url: string): Promise<string | undefined> {
   try {
@@ -95,6 +128,7 @@ export function PointDataDownload({
   const [preparing, setPreparing] = useState(false);
   const [posting, setPosting] = useState(false);
   const [postMessage, setPostMessage] = useState("");
+  const [postKind, setPostKind] = useState<FeedbackKind>("neutral");
   const [tokenInput, setTokenInput] = useState("");
   const [tokenSaved, setTokenSaved] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -105,6 +139,13 @@ export function PointDataDownload({
     }
   });
   const postingRef = useRef(false);
+  const currentContextRef = useRef({
+    mapId: project.id,
+    issueNumber,
+    controlPoints,
+    suggestionPins
+  });
+  currentContextRef.current = { mapId: project.id, issueNumber, controlPoints, suggestionPins };
   const repository = import.meta.env.VITE_GITHUB_REPOSITORY;
   const issueFieldId = useId();
   const roundFieldId = useId();
@@ -113,6 +154,11 @@ export function PointDataDownload({
   useEffect(() => {
     setSubmissionIssue(issueNumber ? String(issueNumber) : "");
   }, [issueNumber, project.id]);
+
+  useEffect(() => {
+    setPostMessage("");
+    setPostKind("neutral");
+  }, [project.id, issueNumber, controlPoints, suggestionPins]);
 
   useEffect(() => {
     try {
@@ -285,24 +331,28 @@ export function PointDataDownload({
 
   function storeToken() {
     if (postingRef.current) return;
+    setPostKind("neutral");
     try {
       savePersistentReviewToken(window.localStorage, tokenInput, () => window.sessionStorage);
       setTokenInput("");
       setTokenSaved(true);
       setPostMessage("Token saved in this browser. Use Forget token to remove it.");
     } catch {
+      setPostKind("error");
       setPostMessage("Could not save the token. Check its format and browser storage permissions.");
     }
   }
 
   function forgetToken() {
     if (postingRef.current) return;
+    setPostKind("neutral");
     try {
       forgetPersistentReviewToken(window.localStorage, () => window.sessionStorage);
       setTokenInput("");
       setTokenSaved(false);
       setPostMessage("Saved token removed from this browser.");
     } catch {
+      setPostKind("error");
       setPostMessage("Could not remove the token. Clear this site's browser storage to remove it.");
     }
   }
@@ -320,6 +370,7 @@ export function PointDataDownload({
       !tokenSaved
     )
       return;
+    setPostKind("error");
     const issueInput = submissionIssue.trim();
     if (!/^[1-9]\d*$/.test(issueInput) || !Number.isSafeInteger(Number(issueInput))) {
       setPostMessage("Enter the Issue number before submitting the review.");
@@ -343,6 +394,7 @@ export function PointDataDownload({
     }
     postingRef.current = true;
     setPosting(true);
+    setPostKind("neutral");
     setPostMessage("Preparing the review and updating the Issue…");
     try {
       const sha256 = await reviewImageSha(project.historicMap.rawImageUrl);
@@ -363,20 +415,32 @@ export function PointDataDownload({
         submission,
         token
       });
-      setPostMessage(
-        result.status === "submitted"
-          ? sha256
-            ? "Review data saved in the Issue and marked changes requested. Share the authorized map image separately."
-            : "Review data saved and Issue marked, but the image checksum was unavailable. Verify the image separately before applying revisions."
-          : result.status === "body-unconfirmed"
-            ? "The Issue description update could not be confirmed. Check the Issue before trying again."
-            : result.status === "saved-label-incomplete"
-              ? "Review data was saved, but the label update may be incomplete. Check the Issue before trying again."
-              : result.status === "invalid-review"
-                ? result.message
-                : "The review was not submitted. Check your token, Issue access, map ID, and whether the Issue changed."
-      );
+      if (
+        currentContextRef.current.mapId !== project.id ||
+        currentContextRef.current.issueNumber !== issueNumber
+      )
+        return;
+      const feedback = issueReviewFeedback(result, Number(issueInput), Boolean(sha256));
+      if (
+        result.status === "submitted" &&
+        (currentContextRef.current.controlPoints !== controlPoints ||
+          currentContextRef.current.suggestionPins !== suggestionPins)
+      ) {
+        setPostKind("warning");
+        setPostMessage(
+          `Review submitted to Issue #${issueInput} using an earlier snapshot. Current point or suggestion changes are not included. Share the authorized map image separately.`
+        );
+      } else {
+        setPostKind(feedback.kind);
+        setPostMessage(feedback.message);
+      }
     } catch (error) {
+      if (
+        currentContextRef.current.mapId !== project.id ||
+        currentContextRef.current.issueNumber !== issueNumber
+      )
+        return;
+      setPostKind("error");
       setPostMessage(error instanceof Error ? error.message : "The review could not be prepared.");
     } finally {
       postingRef.current = false;
@@ -445,9 +509,13 @@ export function PointDataDownload({
       </label>
       <input
         id={issueFieldId}
-        disabled={preparing}
+        disabled={preparing || posting}
         inputMode="numeric"
-        onChange={(event) => setSubmissionIssue(event.target.value)}
+        onChange={(event) => {
+          setSubmissionIssue(event.target.value);
+          setPostMessage("");
+          setPostKind("neutral");
+        }}
         type="text"
         value={submissionIssue}
       />
@@ -456,9 +524,13 @@ export function PointDataDownload({
       </label>
       <input
         id={roundFieldId}
-        disabled={preparing}
+        disabled={preparing || posting}
         inputMode="numeric"
-        onChange={(event) => setRound(event.target.value)}
+        onChange={(event) => {
+          setRound(event.target.value);
+          setPostMessage("");
+          setPostKind("neutral");
+        }}
         type="text"
         value={round}
       />
@@ -556,7 +628,7 @@ export function PointDataDownload({
         {posting ? "Submitting review…" : "Submit review to Issue"}
       </button>
       {postMessage ? (
-        <p className="panel-note" role="status">
+        <p className={`panel-note review-submit-feedback is-${postKind}`} role="status">
           {postMessage}
         </p>
       ) : null}

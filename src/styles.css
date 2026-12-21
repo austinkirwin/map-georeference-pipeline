@@ -589,9 +589,89 @@ h2 {
 }
 
 .historic-map-toolbar {
-  display: grid;
-  gap: 0.6rem;
-  margin: 0 1rem 0.75rem;
+  position: absolute;
+  z-index: 6;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: calc(100% - 1rem);
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.historic-map-frame {
+  position: relative;
+  min-width: 0;
+  margin: 0 1rem;
+}
+
+.historic-map-frame > .historic-map-stage {
+  margin: 0;
+}
+
+.historic-toolbar-group {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid #aebfba;
+  border-radius: 0.3rem;
+  background: #fff;
+  box-shadow: 0 1px 4px #0003;
+  pointer-events: auto;
+}
+
+.historic-map-toolbar button {
+  min-height: 1.9rem;
+  padding: 0.2rem 0.45rem;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  color: #234d49;
+  font: inherit;
+  font-size: 0.77rem;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.historic-toolbar-group button + button,
+.historic-toolbar-group output + button {
+  border-left: 1px solid #d0dcd8;
+}
+
+.historic-map-toolbar > button {
+  margin-left: 0.35rem;
+  border: 1px solid #aebfba;
+  border-radius: 0.3rem;
+  box-shadow: 0 1px 4px #0003;
+}
+
+.historic-map-toolbar button[aria-pressed="true"] {
+  background: #0d6e68;
+  color: #fff;
+}
+
+.historic-map-toolbar button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.historic-map-toolbar button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid #d49a45;
+  outline-offset: -2px;
+}
+
+.historic-map-toolbar output {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.35rem;
+  color: #315b57;
+  font-size: 0.72rem;
+  white-space: nowrap;
 }
 
 .modern-location-control {
@@ -626,94 +706,6 @@ h2 {
   list-style: none;
   margin: 0.5rem 0;
   padding: 0;
-}
-
-.clear-points-button {
-  justify-self: start;
-}
-
-.historic-map-mode-control {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.historic-point-role {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.35rem 0.6rem;
-}
-
-.historic-point-role-help {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: #59706e;
-  font-size: 0.78rem;
-  line-height: 1.4;
-}
-
-.historic-toolbar-label {
-  color: #405c59;
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.historic-map-controls {
-  display: grid;
-  grid-template-columns: auto auto minmax(4rem, 1fr) auto auto auto auto auto;
-  align-items: center;
-  gap: 0.4rem;
-  color: #405c59;
-  font-size: 0.82rem;
-  line-height: 1;
-}
-
-.historic-zoom-label {
-  font-weight: 700;
-}
-
-.historic-map-controls input[type="range"] {
-  width: 100%;
-  min-width: 0;
-  accent-color: #0d6e68;
-}
-
-@media (max-width: 520px) {
-  .historic-map-controls {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .historic-map-controls input[type="range"] {
-    flex: 1 1 5rem;
-  }
-}
-
-.historic-zoom-button,
-.historic-reset-button {
-  min-height: 2rem;
-  border: 1px solid #b6c5c0;
-  border-radius: 0.3rem;
-  background: #f8fbf9;
-  color: #315b57;
-  font: inherit;
-  font-weight: 700;
-}
-
-.historic-zoom-button {
-  width: 2rem;
-  font-size: 1rem;
-}
-
-.historic-reset-button {
-  padding: 0.2rem 0.45rem;
-}
-
-.historic-zoom-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
 }
 
 .historic-map-key {
@@ -1156,6 +1148,29 @@ input[type="range"] {
   line-height: 1.4;
 }
 
+.review-submit-feedback.is-success {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #86bca4;
+  border-radius: 0.35rem;
+  background: #e3f4e9;
+  color: #155a38;
+  font-weight: 700;
+}
+
+.review-submit-feedback.is-warning {
+  padding: 0.65rem 0.75rem;
+  border-left: 3px solid #c48524;
+  background: #fff4df;
+  color: #674107;
+}
+
+.review-submit-feedback.is-error {
+  padding: 0.65rem 0.75rem;
+  border-left: 3px solid #af3e31;
+  background: #fbeae7;
+  color: #842b23;
+}
+
 .point-role-explainer {
   display: grid;
   gap: 0.45rem;
@@ -1167,34 +1182,6 @@ input[type="range"] {
 
 .point-role-explainer p {
   margin: 0;
-}
-
-.historic-interaction-toggle {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.45rem;
-  margin-top: 0.75rem;
-}
-
-.historic-map-mode-control .historic-interaction-toggle {
-  margin-top: 0;
-}
-
-.historic-interaction-button {
-  min-height: 2.3rem;
-  border: 1px solid #b6c5c0;
-  border-radius: 0.35rem;
-  background: #f8fbf9;
-  color: #315b57;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-.historic-interaction-button.active {
-  border-color: #0d6e68;
-  background: #0d6e68;
-  color: #fff;
 }
 
 .layer-list,

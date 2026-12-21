@@ -113,7 +113,7 @@ jobs:
                 "- [Map intake manifest](" + manifestUrl + ")",
                 "",
                 "## Landmark selection",
-                "### [Open the landmark picker](" + reviewWorkspaceUrl + ")",
+                "## [Open Review Page](" + reviewWorkspaceUrl + ")",
                 "",
                 "1. If the picker is still deploying, wait a few minutes and reload it. It opens `maps/inbox/" + mapId + "/` and Issue #" + issueNumberToken + ".",
                 "2. If the review image must stay outside the repository, open the picker and choose **Open local review copy** after downloading an authorized PNG, JPEG, or WebP. It is not uploaded or committed.",

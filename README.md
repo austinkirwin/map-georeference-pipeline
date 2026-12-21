@@ -81,7 +81,7 @@ appropriate checks explicitly where supported.
    Pages Action deploys the picker.
    For an externally hosted or restricted map, create a Map intake Issue
    manually instead; this route does not add the image to the repository.
-2. Open the picker from the Issue, or open the Pages site and choose **Open
+2. Select **Open Review Page** in the Issue, or open the Pages site and choose **Open
    local review copy** for an authorized browser-only image. For a local copy,
    enter the same map ID as the Issue. If Pages is still deploying, wait and
    reload it.
@@ -93,8 +93,9 @@ appropriate checks explicitly where supported.
    **Download review submission JSON** if you want a local copy. While the
    Issue is open, select **Submit review to Issue** with a repository-scoped
    GitHub token. This saves a readable summary and exact versioned submission
-   JSON in the Issue description and marks the Issue `changes-requested`. It
-   posts no comment and does not upload the image. Point coordinates and
+   JSON in the Issue description and marks the Issue `changes-requested`. A
+   green confirmation appears once both updates are confirmed. It posts no
+   comment and does not upload the image. Point coordinates and
    suggestions in an Issue are visible to its audience; check them before
    submitting. If the image checksum is unavailable, the picker reports it;
    revision import requires a verified matching checksum. Submitting another
@@ -203,17 +204,17 @@ moving a point does not approve it.
 
 ### Historic-map interaction
 
-Use the historic-map controls to select **Place points** before clicking a
-landmark. Select **Move around** to scroll-zoom around the cursor and
-click-drag the historic scan without creating a point. The zoom only changes
-the view; stored historic coordinates remain in the map's native pixel space.
-The historic map can also be rotated in quarter-turns for easier viewing. This
-changes only the display: points retain their original image coordinates, and
-the fitted transform and overlay are unchanged.
+Use the toolbar over the historic map to select **Place** before clicking a
+landmark, or **Move** to drag the scan without creating a point. **Fit** and
+**Check** choose the next point's role and switch to placement mode. Use the
+zoom buttons or scroll to zoom around the cursor, and rotate in quarter-turns
+with **↻**. **Reset** restores the original view. Zoom and rotation change only
+the display: stored historic coordinates, the fitted transform, and the
+overlay remain in the map's native pixel space.
 When using a mouse or other hovering pointer, the readout beside the cursor
 shows the original image's x, y pixel coordinates, including while zoomed,
 panned, or rotated. The original image's top-left pixel is the origin.
-Keyboard users can focus the scan in **Move around** mode and pan with the
+Keyboard users can focus the scan in **Move** mode and pan with the
 arrow keys; hold Shift for a larger move.
 
 To correct an existing pair in the side-by-side editor, select or drag its
@@ -227,8 +228,8 @@ unchanged. The other side and the fit/check role stay the same; QA and the
 provisional fit update after a move. Recheck the landmark and its source after
 changing its position.
 
-When **Place points** is selected, choose the next point's fit or independent
-check role in the historic-map controls. The Kentwood review copy includes a
+Choose the next point's fit or independent-check role in the historic-map
+toolbar. The Kentwood review copy includes a
 precomputed, AI-assisted list of possible landmarks to the left of the maps
 (above them on smaller screens) from a visual scan; those
 suggestions and their modern counterparts require human verification and are

@@ -2,7 +2,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent
@@ -373,10 +372,6 @@ export function HistoricMapPane({
     setZoom(next);
   }
 
-  function handleZoomChange(event: ChangeEvent<HTMLInputElement>) {
-    setHistoricZoom(Number(event.target.value));
-  }
-
   function handleStagePointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) {
       return;
@@ -559,231 +554,231 @@ export function HistoricMapPane({
       </div>
       <p className="pane-instruction" id="historic-map-interaction-help">
         {interactionMode === "place"
-          ? "Place-points mode: scroll to zoom, then click a durable landmark and choose its counterpart on the modern map. Drag an existing marker to move it."
-          : "Move-around mode: scroll to zoom and drag the map to pan. Drag an existing marker to move it. Switch to Place points to add a landmark."}
+          ? "Place mode: scroll to zoom, then click a durable landmark and choose its counterpart on the modern map. Drag an existing marker to move it."
+          : "Move mode: scroll to zoom and drag the map to pan. Drag an existing marker to move it. Switch to Place to add a landmark."}
         {" Hover over the scan to see its original pixel coordinates (x, y)."}
       </p>
-      <div className="historic-map-toolbar">
-        <div className="historic-map-mode-control">
-          <span className="historic-toolbar-label">Mode</span>
-          <div className="historic-interaction-toggle" role="group" aria-label="Historic map mode">
+      <div className="historic-toolbar-spacer" aria-hidden="true" />
+      <div className="historic-map-frame">
+        <div className="historic-map-toolbar" role="group" aria-label="Historic map controls">
+          <div className="historic-toolbar-group" role="group" aria-label="Historic map mode">
             <button
+              type="button"
+              aria-label="Place points"
               aria-pressed={interactionMode === "place"}
-              className={
-                interactionMode === "place"
-                  ? "historic-interaction-button active"
-                  : "historic-interaction-button"
-              }
               onClick={() => onInteractionModeChange("place")}
-              type="button"
             >
-              Place points
+              Place
             </button>
             <button
-              aria-pressed={interactionMode === "navigate"}
-              className={
-                interactionMode === "navigate"
-                  ? "historic-interaction-button active"
-                  : "historic-interaction-button"
-              }
-              onClick={() => onInteractionModeChange("navigate")}
               type="button"
+              aria-label="Move around"
+              aria-pressed={interactionMode === "navigate"}
+              onClick={() => onInteractionModeChange("navigate")}
             >
-              Move around
+              Move
             </button>
           </div>
-        </div>
-        {interactionMode === "place" ? (
-          <div className="historic-point-role">
-            <label className="historic-toolbar-label" htmlFor="next-point-role">
-              Next point
-            </label>
-            <select
-              id="next-point-role"
-              onChange={(event) => onPointRoleChange(event.target.value as ControlPointRole)}
-              value={nextPointRole}
+          <div className="historic-toolbar-group" role="group" aria-label="Next point type">
+            <button
+              type="button"
+              aria-label="Fit point — builds the transform"
+              aria-pressed={nextPointRole === "fit"}
+              title="Fit point — builds the transform"
+              onClick={() => {
+                onPointRoleChange("fit");
+                onInteractionModeChange("place");
+              }}
             >
-              <option value="fit">Fit point — builds transform</option>
-              <option value="check">Independent check — validates transform</option>
-            </select>
-            <p className="historic-point-role-help">
-              Fit points build the transform; use at least three well-distributed, non-collinear
-              landmarks. Independent checks stay out of the fit and test its accuracy.
-            </p>
+              Fit
+            </button>
+            <button
+              type="button"
+              aria-label="Independent check point — tests the transform"
+              aria-pressed={nextPointRole === "check"}
+              title="Independent check — tests the transform"
+              onClick={() => {
+                onPointRoleChange("check");
+                onInteractionModeChange("place");
+              }}
+            >
+              Check
+            </button>
           </div>
-        ) : null}
-        <div className="historic-map-controls" role="group" aria-label="Historic map view controls">
-          <span className="historic-zoom-label">Zoom</span>
-          <button
-            aria-label="Zoom out of historic map"
-            className="historic-zoom-button"
-            disabled={zoom <= minimumHistoricZoom}
-            onClick={() => setHistoricZoom(zoom - historicZoomStep)}
-            type="button"
+          <div className="historic-toolbar-group" role="group" aria-label="Historic map zoom">
+            <button
+              type="button"
+              aria-label="Zoom out of historic map"
+              title="Zoom out"
+              disabled={zoom <= minimumHistoricZoom}
+              onClick={() => setHistoricZoom(zoom - historicZoomStep)}
+            >
+              −
+            </button>
+            <output aria-live="polite" className="historic-zoom-value" aria-label="Zoom level">
+              {zoomPercent}%
+            </output>
+            <button
+              type="button"
+              aria-label="Zoom in on historic map"
+              title="Zoom in"
+              disabled={zoom >= maximumHistoricZoom}
+              onClick={() => setHistoricZoom(zoom + historicZoomStep)}
+            >
+              +
+            </button>
+          </div>
+          <div
+            className="historic-toolbar-group"
+            role="group"
+            aria-label="Historic map orientation"
           >
-            −
-          </button>
-          <input
-            aria-label="Historic map zoom"
-            max={maximumHistoricZoom}
-            min={minimumHistoricZoom}
-            onChange={handleZoomChange}
-            step={historicZoomStep}
-            type="range"
-            value={zoom}
-          />
-          <output aria-live="polite" className="historic-zoom-value">
-            {zoomPercent}%
-          </output>
+            <button
+              type="button"
+              aria-label="Rotate historic map clockwise 90 degrees"
+              title="Rotate clockwise 90 degrees"
+              onClick={rotateHistoricView}
+            >
+              ↻
+            </button>
+            <output aria-live="polite" className="historic-zoom-value" aria-label="Rotation">
+              {rotation}°
+            </output>
+            <button type="button" onClick={resetHistoricView} title="Reset zoom and rotation">
+              Reset
+            </button>
+          </div>
           <button
-            aria-label="Zoom in on historic map"
-            className="historic-zoom-button"
-            disabled={zoom >= maximumHistoricZoom}
-            onClick={() => setHistoricZoom(zoom + historicZoomStep)}
             type="button"
+            onClick={onClearPoints}
+            aria-label="Clear saved points"
+            title="Clear saved points"
           >
-            +
+            Clear
           </button>
-          <button className="historic-reset-button" onClick={resetHistoricView} type="button">
-            Reset
-          </button>
-          <button
-            className="historic-reset-button"
-            onClick={rotateHistoricView}
-            type="button"
-            aria-label="Rotate historic map clockwise 90 degrees"
-          >
-            Rotate ↻
-          </button>
-          <output aria-live="polite" className="historic-zoom-value">
-            {rotation}°
-          </output>
         </div>
-        <button className="text-button clear-points-button" onClick={onClearPoints} type="button">
-          Clear saved points
-        </button>
-      </div>
-      <div
-        aria-label={
-          interactionMode === "place"
-            ? "Historic map in point-placement mode"
-            : "Historic map in move-around mode"
-        }
-        aria-describedby="historic-map-interaction-help"
-        className={
-          "historic-map-stage " +
-          interactionMode +
-          (zoom > minimumHistoricZoom ? " is-zoomed" : "") +
-          (isPanning ? " is-panning" : "")
-        }
-        onPointerCancel={finishStagePan}
-        onPointerDown={handleStagePointerDown}
-        onPointerMoveCapture={updateCursorReadout}
-        onPointerLeave={() => setCursorReadout(undefined)}
-        onPointerMove={handleStagePointerMove}
-        onPointerUp={finishStagePan}
-        onScroll={() => setCursorReadout(undefined)}
-        onKeyDown={handleStageKeyDown}
-        ref={stageRef}
-        role="region"
-        style={{
-          aspectRatio:
-            rotation % 180 === 0
-              ? map.widthPx + " / " + map.heightPx
-              : map.heightPx + " / " + map.widthPx
-        }}
-        tabIndex={0}
-      >
         <div
+          aria-label={
+            interactionMode === "place"
+              ? "Historic map in point-placement mode"
+              : "Historic map in move-around mode"
+          }
+          aria-describedby="historic-map-interaction-help"
+          className={
+            "historic-map-stage " +
+            interactionMode +
+            (zoom > minimumHistoricZoom ? " is-zoomed" : "") +
+            (isPanning ? " is-panning" : "")
+          }
+          onPointerCancel={finishStagePan}
+          onPointerDown={handleStagePointerDown}
+          onPointerMoveCapture={updateCursorReadout}
+          onPointerLeave={() => setCursorReadout(undefined)}
+          onPointerMove={handleStagePointerMove}
+          onPointerUp={finishStagePan}
+          onScroll={() => setCursorReadout(undefined)}
+          onKeyDown={handleStageKeyDown}
+          ref={stageRef}
+          role="region"
           style={{
-            width: zoom * 100 + "%",
             aspectRatio:
               rotation % 180 === 0
                 ? map.widthPx + " / " + map.heightPx
-                : map.heightPx + " / " + map.widthPx,
-            position: "relative"
+                : map.heightPx + " / " + map.widthPx
           }}
+          tabIndex={0}
         >
           <div
-            className="historic-map-canvas"
             style={{
-              position: "absolute",
-              minWidth: 0,
-              left: "50%",
-              top: "50%",
-              width: rotation % 180 === 0 ? "100%" : (map.widthPx / map.heightPx) * 100 + "%",
-              transform: `translate(-50%, -50%) rotate(${rotation}deg)`
+              width: zoom * 100 + "%",
+              aspectRatio:
+                rotation % 180 === 0
+                  ? map.widthPx + " / " + map.heightPx
+                  : map.heightPx + " / " + map.widthPx,
+              position: "relative"
             }}
           >
-            <img
-              ref={imageRef}
-              src={map.rawImageUrl}
-              alt={map.title + " historical map"}
-              draggable={false}
-              onClick={handleImageClick}
-            />
-            {controlPoints.map((controlPoint) => (
-              <button
-                type="button"
-                className={
-                  "point-marker " +
-                  controlPoint.role +
-                  (controlPoint.id === movingPointId ? " is-moving" : "") +
-                  (controlPoint.id === selectedPointId ? " is-selected" : "") +
-                  (!controlPoint.enabled ? " is-excluded" : "")
-                }
-                key={controlPoint.id}
-                style={{
-                  left:
-                    ((markerPreview?.id === controlPoint.id
-                      ? markerPreview.pixel.x
-                      : controlPoint.historicPixel.x) /
-                      map.widthPx) *
-                      100 +
-                    "%",
-                  transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
-                  top:
-                    ((markerPreview?.id === controlPoint.id
-                      ? markerPreview.pixel.y
-                      : controlPoint.historicPixel.y) /
-                      map.heightPx) *
-                      100 +
-                    "%"
-                }}
-                aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. Select or use arrow keys to move.`}
-                aria-pressed={controlPoint.id === selectedPointId}
-                aria-disabled={!pointDragEnabled}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
-                }}
-                onPointerDown={(event) => startMarkerDrag(event, controlPoint)}
-                onPointerMove={moveMarkerDrag}
-                onPointerUp={(event) => finishMarkerDrag(event)}
-                onPointerCancel={(event) => finishMarkerDrag(event, true)}
-                onLostPointerCapture={(event) => finishMarkerDrag(event, true)}
-                onKeyDown={(event) => handleMarkerKeyDown(event, controlPoint)}
-                title={
-                  controlPoint.label +
-                  (controlPoint.id === movingPointId ? " (moving)" : "") +
-                  (!controlPoint.enabled ? " (excluded)" : "")
-                }
-              >
-                {pointNumberById.get(controlPoint.id)}
-              </button>
-            ))}
-            {pendingPoint ? (
-              <span
-                className="point-marker pending"
-                style={{
-                  transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
-                  left: (pendingPoint.x / map.widthPx) * 100 + "%",
-                  top: (pendingPoint.y / map.heightPx) * 100 + "%"
-                }}
-              >
-                ?
-              </span>
-            ) : null}
+            <div
+              className="historic-map-canvas"
+              style={{
+                position: "absolute",
+                minWidth: 0,
+                left: "50%",
+                top: "50%",
+                width: rotation % 180 === 0 ? "100%" : (map.widthPx / map.heightPx) * 100 + "%",
+                transform: `translate(-50%, -50%) rotate(${rotation}deg)`
+              }}
+            >
+              <img
+                ref={imageRef}
+                src={map.rawImageUrl}
+                alt={map.title + " historical map"}
+                draggable={false}
+                onClick={handleImageClick}
+              />
+              {controlPoints.map((controlPoint) => (
+                <button
+                  type="button"
+                  className={
+                    "point-marker " +
+                    controlPoint.role +
+                    (controlPoint.id === movingPointId ? " is-moving" : "") +
+                    (controlPoint.id === selectedPointId ? " is-selected" : "") +
+                    (!controlPoint.enabled ? " is-excluded" : "")
+                  }
+                  key={controlPoint.id}
+                  style={{
+                    left:
+                      ((markerPreview?.id === controlPoint.id
+                        ? markerPreview.pixel.x
+                        : controlPoint.historicPixel.x) /
+                        map.widthPx) *
+                        100 +
+                      "%",
+                    transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
+                    top:
+                      ((markerPreview?.id === controlPoint.id
+                        ? markerPreview.pixel.y
+                        : controlPoint.historicPixel.y) /
+                        map.heightPx) *
+                        100 +
+                      "%"
+                  }}
+                  aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. Select or use arrow keys to move.`}
+                  aria-pressed={controlPoint.id === selectedPointId}
+                  aria-disabled={!pointDragEnabled}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
+                  }}
+                  onPointerDown={(event) => startMarkerDrag(event, controlPoint)}
+                  onPointerMove={moveMarkerDrag}
+                  onPointerUp={(event) => finishMarkerDrag(event)}
+                  onPointerCancel={(event) => finishMarkerDrag(event, true)}
+                  onLostPointerCapture={(event) => finishMarkerDrag(event, true)}
+                  onKeyDown={(event) => handleMarkerKeyDown(event, controlPoint)}
+                  title={
+                    controlPoint.label +
+                    (controlPoint.id === movingPointId ? " (moving)" : "") +
+                    (!controlPoint.enabled ? " (excluded)" : "")
+                  }
+                >
+                  {pointNumberById.get(controlPoint.id)}
+                </button>
+              ))}
+              {pendingPoint ? (
+                <span
+                  className="point-marker pending"
+                  style={{
+                    transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
+                    left: (pendingPoint.x / map.widthPx) * 100 + "%",
+                    top: (pendingPoint.y / map.heightPx) * 100 + "%"
+                  }}
+                >
+                  ?
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>

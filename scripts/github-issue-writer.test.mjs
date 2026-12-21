@@ -192,6 +192,7 @@ describe("separate GitHub review Issue writer", () => {
     const body = JSON.parse(request[1].body);
     expect(body.title).toContain("round 2");
     expect(body.body).toContain("revision=" + revisionId);
+    expect(body.body).toContain("## [Open Review Page](https://picker.example/");
     expect(body.body).not.toContain("private-session");
     expect(revisionStore.bindCreatedIssue).toHaveBeenCalledWith(
       expect.objectContaining({ revisionId, issueNumberCreated: 16 })
