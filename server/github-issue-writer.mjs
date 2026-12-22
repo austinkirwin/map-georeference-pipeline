@@ -51,13 +51,8 @@ function pickerBase(value) {
  * - userToken(context): server-side user token with minimum Issue permission,
  *   bound to this verified request/session, never a mutable actor-wide lookup;
  * - journal: durable atomic review journal with readOwned/claimClose/recordClose;
- * - revisionStore: validates a durable revision, authorizes public metadata,
- *   and provides a trusted picker resolver that refuses an unbound revision;
- *   getPublishable must attest a prepared `trusted-revision-resolver` binding.
- *   bindCreatedIssue must durably bind the returned Issue number to this exact
- *   repository, map, revision and submission, and resolveIssueBinding must
- *   independently read that binding before the picker enables submissions;
- * - revisionJournal: durable, atomic claim/record by submission ID and round.
+ * - revisionStore and revisionJournal: legacy constructor dependencies kept
+ *   for compatibility; createRevisionIssue is retired and never uses them.
  * Construct an instance per verified request and bind its authorize and
  * userToken closures to that request's authenticated session. Neither
  * authorization nor persistence has an unsafe default. A claimed
@@ -65,9 +60,7 @@ function pickerBase(value) {
  * GitHub issue PATCH is not conditional: a concurrent human change between a
  * GET and PATCH cannot be ruled out. Operators must reconcile such cases.
  *
- * The revision store MUST confirm that the picker can actually load the exact
- * revision, and that publishing its link/metadata is authorized. This module
- * does not implement a revision loader or publication policy.
+ * The supported manual review workflow publishes to the existing map Issue.
  */
 export function createGitHubIssueWriter({
   repository,
@@ -94,7 +87,7 @@ export function createGitHubIssueWriter({
     typeof fetchImplementation !== "function"
   )
     throw new Error("Issue writer adapters are not configured.");
-  const picker = pickerBase(pickerUrl);
+  pickerBase(pickerUrl);
   const [owner, repo] = repository.split("/").map(encodeURIComponent);
   const issueBase = `${API}/repos/${owner}/${repo}/issues`;
 
@@ -213,114 +206,9 @@ export function createGitHubIssueWriter({
     }
   }
 
-  async function createRevisionIssue(context) {
-    try {
-      if (!(await permitted(context, "create-revision"))) return { created: false };
-      const stored = await journal.readOwned(context.submissionId, {
-        repository,
-        actorId: context.actorId
-      });
-      if (!stored || stored.deliveryState !== "delivered" || stored.closeState !== "closed")
-        return { created: false };
-      const saved = JSON.parse(Buffer.from(stored.submissionBytes).toString("utf8"));
-      if (
-        saved.mapId !== context.mapId ||
-        saved.issueNumber !== context.issueNumber ||
-        saved.round !== context.round
-      )
-        return { created: false };
-      const revision = await revisionStore.getPublishable(context);
-      if (
-        revision?.validated !== true ||
-        revision.publicationAuthorized !== true ||
-        revision.availableInPicker !== true ||
-        revision.issueBinding?.strategy !== "trusted-revision-resolver" ||
-        revision.issueBinding?.prepared !== true ||
-        typeof revisionStore.bindCreatedIssue !== "function" ||
-        typeof revisionStore.resolveIssueBinding !== "function" ||
-        context.round >= 9999 ||
-        typeof revision.revisionId !== "string" ||
-        !DIGEST.test(revision.revisionId ?? "")
-      )
-        return { created: false };
-      const token = await userToken(context);
-      // A previous successful close does not prove the Issue remains closed.
-      // GitHub does not offer a conditional create tied to this read, so a
-      // concurrent reopen after this check still requires reconciliation.
-      const previousIssue = await currentIssue(token, context.issueNumber);
-      if (previousIssue?.state !== "closed") return { created: false };
-      const claim = await revisionJournal.claim({ ...context, revisionId: revision.revisionId });
-      if (claim?.status !== "claimed") return { created: false };
-      const link = new URL(picker);
-      link.searchParams.set("map", context.mapId);
-      link.searchParams.set("revision", revision.revisionId);
-      const body = [
-        `<!-- georef-review-revision:${context.submissionId}:${revision.revisionId} -->`,
-        "AI-assisted draft for human review; it is not an approved alignment.",
-        `Previous review Issue: #${context.issueNumber}`,
-        `Review round: ${context.round + 1}`,
-        `## [Open Review Page](${link.href})`,
-        "Review the source, fit and independent check points, residuals, and uncertainty."
-      ].join("\n\n");
-      let number;
-      try {
-        const response = await request(token, "", "POST", {
-          title: `Map review: ${context.mapId} (round ${context.round + 1})`,
-          body
-        });
-        if (response.ok) {
-          const issue = await responseJson(response);
-          if (Number.isSafeInteger(issue?.number) && issue.number > 0 && !issue.pull_request) {
-            number = issue.number;
-          }
-        }
-      } catch {
-        // Creation may have succeeded; reconciliation must happen out of band.
-      }
-      let recorded;
-      try {
-        recorded = await revisionJournal.record({
-          ...context,
-          revisionId: revision.revisionId,
-          outcome: number ? "created" : "unknown",
-          ...(number ? { issueNumberCreated: number } : {})
-        });
-      } catch {
-        return number
-          ? { created: false, issueNumber: number, reason: "binding-unconfirmed" }
-          : { created: false };
-      }
-      if (!number) return { created: false };
-      if (recorded?.status !== "recorded")
-        return { created: false, issueNumber: number, reason: "binding-unconfirmed" };
-      // The Issue number is not available before POST. A separate trusted
-      // resolver must bind it before a revision-only picker link is usable;
-      // without that durable binding the picker must fail closed.
-      try {
-        const bindingContext = {
-          ...context,
-          revisionId: revision.revisionId,
-          issueNumberCreated: number
-        };
-        const bound = await revisionStore.bindCreatedIssue(bindingContext);
-        if (bound?.status !== "bound") throw new Error("Binding unavailable.");
-        const resolved = await revisionStore.resolveIssueBinding(bindingContext);
-        if (
-          resolved?.repository !== repository ||
-          resolved.mapId !== context.mapId ||
-          resolved.revisionId !== revision.revisionId ||
-          resolved.submissionId !== context.submissionId ||
-          resolved.issueNumber !== number
-        )
-          throw new Error("Binding mismatch.");
-        return { created: true, issueNumber: number };
-      } catch {
-        // Do not retry POST after a binding failure; the Issue already exists.
-        return { created: false, issueNumber: number, reason: "binding-unconfirmed" };
-      }
-    } catch {
-      return { created: false };
-    }
+  // The separate-Issue workflow is retired; use the existing map Issue.
+  async function createRevisionIssue() {
+    return { created: false, reason: "separate-issue-workflow-retired" };
   }
 
   return { closeIssue, createRevisionIssue };

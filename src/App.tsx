@@ -80,6 +80,7 @@ export default function App() {
     findings: RevisionFinding[];
     reviewerFindings: ReviewerFinding[];
     reviewerWarning?: string;
+    draftWarning?: string;
   }>();
   const [findingFocus, setFindingFocus] = useState<{
     context: string;
@@ -153,6 +154,8 @@ export default function App() {
     aiFindingState?.context === roadCaptureContext ? aiFindingState.reviewerFindings : [];
   const reviewerWarning =
     aiFindingState?.context === roadCaptureContext ? aiFindingState.reviewerWarning : undefined;
+  const draftWarning =
+    aiFindingState?.context === roadCaptureContext ? aiFindingState.draftWarning : undefined;
   const comparisonFindingFocus =
     findingFocus?.context === roadCaptureContext &&
     [...aiFindings, ...reviewerFindings].some((finding) => finding.id === findingFocus.finding.id)
@@ -715,7 +718,8 @@ export default function App() {
       context: roadCaptureContext,
       findings: value.findings,
       reviewerFindings: value.reviewerFindings,
-      reviewerWarning: value.reviewerWarning
+      reviewerWarning: value.reviewerWarning,
+      draftWarning: value.draftWarning
     });
     setSelectedEditId(undefined);
     setSelectedComparisonId(undefined);
@@ -730,6 +734,7 @@ export default function App() {
       findings: RevisionFinding[];
       reviewerFindings: ReviewerFinding[];
       reviewerWarning?: string;
+      draftWarning?: string;
     }
   ) {
     const current = revisionCurrent.current;
@@ -738,7 +743,8 @@ export default function App() {
       context: current.roadCaptureContext,
       findings: value.findings,
       reviewerFindings: value.reviewerFindings,
-      reviewerWarning: value.reviewerWarning
+      reviewerWarning: value.reviewerWarning,
+      draftWarning: value.draftWarning
     });
   }
 
@@ -1010,6 +1016,7 @@ export default function App() {
               findings={aiFindings}
               reviewerFindings={reviewerFindings}
               reviewerWarning={reviewerWarning}
+              draftWarning={draftWarning}
               controlPoints={controlPoints}
               transformAvailable={Boolean(analysis.transform)}
               selectedId={comparisonFindingFocus?.finding.id}

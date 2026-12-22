@@ -5,7 +5,7 @@ map georeferencing. The browser interface is a GitHub Pages static site; map
 Issues hold the review queue and a trusted operator starts Codex manually.
 
 Map intake Issues record source information, landmark-review discussion, and
-quality checks; a separate follow-up Issue can record a later review round.
+quality checks; later AI drafts are recorded on the same Issue.
 When a `map.json` intake record reaches the default branch under
 `maps/inbox/<map-id>/`, the map-intake Action creates an intake Issue with a
 direct GitHub Pages picker link for that map and Issue number.
@@ -101,28 +101,26 @@ appropriate checks explicitly where supported.
    revision import requires a verified matching checksum. Submitting another
    round replaces the previous review section; extract or retain the exact
    earlier submission first if it is needed later.
-5. A human may leave the Issue open or close it after marking it. When a review
-   is wanted, ask Codex to inspect the Issue or use the read-only queue to find
+5. Keep the Issue open for the next same-Issue draft; a human can reopen it if
+   it was closed. When a review is wanted, ask Codex to inspect the Issue or use the read-only queue to find
    labeled Issues. Codex needs the review data, an authorized historic image,
    and the modern reference or other evidence for a visual review. Use the exact
    submission saved in the Issue for revision import: a separately downloaded
    submission can have different bytes and a different checksum. The map image
    must be shared separately. Submitting or closing an Issue does not send
    files to a chat or start Codex.
-6. Codex can prepare proposed point changes and notes for human review. Continue
-   on the existing Issue, or prepare and create a separate follow-up Issue.
-   The follow-up Issue body is generated locally and must be reviewed and
-   posted; it contains a machine-readable revision but not the historic image
-   or an automatically displayed overlay.
-7. Open the follow-up Issue's picker link. The picker tries to load and preview
+6. Codex can prepare proposed point changes and notes for human review and
+   update the original Issue with a numbered AI draft. The Issue stores the
+   exact source submission and revision for each draft, but not the historic
+   image or an automatically displayed overlay.
+7. Open the original Issue's picker link. The picker tries to load and preview
    its structured review automatically. Public Issues need no token; private
    Issues require a saved token with access. If automatic loading fails, use
    **Preview a proposed point revision** to retry or select the original
    submission and revision JSON files manually. Review the changes and QA
-   before explicitly applying them as a draft, and verify the relationship
-   between the Issues yourself. See
+   before explicitly applying them as a draft. See
    [Manual Codex review queue](docs/manual-codex-review.md) and
-   [Prepare a follow-up review Issue](docs/revision-issue-draft.md).
+   [Update the review Issue](docs/revision-issue-draft.md).
 8. A human reviews the evidence, fit/check results, and uncertainty. Prepare a
    reviewed record under `maps/manifests/` separately before any later
    geoprocessing; the picker does not approve or publish it.
@@ -140,7 +138,7 @@ reviewer saves the draft in an open Issue and marks it for review
         ->
 operator starts Codex and supplies the authorized review files
         ->
-human inspects the draft on the existing or a follow-up Issue
+human inspects the numbered AI draft on the same Issue
         ->
 separately prepared reviewed manifest and later processing
 ```
@@ -275,8 +273,9 @@ them. Local review-image pins last only for the current page session. Recheck
 pin locations if a source image is replaced; a matching URL and image size do
 not prove the image is unchanged.
 
-The picker can load a structured AI review from its follow-up Issue or from a
-source Issue with exactly one linked follow-up in the same repository. It checks
+The picker can load a structured AI review from the original Issue. It also
+supports older follow-up Issues and a source Issue with exactly one linked
+follow-up in the same repository. It checks
 the map, source submission and image before showing **AI review findings** in
 **Compare points**. The source submission's reviewer pins appear in their own
 section below the AI findings, with orange markers; AI findings use purple
@@ -325,7 +324,7 @@ inspect a downloaded draft and optional source image using the commands in
 [Manual Codex review queue](docs/manual-codex-review.md). The queue identifies
 review Issues on open Issues or, with `--closed`, human-closed Issues. It may
 include requests already handled and is not a durable notification queue.
-The same guide explains loading a follow-up revision from GitHub or using two
+The same guide explains loading a revision from GitHub or using two
 local files: the exact review submission JSON is needed to verify a compatible
 AI revision. A fresh-session import requires no current points and does not
 restore the source suggestion pins.
@@ -333,13 +332,12 @@ The earlier experimental hosted-helper service and dedicated review chat are
 not deployed or required for this token-based workflow; see
 [Experimental review submission service](docs/review-service-integration.md).
 
-Review can continue on the existing map Issue or a manually created follow-up
-Issue. A human decides whether and when to close an Issue. **Done — review
+Review continues on the existing map Issue. A human decides whether and when
+to close an Issue. **Done — review
 overlay** only opens the local preview: it does not post to GitHub, start
-Codex, close the Issue, or load an AI revision into the picker. Follow-up
-Issues are not created automatically. Loading a follow-up requires the source
-Issue to retain the exact original submission, or both JSON files must be
-provided separately.
+Codex, close the Issue, or load an AI revision into the picker. Earlier
+follow-up Issues remain supported; if their source submission is no longer
+available, provide both JSON files separately.
 
 **Submit review to Issue** uses a reviewer-supplied GitHub token to save review
 data to the Issue description and mark the Issue `changes-requested`. It posts
@@ -476,7 +474,7 @@ tokens, or other credentials. See [`.env.example`](.env.example).
 - On-demand lookup of matching open or closed review Issues using GitHub CLI
 - Manual preview and draft import of compatible AI point revisions
 - AI finding markers and notes alongside the point comparison
-- Offline preparation of a follow-up Issue body describing proposed changes
+- Numbered AI drafts on the original Issue, with explicit publication
 - Browser-local repository-map point storage (local-file sessions are temporary)
 
 ## Important limitations

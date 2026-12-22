@@ -19,12 +19,15 @@ import { loadIssueRevision } from "../lib/issueRevisionLoader";
 import { issueReviewMatches, type LoadedIssueReview } from "../lib/issueRevisionBinding";
 
 const MAX_JSON_BYTES = 1024 * 1024;
+const STALE_DRAFT_WARNING =
+  "These findings are from an earlier submission; the current Issue submission has changed or could not be verified. Request a new AI review before treating them as current.";
 
 export interface ManualRevisionApply extends ManualRevisionContext {
   candidatePoints: GroundControlPoint[];
   findings: RevisionFinding[];
   reviewerFindings: ReviewerFinding[];
   reviewerWarning?: string;
+  draftWarning?: string;
   image: Blob;
 }
 
@@ -40,6 +43,7 @@ interface Props {
       findings: RevisionFinding[];
       reviewerFindings: ReviewerFinding[];
       reviewerWarning?: string;
+      draftWarning?: string;
     }
   ) => void;
 }
@@ -112,7 +116,9 @@ export function ManualRevisionImport({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [freshSession, setFreshSession] = useState(false);
-  const [loadedFromIssue, setLoadedFromIssue] = useState<LoadedIssueReview>();
+  const [loadedFromIssue, setLoadedFromIssue] = useState<
+    LoadedIssueReview & { draftNumber?: number; currentSubmissionMatches?: boolean }
+  >();
   const [autoLoading, setAutoLoading] = useState(false);
   const repository = import.meta.env.VITE_GITHUB_REPOSITORY;
   const snapshot = JSON.stringify(points);
@@ -229,7 +235,9 @@ export function ManualRevisionImport({
         issueNumber: requestedIssue,
         imageUrl: requested.project.historicMap.rawImageUrl,
         sourceIssueNumber: files.sourceIssueNumber,
-        reviewIssueNumber: files.reviewIssueNumber
+        reviewIssueNumber: files.reviewIssueNumber,
+        draftNumber: files.draftNumber,
+        currentSubmissionMatches: files.currentSubmissionMatches
       });
       try {
         const [sourceData, revisionData, image] = await Promise.all([
@@ -283,6 +291,8 @@ export function ManualRevisionImport({
             ...candidate,
             findings: withReviewedPoints(candidate.findings, draft.baselinePoints),
             ...checkedContext,
+            draftWarning:
+              files.currentSubmissionMatches === false ? STALE_DRAFT_WARNING : undefined,
             image: image.image
           };
           setPreview(result);
@@ -298,7 +308,8 @@ export function ManualRevisionImport({
           ...checkedContext,
           findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints),
           reviewerFindings: draft.reviewerFindings,
-          reviewerWarning: draft.reviewerWarning
+          reviewerWarning: draft.reviewerWarning,
+          draftWarning: files.currentSubmissionMatches === false ? STALE_DRAFT_WARNING : undefined
         });
         setMessage(
           fresh
@@ -349,7 +360,7 @@ export function ManualRevisionImport({
     setRevision(undefined);
     setLoadedFromIssue(undefined);
     setBusy(true);
-    setMessage("Loading the follow-up and source review data from GitHub…");
+    setMessage("Loading the review and source data from GitHub…");
     try {
       const files = await loadIssueRevision({
         repository,
@@ -377,7 +388,9 @@ export function ManualRevisionImport({
       setLoadedFromIssue({
         ...requested,
         sourceIssueNumber: files.sourceIssueNumber,
-        reviewIssueNumber: files.reviewIssueNumber
+        reviewIssueNumber: files.reviewIssueNumber,
+        draftNumber: files.draftNumber,
+        currentSubmissionMatches: files.currentSubmissionMatches
       });
       setMessage(
         "Review files loaded. Verify the source Issue, then preview the draft. For an empty point set, select the fresh-review option first."
@@ -455,6 +468,8 @@ export function ManualRevisionImport({
             ...candidate,
             findings: withReviewedPoints(candidate.findings, draft.baselinePoints),
             ...context,
+            draftWarning:
+              loadedFromIssue?.currentSubmissionMatches === false ? STALE_DRAFT_WARNING : undefined,
             image: image.image
           }
         : undefined;
@@ -469,7 +484,9 @@ export function ManualRevisionImport({
           ...context,
           findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints),
           reviewerFindings: draft.reviewerFindings,
-          reviewerWarning: draft.reviewerWarning
+          reviewerWarning: draft.reviewerWarning,
+          draftWarning:
+            loadedFromIssue?.currentSubmissionMatches === false ? STALE_DRAFT_WARNING : undefined
         });
       }
       setMessage(
@@ -525,16 +542,32 @@ export function ManualRevisionImport({
         Load review from this Issue
       </button>
       <p className="panel-note">
-        Reads this follow-up Issue and its source Issue from GitHub, using your saved token if
-        present. Check that the Issues are related; the data remains an unapproved draft. If either
-        Issue lacks its matching review data, select the original and revision JSON files below
+        Reads the draft and its source data from GitHub, using your saved token if present. The
+        review may be on this Issue or a separate linked Issue; verify its source and landmarks. If
+        the matching review data is unavailable, select the original and revision JSON files below
         instead.
       </p>
-      {loadedFromIssue ? (
-        <p className="panel-note">
-          Source Issue #{loadedFromIssue.sourceIssueNumber}; review Issue #
-          {loadedFromIssue.reviewIssueNumber ?? issueNumber}; current Issue #{issueNumber}. Their
-          relationship must be verified by a human.
+      {loadedFromIssue && loadedContextMatches ? (
+        loadedFromIssue.sourceIssueNumber === loadedFromIssue.reviewIssueNumber ? (
+          <p className="panel-note">
+            {loadedFromIssue.draftNumber !== undefined
+              ? `AI draft ${loadedFromIssue.draftNumber}`
+              : "AI draft"}{" "}
+            on Issue #{loadedFromIssue.sourceIssueNumber}; verify its source and landmarks.
+          </p>
+        ) : (
+          <p className="panel-note">
+            Source Issue #{loadedFromIssue.sourceIssueNumber}; review Issue #
+            {loadedFromIssue.reviewIssueNumber ?? issueNumber}; current Issue #{issueNumber}. Their
+            relationship must be verified by a human.
+          </p>
+        )
+      ) : null}
+      {loadedFromIssue &&
+      loadedContextMatches &&
+      loadedFromIssue.currentSubmissionMatches === false ? (
+        <p className="panel-note" role="status">
+          {STALE_DRAFT_WARNING}
         </p>
       ) : null}
       <label className="field-label">

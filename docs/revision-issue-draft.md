@@ -1,54 +1,56 @@
-# Prepare a follow-up review Issue
+# Update the review Issue
 
-After the manual Codex review produces a compatible revision JSON, prepare a
-human-reviewable Issue body using the **exact original review submission** and
-the revision file. If the source Issue was submitted from the picker, extract
-the saved submission with `review-queue.mjs show --out` as described in the
-[manual review guide](manual-codex-review.md). It writes the validated saved
-bytes to a new file without overwriting an existing file. A separately
-downloaded JSON may have a different timestamp and checksum. For other manual
-handoffs, use the exact submission file originally reviewed:
+After a manual Codex review produces a compatible revision JSON, publish it to
+the **same open Issue** that contains the reviewer's submission. The updater
+validates the Issue, map, submission and revision; it does not assess the
+accuracy of the proposed alignment or approve it.
+
+On a trusted computer, authenticate the GitHub CLI with access to the
+repository. Extract the exact Issue-body submission as described in the
+[manual review guide](manual-codex-review.md). A separately downloaded JSON
+may have different bytes and a different checksum. First prepare a copy of the
+updated Issue description for inspection. If the Issue is closed, a human
+must reopen it before using this updater:
 
 ```powershell
-node scripts/prepare-review-issue.mjs --submission "C:\path\submission.json" --revision "C:\path\revision.json" > review-issue-draft.md
+node scripts/update-review-issue.mjs --repo OWNER/REPO --issue NUMBER --submission submission.json --revision revision.json --out review-update.md
 ```
 
-The command runs locally and does not create an Issue, upload files, make a
-commit, close anything, approve a map, or contact GitHub. Review the output for
-accuracy, credentials, sensitive information, and whether the intended Issue's
-audience can see its coordinates and comments. When authorized, create an Issue
-manually or ask Codex to create it using the reviewed body. Use a descriptive
-title such as `[Map intake]: AI georeference review: <map-id> (round <number>)`.
-Apply the `map:intake` and `queued` labels when appropriate; a reviewer can
-later submit feedback from the picker, moving it to `changes-requested`.
-The read-only review queue can find Issues marked `changes-requested`; the
-map ID field is a routing hint, not proof of provenance. The label does not
-itself contain the review data. New picker submissions save that data in the
-Issue description; other handoffs may still require separate files.
+The output file must not already exist. The command reads GitHub but does not
+write to it. Inspect the proposed text, coordinates and notes for accuracy,
+secrets and information inappropriate for the Issue's audience. A public
+Issue is visible to everyone. When ready, explicitly publish the update:
 
-The draft reports proposed coordinates and notes, source Issue and round,
-checksums, unchanged omitted points, and the need for human inspection. The
-generator validates the revision's point IDs, roles, coordinates, submission
-checksum and recorded image digest. It does **not** inspect an image, verify that
-it was originally displayed, recompute residuals, or assess correctness.
+```powershell
+node scripts/update-review-issue.mjs --repo OWNER/REPO --issue NUMBER --submission submission.json --revision revision.json --apply
+```
 
-The generated Issue description contains the exact revision JSON in a bounded
-machine-readable section, together with the source Issue number and revision
-checksum. It does not contain the original submission or historic image. A
-recipient needs the source Issue's exact submission and the authorized image to
-verify and preview the revision in the picker; if the source Issue has changed,
-provide the original submission separately. Confirm the follow-up Issue's
-relationship to the original Issue independently. Source suggestion pins are
-not restored in a fresh picker session; consult the original submission for them.
+The Issue shows **AI review — draft 1**, then draft 2, and so on. The count
+tracks AI drafts published by this workflow, not the reviewer's manually
+entered round number. Earlier separate Issues are not automatically counted.
+Re-running the latest identical revision does not increment the count. The
+latest draft and the exact submission it used are available to the picker;
+earlier drafts are retained in a machine-readable archive in the Issue body.
+If a newer reviewer submission is present, the picker warns that the latest
+AI draft predates it. The historic image is not uploaded by this command.
 
-After creating the follow-up Issue, open the GitHub Pages picker. In the
-launcher, enter the same map ID and the **new follow-up Issue number**, then
-open the repository copy or an authorized local copy. In **Preview a proposed
-point revision**, choose **Load review from this Issue** to retrieve the draft
-and its source submission through the GitHub API. Verify the source/follow-up
-relationship, review the preview, and explicitly apply the result as a draft.
-The follow-up Issue number is not available when the offline draft is created;
-the generated Issue therefore does not assume a direct link to it.
+The command leaves the Issue open and does not change labels, approve points,
+or start processing. After confirming the update, an operator should change
+the Issue's state label from `changes-requested` to `needs-review` so it no
+longer appears in the pending AI-review queue. The reviewer can open the
+existing Issue's picker link, inspect the proposed revision and findings, and
+explicitly apply the revision as a draft. Their next submission can mark the
+Issue `changes-requested` again.
 
-Credential detection is best effort; always inspect the result. The body
-contains location data and AI notes. An Issue on a public repository is public.
+The entire Issue description must stay within 60 KB. The updater refuses an
+oversized update rather than dropping draft history. If it cannot proceed,
+preserve the history in an authorized location and review the Issue manually.
+It checks for changes immediately before writing and confirms the result, but
+GitHub does not provide an atomic compare-and-set for Issue descriptions;
+avoid concurrent edits during publication. If a write cannot be confirmed,
+inspect the Issue before retrying.
+
+Older follow-up Issues remain supported by the picker; their relationship to
+the source Issue and availability of the exact original submission must still
+be checked. The legacy offline `prepare-review-issue.mjs` command remains
+available for those cases; new reviews should use the same-Issue workflow.

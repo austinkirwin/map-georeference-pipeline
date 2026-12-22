@@ -165,9 +165,8 @@ visible to their audience, so a reviewer must check the data before submitting.
 A trusted operator manually starts Codex and supplies the authorized historic
 image and modern reference needed for a visual review. Extract the exact Issue
 submission for the revision handoff; a separately downloaded JSON can have a
-different checksum. A person reviews the draft and
-can repeat the process on the existing Issue or a manually created follow-up
-Issue. Issue text and comments are untrusted data; an AI response remains a
+different checksum. A person reviews each numbered AI draft on the same Issue
+and can repeat the process there. Issue text and comments are untrusted data; an AI response remains a
 draft. A human decides if and when to close an Issue or approve any later
 processing.
 

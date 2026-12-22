@@ -122,7 +122,7 @@ function setup({ deliveryState = "delivered", permit = true } = {}) {
   };
 }
 
-describe("separate GitHub review Issue writer", () => {
+describe("experimental GitHub Issue writer", () => {
   it("closes only a delivered, authorized, journal-claimed submission", async () => {
     const { writer, counts, fetchImplementation } = setup();
     expect(await writer.closeIssue(context)).toEqual({ closed: true });
@@ -173,73 +173,31 @@ describe("separate GitHub review Issue writer", () => {
     expect(fetchImplementation).toHaveBeenCalledTimes(1);
   });
 
-  it("requires a publishable revision before creating the next Issue", async () => {
-    const { writer, revisionStore, fetchImplementation, counts } = setup();
-    expect(await writer.createRevisionIssue(context)).toEqual({ created: false });
-    expect(fetchImplementation).not.toHaveBeenCalled();
-    expect(await writer.closeIssue(context)).toEqual({ closed: true });
-    fetchImplementation.mockClear();
-    revisionStore.getPublishable.mockResolvedValueOnce({
-      validated: true,
-      publicationAuthorized: true,
-      availableInPicker: false,
-      revisionId
-    });
-    expect(await writer.createRevisionIssue(context)).toEqual({ created: false });
-    expect(fetchImplementation).not.toHaveBeenCalled();
-    expect(await writer.createRevisionIssue(context)).toEqual({ created: true, issueNumber: 16 });
-    const request = fetchImplementation.mock.calls.find(([, options]) => options.method === "POST");
-    const body = JSON.parse(request[1].body);
-    expect(body.title).toContain("round 2");
-    expect(body.body).toContain("revision=" + revisionId);
-    expect(body.body).toContain("## [Open Review Page](https://picker.example/");
-    expect(body.body).not.toContain("private-session");
-    expect(revisionStore.bindCreatedIssue).toHaveBeenCalledWith(
-      expect.objectContaining({ revisionId, issueNumberCreated: 16 })
-    );
-    expect(await writer.createRevisionIssue(context)).toEqual({ created: false });
-    expect(counts().postCount).toBe(1);
-  });
-
-  it("does not retry a revision Issue whose creation outcome is unknown", async () => {
-    const { writer, counts, failPost } = setup();
-    expect(await writer.closeIssue(context)).toEqual({ closed: true });
-    failPost();
-    expect(await writer.createRevisionIssue(context)).toEqual({ created: false });
-    expect(counts().revisionState).toBe("unknown");
-    expect(await writer.createRevisionIssue(context)).toEqual({ created: false });
-    expect(counts().postCount).toBe(1);
-  });
-
-  it("does not create an Issue without an explicit prepared resolver or when the prior Issue reopens", async () => {
-    const { writer, revisionStore, fetchImplementation, counts, reopen } = setup();
-    expect(await writer.closeIssue(context)).toEqual({ closed: true });
-    revisionStore.getPublishable.mockResolvedValueOnce({
-      validated: true,
-      publicationAuthorized: true,
-      availableInPicker: true,
-      revisionId
-    });
-    expect(await writer.createRevisionIssue(context)).toEqual({ created: false });
-    expect(counts().postCount).toBe(0);
-    reopen();
-    expect(await writer.createRevisionIssue(context)).toEqual({ created: false });
-    expect(counts().postCount).toBe(0);
-    expect(
-      fetchImplementation.mock.calls.filter(([, options]) => options.method === "POST")
-    ).toHaveLength(0);
-  });
-
-  it("reports an existing Issue for reconciliation when the resolver cannot bind it", async () => {
-    const { writer, revisionStore, counts } = setup();
-    expect(await writer.closeIssue(context)).toEqual({ closed: true });
-    revisionStore.resolveIssueBinding.mockResolvedValueOnce(undefined);
+  it("retires separate Issue creation without accessing GitHub or revision adapters", async () => {
+    const { writer, journal, revisionStore, revisionJournal, fetchImplementation } = setup();
     expect(await writer.createRevisionIssue(context)).toEqual({
       created: false,
-      issueNumber: 16,
-      reason: "binding-unconfirmed"
+      reason: "separate-issue-workflow-retired"
     });
-    expect(await writer.createRevisionIssue(context)).toEqual({ created: false });
-    expect(counts().postCount).toBe(1);
+    expect(fetchImplementation).not.toHaveBeenCalled();
+    expect(journal.readOwned).not.toHaveBeenCalled();
+    expect(revisionStore.getPublishable).not.toHaveBeenCalled();
+    expect(revisionJournal.claim).not.toHaveBeenCalled();
+  });
+
+  it("does not create an Issue even after the prior Issue is closed or on replay", async () => {
+    const { writer, revisionStore, revisionJournal, fetchImplementation, counts } = setup();
+    expect(await writer.closeIssue(context)).toEqual({ closed: true });
+    fetchImplementation.mockClear();
+    for (const draft of [context, context, { ...context, issueNumber: 0 }]) {
+      expect(await writer.createRevisionIssue(draft)).toEqual({
+        created: false,
+        reason: "separate-issue-workflow-retired"
+      });
+    }
+    expect(fetchImplementation).not.toHaveBeenCalled();
+    expect(revisionStore.getPublishable).not.toHaveBeenCalled();
+    expect(revisionJournal.claim).not.toHaveBeenCalled();
+    expect(counts().postCount).toBe(0);
   });
 });

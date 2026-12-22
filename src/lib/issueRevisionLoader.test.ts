@@ -84,6 +84,99 @@ function stub(...responses: Response[]) {
 }
 
 describe("loading a follow-up review from GitHub", () => {
+  async function sameIssueFixture() {
+    const data = await fixture();
+    const revisionStart = data.followup.body.indexOf("<!-- georef-ai-revision-bundle:start -->");
+    const revisionEnd =
+      data.followup.body.indexOf("<!-- georef-ai-revision-bundle:end -->") +
+      "<!-- georef-ai-revision-bundle:end -->".length;
+    const revisionBundle = data.followup.body.slice(revisionStart, revisionEnd);
+    const body = [
+      data.original.body,
+      "<!-- georef-ai-drafts:start -->",
+      "## AI review — draft 2",
+      "<!-- georef-ai-draft-number:2 -->",
+      "<!-- georef-ai-draft-source-base64:start -->",
+      b64(data.source),
+      "<!-- georef-ai-draft-source-base64:end -->",
+      revisionBundle,
+      "<!-- georef-ai-drafts:end -->"
+    ].join("\n");
+    return { ...data, same: { ...data.original, body, state: "open" } };
+  }
+
+  it("loads a numbered same-Issue draft and its exact source snapshot with one request", async () => {
+    const data = await sameIssueFixture();
+    const fake = stub(Response.json(data.same));
+    const loaded = await loadIssueRevision({ ...request, issueNumber: 12 }, fake);
+    expect(loaded.sourceIssueNumber).toBe(12);
+    expect(loaded.reviewIssueNumber).toBe(12);
+    expect(loaded.draftNumber).toBe(2);
+    expect(loaded.currentSubmissionMatches).toBe(true);
+    expect(text(loaded.sourceBytes)).toBe(data.source);
+    expect(text(loaded.revisionBytes)).toBe(data.revision);
+    expect(fake).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the embedded snapshot after the current submission changes", async () => {
+    const data = await sameIssueFixture();
+    const changedCurrent = data.same.body.replace(
+      b64(data.source),
+      b64(data.source.replace("Vérifier", "A later submission"))
+    );
+    const loaded = await loadIssueRevision(
+      { ...request, issueNumber: 12 },
+      stub(Response.json({ ...data.same, body: changedCurrent }))
+    );
+    expect(text(loaded.sourceBytes)).toBe(data.source);
+    expect(loaded.currentSubmissionMatches).toBe(false);
+  });
+
+  it("marks a draft stale if the current submission is absent or malformed", async () => {
+    const data = await sameIssueFixture();
+    for (const body of [
+      data.same.body.replace("<!-- georef-review-submission:start -->", ""),
+      data.same.body.replace(b64(data.source), "invalid!")
+    ]) {
+      const loaded = await loadIssueRevision(
+        { ...request, issueNumber: 12 },
+        stub(Response.json({ ...data.same, body }))
+      );
+      expect(loaded.currentSubmissionMatches).toBe(false);
+      expect(text(loaded.sourceBytes)).toBe(data.source);
+    }
+  });
+
+  it("refuses same-Issue drafts with tampered snapshots or ambiguous numbering", async () => {
+    const data = await sameIssueFixture();
+    const sourceBlock = `<!-- georef-ai-draft-source-base64:start -->\n${b64(data.source)}\n<!-- georef-ai-draft-source-base64:end -->`;
+    const alteredSource = data.same.body.replace(
+      sourceBlock,
+      sourceBlock.replace(b64(data.source), b64(data.source.replace("Vérifier", "Tampered")))
+    );
+    await expect(
+      loadIssueRevision(
+        { ...request, issueNumber: 12 },
+        stub(Response.json({ ...data.same, body: alteredSource }))
+      )
+    ).rejects.toThrow("no longer matches");
+    for (const badBody of [
+      data.same.body.replace(
+        "<!-- georef-ai-draft-number:2 -->",
+        "<!-- georef-ai-draft-number:0 -->"
+      ),
+      data.same.body + "\n<!-- georef-ai-draft-number:3 -->",
+      data.same.body.replace("<!-- georef-ai-drafts:start -->", "<!-- georef-ai-drafts:broken -->")
+    ]) {
+      await expect(
+        loadIssueRevision(
+          { ...request, issueNumber: 12 },
+          stub(Response.json({ ...data.same, body: badBody }))
+        )
+      ).rejects.toThrow();
+    }
+  });
+
   it("finds a unique linked follow-up from the source Issue and verifies its exact submission", async () => {
     const data = await fixture();
     const source = {

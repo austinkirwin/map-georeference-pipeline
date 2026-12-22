@@ -7,6 +7,21 @@ import { AiReviewFindings } from "./AiReviewFindings";
 import type { RevisionFinding } from "../lib/reviewRevision";
 
 describe("AI review findings", () => {
+  it("prominently displays a stale draft warning in Compare points", () => {
+    const html = renderToStaticMarkup(
+      createElement(AiReviewFindings, {
+        findings: [],
+        draftWarning: "This AI review is based on an earlier submission.",
+        controlPoints: demoProject.controlPoints,
+        transformAvailable: false,
+        onSelect: () => {}
+      })
+    );
+    expect(html).toContain("This AI review is based on an earlier submission.");
+    expect(html).toContain('role="status"');
+    expect(html).toContain("is-warning");
+  });
+
   it("lists draft findings safely and identifies their targets", () => {
     const point = demoProject.controlPoints[0];
     const findings: RevisionFinding[] = [
@@ -64,7 +79,7 @@ describe("AI review findings", () => {
         onSelect: () => {}
       })
     );
-    expect(html).toContain("follow-up review Issue");
+    expect(html).toContain("map Issue");
     expect(html).toContain("Preview a proposed point revision");
     expect(html).toContain("does not approve its points");
   });

@@ -8,6 +8,7 @@ interface AiReviewFindingsProps {
   findings: RevisionFinding[];
   reviewerFindings?: ReviewerFinding[];
   reviewerWarning?: string;
+  draftWarning?: string;
   controlPoints: GroundControlPoint[];
   transformAvailable: boolean;
   selectedId?: string;
@@ -19,6 +20,7 @@ export function AiReviewFindings({
   findings,
   reviewerFindings = [],
   reviewerWarning,
+  draftWarning,
   controlPoints,
   transformAvailable,
   selectedId,
@@ -34,6 +36,11 @@ export function AiReviewFindings({
     <>
       <section className="panel ai-review-findings" aria-label="AI review findings">
         <h2>AI review findings</h2>
+        {draftWarning ? (
+          <p className="review-submit-feedback is-warning" role="status">
+            {draftWarning}
+          </p>
+        ) : null}
         {!transformAvailable && visibleFindings.length > 0 ? (
           <p className="panel-note">Findings are listed below; markers need a usable fit.</p>
         ) : null}
@@ -46,10 +53,10 @@ export function AiReviewFindings({
               "No AI findings in this review."
             ) : (
               <>
-                No AI findings loaded. Open the picker link from the follow-up review Issue, then
-                check <strong>Preview a proposed point revision</strong> near the top of this page.
-                If needed, load the review and explicitly apply the verified draft before returning
-                to Compare points. Applying a draft does not approve its points.
+                No AI findings loaded. Open the picker link from the map Issue, then check{" "}
+                <strong>Preview a proposed point revision</strong> near the top of this page. If
+                needed, load the review and explicitly apply the verified draft before returning to
+                Compare points. Applying a draft does not approve its points.
               </>
             )}
           </p>

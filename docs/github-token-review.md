@@ -61,9 +61,9 @@ they do not already have.
    [manual review queue](manual-codex-review.md). A human reviews its draft
    and decides how to proceed. The queue can extract the exact Issue submission
    for the revision handoff; a separately downloaded JSON may have a different
-   timestamp and checksum. The reviewer can manually preview and apply a
-   compatible revision using the original submission and revision files; the
-   picker does not fetch revisions automatically.
+   timestamp and checksum. The picker attempts to load a compatible numbered
+   AI draft from the same Issue automatically. A reviewer can preview and
+   explicitly apply it, or use the original submission and revision files.
 
 The status label must exist in the repository. New intake processing creates
 the review-state labels. If an older Issue lacks them, an administrator can

@@ -1,8 +1,9 @@
 # Experimental review submission service
 
 The current direction uses **one GitHub Issue per map** as the review queue,
-with a trusted operator manually starting Codex. The picker prepares a comment
-for a reviewer to inspect and paste; it does not post or start an agent. See
+with a trusted operator manually starting Codex. The picker supports submitting
+review data to the existing Issue using the reviewer's GitHub token; it does
+not start an agent. See
 [GitHub Issue workflow](github-issue-workflow.md) for that workflow.
 
 The service described below is retained as experimental groundwork for a
@@ -22,20 +23,19 @@ The earlier service design described an iterative exchange:
    service must report partial failures instead of presenting an uncertain
    submission as complete.
 3. The AI assesses the attempt and proposes a revised alignment for human
-   review. A separately authorized writer opens a new Issue for that revision,
-   linking it to the earlier Issue, the specific source image and the review
-   round. The new Issue must make the proposed points, overlay and uncertainty
-   available to the picker without treating them as approved.
-4. The person opens the new Issue, inspects the proposed alignment, and places
+   review. The earlier proposal would have opened a new Issue for the revision;
+   that separate-Issue path has been retired. The supported manual workflow
+   instead updates the existing map Issue.
+4. The person inspects the proposed alignment and places
    location-specific suggestion pins or edits points. An explicit submission
    sends that round to the review session and requests closure of its Issue;
    the review cycle can then repeat. A human ultimately decides whether a
    record is ready for later processing.
 
-**This loop is planned, not operational.** The existing **Done — review
-overlay** control only opens a local preview. It does not submit a review,
-close an Issue, run a visual model review, or open the next Issue. No connected
-Codex chat or automatic revised-Issue publisher is currently deployed.
+**This automatic service loop is not operational.** The **Done — review
+overlay** control opens a local preview. The separate Submit flow can write
+review data to the current Issue with a reviewer's GitHub token; it does not
+run a visual model review or start a Codex chat.
 
 That earlier flow would start when a reviewer explicitly chose to submit the
 current draft and close its Issue. A service would need to authenticate the reviewer,
@@ -68,11 +68,12 @@ repository contains isolated building blocks under development:
   parameters, but a local image held in browser memory must be reopened.
   The session store caps records and removes expired entries on insertion;
   public sign-in still needs request rate limiting and admission control.
-- `server/github-issue-writer.mjs` provides an unmounted Issue writer using
-  request-bound authorization, confirmed handoff and durable operation claims.
-  Revision publication still requires a trusted revision store, working picker
-  loader and separate durable journal. GitHub Issue updates can race with a
-  concurrent human change and require reconciliation.
+- `server/github-issue-writer.mjs` is an unmounted experimental writer.
+  Its separate-Issue `createRevisionIssue` method is retired and returns
+  `separate-issue-workflow-retired` without a GitHub request. Its legacy
+  explicit-close method is not part of the supported Pages submission flow.
+  GitHub Issue updates can race with a concurrent human change and require
+  reconciliation.
 - `server/review-image.mjs` can retrieve a repository review copy from an
   authenticated GitHub request using a trusted commit and expected checksum.
   It does not authorize the caller, retrieve local attachments, or confirm
@@ -134,10 +135,10 @@ Before deployment, the service needs real, tested implementations of:
    a tested partial-failure/reconciliation path and human review of all
    proposed changes. The AI analysis job must not have Issue-write powers.
 6. A verifiable AI revision format and a way to load that revision in the picker;
-   image identity, point roles, uncertainty, parent Issue, and round must
-   remain linked. A separate authorized writer must create a single next-round
-   Issue only once the revision is available, and must handle retries and
-   partial failures without duplicating Issues. No publisher is configured.
+   image identity, point roles, uncertainty, the existing Issue, and round must
+   remain linked. Any future automated publisher must update that Issue with
+   explicit authorization and handle retries and partial failures. No
+   automated publisher is configured.
 
 The current GitHub Actions text review and manual Dropbox handoff remain
 separate from this planned service. API access and a hosting environment must

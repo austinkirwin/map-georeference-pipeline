@@ -15,6 +15,10 @@ const SOURCE_START = "<!-- georef-review-submission:start -->";
 const SOURCE_END = "<!-- georef-review-submission:end -->";
 const SOURCE_JSON_START = "<!-- georef-review-submission-json-base64:start -->";
 const SOURCE_JSON_END = "<!-- georef-review-submission-json-base64:end -->";
+const DRAFTS_START = "<!-- georef-ai-drafts:start -->";
+const DRAFTS_END = "<!-- georef-ai-drafts:end -->";
+const DRAFT_SOURCE_START = "<!-- georef-ai-draft-source-base64:start -->";
+const DRAFT_SOURCE_END = "<!-- georef-ai-draft-source-base64:end -->";
 
 export interface IssueRevisionRequest {
   repository: string;
@@ -28,6 +32,10 @@ export interface IssueRevisionFiles {
   revisionBytes: Uint8Array;
   sourceIssueNumber: number;
   reviewIssueNumber: number;
+  /** Completed AI draft number for the same-Issue workflow, when available. */
+  draftNumber?: number;
+  /** Whether the current human submission is the one reviewed in this draft. */
+  currentSubmissionMatches?: boolean;
 }
 
 /** Follow at most one explicitly linked same-repository Issue; never fetch a URL from the body. */
@@ -101,6 +109,32 @@ function sourceBytes(body: string): Uint8Array {
   const match = /^\r?\n([A-Za-z0-9+/]+={0,2})\r?\n$/.exec(inner);
   if (!match) throw new Error("The source Issue's review data is malformed.");
   return decodeBase64(match[1]);
+}
+
+/** The same-Issue draft embeds its exact historical submission, not the mutable current one. */
+function sameIssueDraft(body: string): { sourceBytes: Uint8Array; draftNumber: number } {
+  const outer = section(body, DRAFTS_START, DRAFTS_END, /<!--\s*georef-ai-drafts:/gi);
+  const inner = section(
+    body,
+    DRAFT_SOURCE_START,
+    DRAFT_SOURCE_END,
+    /<!--\s*georef-ai-draft-source-base64:/gi
+  );
+  if (
+    !outer.includes(DRAFT_SOURCE_START) ||
+    !outer.includes(DRAFT_SOURCE_END) ||
+    !outer.includes(REVISION_START) ||
+    !outer.includes(REVISION_END)
+  )
+    throw new Error("The Issue's draft source data is malformed.");
+  const markers = [...body.matchAll(/<!--\s*georef-ai-draft-number:/gi)];
+  const numberMarkers = [...body.matchAll(/<!-- georef-ai-draft-number:([1-9][0-9]{0,3}) -->/g)];
+  const marker = numberMarkers[0];
+  if (markers.length !== 1 || numberMarkers.length !== 1 || !marker || !outer.includes(marker[0]))
+    throw new Error("The Issue's draft number is missing or ambiguous.");
+  const source = /^\r?\n([A-Za-z0-9+/]+={0,2})\r?\n$/.exec(inner);
+  if (!source) throw new Error("The Issue's draft source data is malformed.");
+  return { sourceBytes: decodeBase64(source[1]), draftNumber: Number(marker[1]) };
 }
 
 function revisionBundle(body: string): {
@@ -250,8 +284,9 @@ export async function loadIssueRevision(
     followupBody = await readIssue(reviewIssueNumber);
   }
   const bundle = revisionBundle(followupBody);
-  if (bundle.sourceIssueNumber === reviewIssueNumber)
-    throw new Error("The follow-up Issue must reference a separate source Issue.");
+  const sameIssue = bundle.sourceIssueNumber === reviewIssueNumber;
+  if (sameIssue && selectedSource)
+    throw new Error("The linked review does not reference the selected source Issue.");
   if (selectedSource && bundle.sourceIssueNumber !== input.issueNumber)
     throw new Error("The linked review does not reference the selected source Issue.");
   const revision = parseJson(bundle.revisionBytes);
@@ -266,7 +301,11 @@ export async function loadIssueRevision(
     (await hash(bundle.revisionBytes)) !== bundle.revisionSha256
   )
     throw new Error("The follow-up Issue's revision does not match its recorded identity.");
-  const original = selectedSource ?? sourceBytes(await readIssue(bundle.sourceIssueNumber));
+  const sameIssueSnapshot = sameIssue ? sameIssueDraft(selectedBody) : undefined;
+  const original =
+    selectedSource ??
+    sameIssueSnapshot?.sourceBytes ??
+    sourceBytes(await readIssue(bundle.sourceIssueNumber));
   const submission = parseJson(original);
   if (
     !object(submission) ||
@@ -279,10 +318,24 @@ export async function loadIssueRevision(
     (await hash(original)) !== revision.sourceSubmissionId
   )
     throw new Error("The source Issue's submission no longer matches the revision.");
+  let currentSubmissionMatches: boolean | undefined;
+  if (sameIssueSnapshot) {
+    try {
+      currentSubmissionMatches =
+        (await hash(sourceBytes(selectedBody))) === revision.sourceSubmissionId;
+    } catch {
+      // Keep the verified draft inspectable, but never present it as current
+      // if the active submission is missing or cannot be read unambiguously.
+      currentSubmissionMatches = false;
+    }
+  }
   return {
     sourceBytes: original,
     revisionBytes: bundle.revisionBytes,
     sourceIssueNumber: bundle.sourceIssueNumber,
-    reviewIssueNumber
+    reviewIssueNumber,
+    ...(sameIssueSnapshot
+      ? { draftNumber: sameIssueSnapshot.draftNumber, currentSubmissionMatches }
+      : {})
   };
 }

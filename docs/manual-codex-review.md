@@ -1,7 +1,7 @@
 # Manual Codex review queue
 
-This workflow can continue on the original map Issue or a manually created
-follow-up Issue. A human explicitly asks Codex to inspect a queued review;
+This workflow continues on the original map Issue. A human explicitly asks
+Codex to inspect a queued review;
 GitHub Actions and the picker do not start a Codex chat or revise a map
 automatically. The result is an AI-assisted draft for a human reviewer, not an
 approval, a processing decision, or a zoning finding. The picker is the
@@ -214,23 +214,22 @@ review without repeating residual figures in the finding text. Keep fit/check
 residuals, coverage and uncertainty in the QA results and review summary;
 never omit poor results to make a draft look stronger.
 
-In the picker, open the map and follow-up Issue. If that Issue contains the
-machine-readable revision and its source Issue still contains the exact
-submission, the picker attempts to load and preview it automatically. Public
-Issues do not require a token; private Issues require a saved GitHub token with
-access to both Issues. If needed, select **Load review from this Issue** to retry,
+Update the original open Issue with the numbered draft using the procedure in
+[Update the review Issue](revision-issue-draft.md). Then open that Issue's
+picker link. The picker attempts to load and preview its latest structured
+review automatically. Public Issues do not require a token; private Issues
+require a saved GitHub token with access. If needed, select **Load review from this Issue** to retry,
 or select the original submission and revision files manually. Preview the
 proposed changes and recalculated QA. Applying the revision explicitly replaces the
 current points **as a draft**; it does not approve them or submit anything.
-For a follow-up Issue in a fresh session with no current points, the automatic
-preview can reconstruct them; apply the draft explicitly before using them.
-For a manual import, select **Start a fresh review from these files** and enter
-the new Issue number.
-Verify the relationship between the source and follow-up Issues yourself; the
-picker cannot establish it. The original submission's suggestion pins appear
+In a fresh session with no current points, the automatic preview can reconstruct
+them; apply the draft explicitly before using them. For a manual import, select
+**Start a fresh review from these files** and enter the original Issue number.
+The original submission's suggestion pins appear
 as reviewer-pin snapshots; they are not restored as editable overlay pins.
-The picker can also follow one uniquely linked same-repository review from the
-source Issue after checking the link against the structured source submission.
+Older follow-up Issues remain readable; verify their relationship to the source
+Issue yourself. The picker can follow one uniquely linked same-repository
+follow-up after checking the link against the structured source submission.
 Findings can appear without applying proposed points. If the current points
 differ from the reviewed draft, the markers show the draft's original historic
 image positions and leave the working points untouched. Open **Compare points** to
@@ -248,8 +247,6 @@ and verify the source and independent check points. Never treat an overlay
 alone as proof of a property's historical zoning. This guide does not set a
 label, close an Issue, or publish a result.
 
-To prepare a new human-review Issue summarizing the draft, see
-[Prepare a follow-up review Issue](revision-issue-draft.md). The generated
-body is local and must be reviewed before it is posted. It embeds the exact
-revision JSON for the picker but does not contain the historic image or the
-original submission.
+The Issue update embeds the exact revision and source submission for the
+picker, but does not contain the historic image. Review the proposed Issue body
+before explicitly publishing it.
