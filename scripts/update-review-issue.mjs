@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { inspectReviewSubmission } from "./inspect-review-submission.mjs";
 import { prepareReviewIssue } from "./prepare-review-issue.mjs";
 import { inspectIssue } from "./review-queue.mjs";
+import { intakeReviewBaseUrl, intakeReviewUrl } from "./intake-review-url.mjs";
 
 const START = "<!-- georef-ai-drafts:start -->";
 const END = "<!-- georef-ai-drafts:end -->";
@@ -100,37 +101,237 @@ function renderDraft(number, source, revision, archive) {
     "",
     "</details>",
     "",
-    "<details><summary>Earlier AI drafts (machine-readable)</summary>",
-    "",
-    ARCHIVE_START,
-    encoded(Buffer.from(JSON.stringify(archive), "utf8")),
-    ARCHIVE_END,
-    "",
-    "</details>",
+    ...(archive === undefined
+      ? []
+      : [
+          "<details><summary>Earlier AI drafts (machine-readable)</summary>",
+          "",
+          ARCHIVE_START,
+          encoded(Buffer.from(JSON.stringify(archive), "utf8")),
+          ARCHIVE_END,
+          "",
+          "</details>",
+          ""
+        ]),
     END
   ].join("\n");
 }
 
+// Only remove the exact outer envelope emitted by the old offline generator.
+// Standalone bundles and free-form prose do not establish a safe deletion range.
+function removeLegacyGeneratedReview(body, mapId, submissionBytes, legacySubmissionBytes) {
+  if (!/<!--\s*georef-ai-revision(?:-bundle|-json-base64)\s*:/i.test(body)) return body;
+  const prefix = `# AI-assisted georeference revision: ${mapId}\n\n### Map identifier\n\n${mapId}\n\n### Review context\n\n`;
+  const footer =
+    "Before creating this Issue, inspect all content for credentials, private data, accuracy and the audience's permission to see the coordinates and comments.";
+  const from = body.indexOf(prefix);
+  const end = body.indexOf(footer, from + prefix.length);
+  if (
+    from < 0 ||
+    end < 0 ||
+    body.indexOf(prefix, from + 1) !== -1 ||
+    body.indexOf(footer, end + footer.length) !== -1
+  )
+    throw new Error("Legacy AI review boundaries are ambiguous; inspect the Issue manually.");
+  const section = body.slice(from, end + footer.length);
+  const bundle = oneSection(
+    section,
+    "<!-- georef-ai-revision-bundle:start -->",
+    "<!-- georef-ai-revision-bundle:end -->",
+    /<!--\s*georef-ai-revision-bundle\s*:/gi
+  );
+  const prior = bytesIn(
+    section,
+    REVISION_START,
+    REVISION_END,
+    /<!--\s*georef-ai-revision-json-base64\s*:/gi
+  );
+  let revision;
+  try {
+    revision = JSON.parse(prior.toString("utf8"));
+  } catch {
+    throw new Error("The legacy revision is not valid JSON.");
+  }
+  const hashMatch = /^\nsource-issue:([1-9][0-9]*)\nrevision-sha256:([a-f0-9]{64})\n/m.exec(
+    bundle.value
+  );
+  if (
+    !hashMatch ||
+    hashMatch[2] !== sha(prior) ||
+    revision?.format !== "map-georeference-ai-revision" ||
+    revision.version !== "1.0" ||
+    revision.status !== "draft" ||
+    revision.mapId !== mapId ||
+    !/^[a-f0-9]{64}$/.test(revision.sourceSubmissionId ?? "")
+  )
+    throw new Error("The legacy revision does not match its recorded identity.");
+  const oldSource = legacySubmissionBytes ?? submissionBytes;
+  if (sha(oldSource) !== revision.sourceSubmissionId)
+    throw new Error(
+      "The legacy review used a different submission. Supply its exact bytes with --legacy-submission, or inspect and remove the old review manually."
+    );
+  let canonical;
+  try {
+    canonical = prepareReviewIssue(oldSource, prior).body;
+  } catch {
+    throw new Error(
+      "The legacy submission and revision do not form a valid review; inspect the Issue manually."
+    );
+  }
+  if (canonical !== section)
+    throw new Error(
+      "The legacy review differs from its generated text; inspect it manually to preserve any human edits."
+    );
+  const bundleEnvelope = `<details><summary>Machine-readable revision draft</summary>\n\n${body.slice(from + bundle.from, from + bundle.to)}\n\n</details>`;
+  if (
+    !section.includes(bundleEnvelope) ||
+    !section.includes(
+      "This Issue contains the exact revision JSON, but not the original submission or historic image."
+    )
+  )
+    throw new Error("The legacy AI review envelope is incomplete; inspect it manually.");
+  const remaining = body.slice(0, from) + body.slice(end + footer.length);
+  if (
+    /<!--\s*georef-ai-(?:drafts|draft-number|draft-source-base64|draft-archive|revision-bundle|revision-json-base64)\s*:/i.test(
+      remaining
+    )
+  )
+    throw new Error("The Issue contains additional AI draft markers; inspect it manually.");
+  return remaining;
+}
+
+/** Keep one trusted, map-specific link prominent without trusting Issue text as configuration. */
+function ensureReviewHeader(body, issue, mapId, issueNumber, pickerUrl) {
+  const repository = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)$/i.exec(
+    issue?.repository_url ?? ""
+  )?.[1];
+  if (!repository || !REPOSITORY.test(repository) || /^\.+$/.test(repository.split("/")[1]))
+    throw new Error("The Issue does not identify a valid GitHub repository for the review link.");
+  const [owner, repo] = repository.split("/");
+  const base = intakeReviewBaseUrl({ owner, repo, pickerUrl });
+  if (base.fallbackUsed) throw new Error("The configured picker URL must be a valid HTTPS URL.");
+  const credentialValue =
+    /\b(?:github_pat_[A-Za-z0-9_]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{12,})\b/i;
+  let path;
+  try {
+    path = decodeURIComponent(base.url.pathname);
+  } catch {
+    throw new Error("The configured picker URL has invalid path encoding.");
+  }
+  if (
+    credentialValue.test(path) ||
+    [...base.url.searchParams].some(
+      ([key, value]) =>
+        /(?:token|secret|password|passphrase|credential|authorization|apikey|accesskey|privatekey|clientkey|^key$)/i.test(
+          key.replace(/[^a-z0-9]/gi, "")
+        ) || credentialValue.test(value)
+    )
+  )
+    throw new Error("The picker URL must not contain credentials or credential-like parameters.");
+  const expected = new URL(intakeReviewUrl(base.url, mapId, issueNumber));
+  const header = `## [Open Review Page](${expected.href.replaceAll(")", "%29")})`;
+  const pattern = /^## \[Open Review Page\]\(([^\r\n]*)\)[ \t]*(?:\r?\n|$)/gm;
+  const protectedSections = [
+    ["<!-- georef-review-submission:start -->", "<!-- georef-review-submission:end -->"],
+    [START, END]
+  ];
+  const matches = [...body.matchAll(pattern)].filter(({ index }) => {
+    const before = body.slice(0, index);
+    return !protectedSections.some(
+      ([start, end]) => before.lastIndexOf(start) > before.lastIndexOf(end)
+    );
+  });
+  if (matches.length > 1)
+    throw new Error("The Issue has multiple Open Review Page headers; inspect them manually.");
+  if (matches.length) {
+    let existing;
+    try {
+      existing = new URL(matches[0][1]);
+    } catch {
+      throw new Error("The existing Open Review Page link is invalid; inspect it manually.");
+    }
+    const sortedParams = (url) =>
+      [...url.searchParams.entries()].sort(
+        ([a, av], [b, bv]) => a.localeCompare(b) || av.localeCompare(bv)
+      );
+    if (
+      existing.protocol !== "https:" ||
+      existing.username ||
+      existing.password ||
+      existing.hash ||
+      existing.origin !== expected.origin ||
+      existing.pathname !== expected.pathname ||
+      JSON.stringify(sortedParams(existing)) !== JSON.stringify(sortedParams(expected))
+    )
+      throw new Error(
+        "The existing Open Review Page link does not match the trusted picker, map and Issue; inspect it or provide --picker-url."
+      );
+    if (matches[0].index === 0 && body.startsWith(`${header}\n\n`)) return body;
+    body = body.slice(0, matches[0].index) + body.slice(matches[0].index + matches[0][0].length);
+  }
+  return `${header}\n\n${body.replace(/^(?:\r?\n)+/, "")}`;
+}
+
+function withReviewHeader(body, issue, mapId, issueNumber, pickerUrl) {
+  const next = ensureReviewHeader(body, issue, mapId, issueNumber, pickerUrl);
+  if (Buffer.byteLength(next, "utf8") > MAX_BODY_BYTES)
+    throw new Error(
+      "The Issue description would exceed 60 KB; preserve history in an authorized external archive before continuing."
+    );
+  return next;
+}
+
 /** Construct an idempotent replacement of the machine-owned AI section only. */
-export function prepareSameIssueReview({ issue, issueNumber, submissionBytes, revisionBytes }) {
+export function prepareSameIssueReview({
+  issue,
+  issueNumber,
+  submissionBytes,
+  revisionBytes,
+  pickerUrl,
+  legacySubmissionBytes
+}) {
   const info = inspectReviewSubmission(submissionBytes);
   if (!Number.isSafeInteger(issueNumber) || issueNumber < 1 || info.issueNumber !== issueNumber)
     throw new Error("The review submission identifies a different Issue.");
+  const originalBody = issue.body;
+  const hasOuter = /<!--\s*georef-ai-drafts\s*:/i.test(originalBody);
+  const body = hasOuter
+    ? originalBody
+    : removeLegacyGeneratedReview(originalBody, info.mapId, submissionBytes, legacySubmissionBytes);
+  let outside = body;
+  if (hasOuter) {
+    const section = oneSection(body, START, END, /<!--\s*georef-ai-drafts\s*:/gi);
+    outside = body.slice(0, section.from) + body.slice(section.to);
+  }
+  const humanSubmission = oneSection(
+    outside,
+    "<!-- georef-review-submission:start -->",
+    "<!-- georef-review-submission:end -->",
+    /<!--\s*georef-review-submission\s*:/gi
+  );
+  outside = outside.slice(0, humanSubmission.from) + outside.slice(humanSubmission.to);
+  if (
+    /^#{2,4}\s+(?:AI findings for review|AI review findings|Findings for the reviewer)\s*$/im.test(
+      outside
+    )
+  )
+    throw new Error(
+      "The Issue has AI findings outside the managed draft; inspect their boundaries manually before updating."
+    );
   const inspected = inspectIssue(
-    { issue: () => issue, comments: () => [] },
+    { issue: () => ({ ...issue, body }), comments: () => [] },
     issueNumber,
     info.mapId
   );
   if (!inspected.submission || !inspected.submission.bytes.equals(submissionBytes))
     throw new Error("The Issue's current review submission does not match the reviewed bytes.");
   prepareReviewIssue(submissionBytes, revisionBytes);
-  const body = issue.body;
-  if (Buffer.byteLength(body, "utf8") > MAX_BODY_BYTES)
+  if (Buffer.byteLength(originalBody, "utf8") > MAX_BODY_BYTES)
     throw new Error("The Issue description exceeds the 60 KB limit.");
 
   const hasDraftMarkers = /<!--\s*georef-ai-drafts\s*:/i.test(body);
   let number = 1;
-  let archive = [];
+  let archive;
   let before = body;
   let after = "";
   if (hasDraftMarkers) {
@@ -161,26 +362,29 @@ export function prepareSameIssueReview({ issue, issueNumber, submissionBytes, re
       REVISION_END,
       /<!--\s*georef-ai-revision-json-base64\s*:/gi
     );
-    const archivedBytes = bytesIn(
-      body,
-      ARCHIVE_START,
-      ARCHIVE_END,
-      /<!--\s*georef-ai-draft-archive\s*:/gi
-    );
-    try {
-      archive = JSON.parse(archivedBytes.toString("utf8"));
-    } catch {
-      throw new Error("The AI draft archive is not valid JSON.");
+    let archived = [];
+    if (/<!--\s*georef-ai-draft-archive\s*:/i.test(body)) {
+      const archivedBytes = bytesIn(
+        body,
+        ARCHIVE_START,
+        ARCHIVE_END,
+        /<!--\s*georef-ai-draft-archive\s*:/gi
+      );
+      try {
+        archive = JSON.parse(archivedBytes.toString("utf8"));
+      } catch {
+        throw new Error("The AI draft archive is not valid JSON.");
+      }
+      if (
+        !Array.isArray(archive) ||
+        encoded(Buffer.from(JSON.stringify(archive), "utf8")) !== encoded(archivedBytes) ||
+        archive.length !== number - 1
+      )
+        throw new Error("The AI draft archive is malformed or inconsistent with its count.");
+      archived = archive.map((item, index) =>
+        sourceAndRevision(item, index + 1, info.mapId, issueNumber)
+      );
     }
-    if (
-      !Array.isArray(archive) ||
-      encoded(Buffer.from(JSON.stringify(archive), "utf8")) !== encoded(archivedBytes) ||
-      archive.length !== number - 1
-    )
-      throw new Error("The AI draft archive is malformed or inconsistent with its count.");
-    const archived = archive.map((item, index) =>
-      sourceAndRevision(item, index + 1, info.mapId, issueNumber)
-    );
     sourceAndRevision(
       { number, source: encoded(priorSource), revision: encoded(priorRevision) },
       number,
@@ -195,15 +399,14 @@ export function prepareSameIssueReview({ issue, issueNumber, submissionBytes, re
     if (sha(priorRevision) === sha(revisionBytes)) {
       if (!priorSource.equals(submissionBytes))
         throw new Error("The revision does not match the original source.");
-      return { body, draftNumber: number, unchanged: true };
+      const cleaned =
+        body.slice(0, outer.from) +
+        renderDraft(number, priorSource, priorRevision) +
+        body.slice(outer.to);
+      const withHeader = withReviewHeader(cleaned, issue, info.mapId, issueNumber, pickerUrl);
+      return { body: withHeader, draftNumber: number, unchanged: withHeader === originalBody };
     }
-    if (archived.some((item) => sha(item.revision) === sha(revisionBytes)))
-      throw new Error("This revision is already present in the AI draft history.");
     if (number >= 9999) throw new Error("The Issue has reached its AI draft count limit.");
-    archive = [
-      ...archive,
-      { number, source: encoded(priorSource), revision: encoded(priorRevision) }
-    ];
     number += 1;
     before = body.slice(0, outer.from);
     after = body.slice(outer.to);
@@ -216,12 +419,14 @@ export function prepareSameIssueReview({ issue, issueNumber, submissionBytes, re
       "The Issue already has legacy or malformed AI draft data; inspect it manually."
     );
   }
-  const draft = renderDraft(number, submissionBytes, revisionBytes, archive);
-  const next = `${before}${hasDraftMarkers || !before ? "" : "\n\n"}${draft}${after}`;
-  if (Buffer.byteLength(next, "utf8") > MAX_BODY_BYTES)
-    throw new Error(
-      "The Issue description would exceed 60 KB; preserve history in an authorized external archive before continuing."
-    );
+  const draft = renderDraft(number, submissionBytes, revisionBytes);
+  const next = withReviewHeader(
+    `${before}${hasDraftMarkers || !before ? "" : "\n\n"}${draft}${after}`,
+    issue,
+    info.mapId,
+    issueNumber,
+    pickerUrl
+  );
   return { body: next, draftNumber: number, unchanged: false };
 }
 
@@ -273,13 +478,22 @@ export function publishSameIssueReview({
   issueNumber,
   submissionBytes,
   revisionBytes,
+  pickerUrl,
+  legacySubmissionBytes,
   read,
   write
 }) {
   const issue = read();
   if (typeof issue?.updated_at !== "string")
     throw new Error("The Issue update time is unavailable.");
-  const draft = prepareSameIssueReview({ issue, issueNumber, submissionBytes, revisionBytes });
+  const draft = prepareSameIssueReview({
+    issue,
+    issueNumber,
+    submissionBytes,
+    revisionBytes,
+    pickerUrl,
+    legacySubmissionBytes
+  });
   if (draft.unchanged) return draft;
   const latest = read();
   if (
@@ -315,7 +529,15 @@ function parseArgs(args) {
     const key = args[i];
     if (key === "--apply" && options.apply === undefined) options.apply = true;
     else if (
-      ["--repo", "--issue", "--submission", "--revision", "--out"].includes(key) &&
+      [
+        "--repo",
+        "--issue",
+        "--submission",
+        "--revision",
+        "--out",
+        "--picker-url",
+        "--legacy-submission"
+      ].includes(key) &&
       options[key] === undefined &&
       args[i + 1] &&
       !args[i + 1].startsWith("--")
@@ -333,7 +555,7 @@ function parseArgs(args) {
     (options.apply && options["--out"])
   )
     throw new Error(
-      "Usage: node scripts/update-review-issue.mjs --repo OWNER/REPO --issue NUMBER --submission FILE --revision FILE [--out FILE | --apply]"
+      "Usage: node scripts/update-review-issue.mjs --repo OWNER/REPO --issue NUMBER --submission FILE --revision FILE [--legacy-submission FILE] [--picker-url URL] [--out FILE | --apply]"
     );
   return options;
 }
@@ -344,13 +566,21 @@ function main(args) {
   const number = Number(options["--issue"]);
   const source = readInput(options["--submission"]);
   const revision = readInput(options["--revision"]);
+  const legacySubmissionBytes = options["--legacy-submission"]
+    ? readInput(options["--legacy-submission"])
+    : undefined;
+  const pickerUrl =
+    options["--picker-url"] ??
+    (process.env.PICKER_REVIEW_URL?.trim() || process.env.PAGES_REVIEW_URL?.trim());
   if (!options.apply) {
     const issue = readIssue(repo, number);
     const draft = prepareSameIssueReview({
       issue,
       issueNumber: number,
       submissionBytes: source,
-      revisionBytes: revision
+      revisionBytes: revision,
+      pickerUrl,
+      legacySubmissionBytes
     });
     if (options["--out"])
       writeFileSync(options["--out"], draft.body, { encoding: "utf8", flag: "wx" });
@@ -365,6 +595,8 @@ function main(args) {
     issueNumber: number,
     submissionBytes: source,
     revisionBytes: revision,
+    pickerUrl,
+    legacySubmissionBytes,
     read: () => readIssue(repo, number),
     write: (body) =>
       JSON.parse(

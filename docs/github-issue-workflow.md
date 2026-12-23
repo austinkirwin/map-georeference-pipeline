@@ -62,7 +62,7 @@ The generated Issue includes:
 
 - a hidden, deterministic intake marker used to avoid duplicate Issues;
 - a link to the map intake record;
-- a link to the GitHub Pages picker with the map identifier and Issue number;
+- an **Open Review Page** link at the top, with the map identifier and Issue number;
 - for a restricted map, instructions for opening an authorized local browser
   review session;
 - source and quality-review checklists;

@@ -28,8 +28,10 @@ requests parallel work.
    missing evidence rather than inventing locations or masking poor results.
 4. Prepare the requested human-review draft using the original point IDs and
    exact source submission where required. Publish or update Issues only within
-   the user's requested scope. Do not approve, close, or start processing a map;
-   leave those decisions to the human reviewer.
+   the user's requested scope. Keep **Open Review Page** at the top of the
+   original Issue and verify its map and Issue parameters, including when a
+   review cannot use the structured revision publisher. Do not approve, close,
+   or start processing a map; leave those decisions to the human reviewer.
 
 ## Find a review
 

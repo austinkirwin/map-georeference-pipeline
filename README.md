@@ -111,10 +111,12 @@ appropriate checks explicitly where supported.
    files to a chat or start Codex.
 6. Codex can prepare proposed point changes and notes for human review and
    update the original Issue with a numbered AI draft. The Issue stores the
-   exact source submission and revision for each draft, but not the historic
-   image or an automatically displayed overlay.
-7. Open the original Issue's picker link. The picker tries to load and preview
-   its structured review automatically. Public Issues need no token; private
+   latest findings, exact source submission and revision, but not the historic
+   image or an automatically displayed overlay. Publishing another AI draft
+   replaces the previous AI draft in the Issue description.
+7. Open the original Issue's picker link, or reload the Page if it is already
+   open. The picker tries to load and preview the latest structured review
+   automatically. Public Issues need no token; private
    Issues require a saved token with access. If automatic loading fails, use
    **Preview a proposed point revision** to retry or select the original
    submission and revision JSON files manually. Review the changes and QA

@@ -25,14 +25,34 @@ Issue is visible to everyone. When ready, explicitly publish the update:
 node scripts/update-review-issue.mjs --repo OWNER/REPO --issue NUMBER --submission submission.json --revision revision.json --apply
 ```
 
+The updater places **Open Review Page** at the top, linked to the map and
+Issue. It uses the repository's standard GitHub Pages URL by default. For a
+custom deployment, pass `--picker-url https://example.org/path/` to both
+commands, or set `PICKER_REVIEW_URL` (or `PAGES_REVIEW_URL`) in the local
+environment. The updater does not read GitHub Actions repository variables.
+It refuses an existing header that does not match the configured destination,
+map and Issue; verify the link rather than trusting an unexpected address.
+
 The Issue shows **AI review — draft 1**, then draft 2, and so on. The count
 tracks AI drafts published by this workflow, not the reviewer's manually
 entered round number. Earlier separate Issues are not automatically counted.
 Re-running the latest identical revision does not increment the count. The
 latest draft and the exact submission it used are available to the picker;
-earlier drafts are retained in a machine-readable archive in the Issue body.
+publishing another draft replaces the previous AI findings and revision in the
+Issue description. The counter remains visible without storing earlier drafts
+there. GitHub may still retain prior edits in its own Issue history.
 If a newer reviewer submission is present, the picker warns that the latest
 AI draft predates it. The historic image is not uploaded by this command.
+
+Existing numbered draft sections are replaced, including any old embedded
+archive. A complete, unmodified legacy review created by the offline generator
+can also be replaced. If it used an earlier submission, provide that exact
+file with `--legacy-submission FILE` to both commands so the updater can
+verify the old section before removing it. If a legacy bundle or free-form
+review has ambiguous boundaries or human edits, the updater stops for manual
+inspection instead of deleting unrelated content or publishing a conflicting
+revision. Once those conflicts are resolved, future updates replace the marked
+AI review section normally.
 
 The command leaves the Issue open and does not change labels, approve points,
 or start processing. After confirming the update, an operator should change
@@ -40,11 +60,12 @@ the Issue's state label from `changes-requested` to `needs-review` so it no
 longer appears in the pending AI-review queue. The reviewer can open the
 existing Issue's picker link, inspect the proposed revision and findings, and
 explicitly apply the revision as a draft. Their next submission can mark the
-Issue `changes-requested` again.
+Issue `changes-requested` again. If the picker was already open, reload it or
+use **Load review from this Issue** to retrieve the latest revision. Findings
+must be included in the structured revision to appear as markers in the Page.
 
 The entire Issue description must stay within 60 KB. The updater refuses an
-oversized update rather than dropping draft history. If it cannot proceed,
-preserve the history in an authorized location and review the Issue manually.
+oversized update; if it cannot proceed, review the Issue manually.
 It checks for changes immediately before writing and confirms the result, but
 GitHub does not provide an atomic compare-and-set for Issue descriptions;
 avoid concurrent edits during publication. If a write cannot be confirmed,

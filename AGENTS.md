@@ -42,6 +42,15 @@ legal, surveying, or authoritative zoning-determination system.
 
 ## Development and review
 
+- For AI reviews, update the original map Issue using the same-Issue workflow
+  in `docs/manual-codex-review.md` and `docs/revision-issue-draft.md`. Keep the
+  `Open Review Page` link at the top of the Issue, including when returning a
+  review that cannot use the structured revision publisher. Verify that the
+  link targets the intended map and Issue. Publish the latest structured
+  findings and revision in the Issue rather than leaving an older revision
+  active; replace prior AI review content while preserving the human's
+  submission and unrelated notes. If the old content cannot be identified
+  safely, report the conflict instead of presenting stale findings as current.
 - Keep TypeScript strict and add or adjust deterministic tests when changing
   georeferencing or intake parsing behavior.
 - Run `pnpm run check` before handing off code changes.

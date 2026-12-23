@@ -118,6 +118,33 @@ describe("loading a follow-up review from GitHub", () => {
     expect(fake).toHaveBeenCalledTimes(1);
   });
 
+  it("loads the replacement revision without requiring a history archive", async () => {
+    const data = await sameIssueFixture();
+    const newSource = JSON.stringify({ ...JSON.parse(data.source), round: 2 });
+    const newRevision = JSON.stringify({
+      ...JSON.parse(data.revision),
+      round: 2,
+      sourceSubmissionId: await sha(newSource),
+      findings: [{ id: "new", text: "New finding", target: { kind: "map" } }]
+    });
+    const body = data.same.body
+      .replaceAll(b64(data.source), b64(newSource))
+      .replace(b64(data.revision), b64(newRevision))
+      .replace(
+        `revision-sha256:${await sha(data.revision)}`,
+        `revision-sha256:${await sha(newRevision)}`
+      )
+      .replace("## AI review — draft 2", "## AI review — draft 3")
+      .replace("<!-- georef-ai-draft-number:2 -->", "<!-- georef-ai-draft-number:3 -->");
+    const fake = stub(Response.json({ ...data.same, body }));
+    const loaded = await loadIssueRevision({ ...request, issueNumber: 12 }, fake);
+    expect(loaded.draftNumber).toBe(3);
+    expect(loaded.currentSubmissionMatches).toBe(true);
+    expect(text(loaded.sourceBytes)).toBe(newSource);
+    expect(text(loaded.revisionBytes)).toBe(newRevision);
+    expect(fake).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the embedded snapshot after the current submission changes", async () => {
     const data = await sameIssueFixture();
     const changedCurrent = data.same.body.replace(

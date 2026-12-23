@@ -111,10 +111,9 @@ jobs:
               }
               const token = '__ISSUE_NUMBER__';
               const reviewUrl = intakeReviewUrl(picker.url, id, token);
-              const body = [marker, '<!-- image-map-intake-generated -->', '# Map intake: ' + id, '',
+              const body = ['## [Open Review Page](' + reviewUrl + ')', '', marker, '<!-- image-map-intake-generated -->', '# Map intake: ' + id, '',
                 'A draft intake manifest and review image are waiting in [pull request #' + pull.number + '](' + pull.html_url + ').',
                 'Verify the metadata and sharing permission, then mark the pull request ready and merge it. The picker link works after the pull request is merged and Pages deploys.', '',
-                '## [Open Review Page](' + reviewUrl + ')', '',
                 '- [ ] Verify map date, place, source, and sharing permission.',
                 '- [ ] Pair well-distributed fit points and independent check points.',
                 '- [ ] Review the overlay and uncertainty before drawing conclusions.', '',
