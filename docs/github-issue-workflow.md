@@ -91,7 +91,8 @@ route can use it. For a manually created Issue, enter its map ID when opening
 the local copy. If omitted, the picker derives an ID from the filename, which
 may not match the Issue and therefore cannot be marked directly in the picker.
 
-In the unified workspace, drag a numbered marker on the historic scan or its
+In the unified workspace, select **Side-by-side** to place matching points.
+Drag a numbered marker on the historic scan or its
 counterpart on the modern map to move it;
 the corresponding marker is highlighted on the other map. The selected
 landmark controls below the maps retain an inclusion checkbox and click-based
@@ -119,13 +120,13 @@ request** prepares a textual record with reviewer pin suggestions for manual
 pasting; it does not post the record or run Codex. A public Issue exposes
 the pasted coordinates and notes publicly, and the map image is not included.
 
-The workspace's point comparison shows enabled points' predicted historic and selected modern
+The **Overlay** view shows enabled points' predicted historic and selected modern
 locations and the connecting residual. The residuals are EPSG:3857 projected
 metres, not ground distances. Independent check points remain outside the fit;
 review the landmark evidence rather than changing points only to reduce error.
 The legend distinguishes the predicted historic marker from the selected
 modern marker. A reviewer can drag either marker directly in the comparison
-view. If both symbols are equally close to the click, the comparison panel's
+view. If both symbols are equally close to the click, the overlay's
 preference chooses the side to move; select the intended pair first if different pairs overlap. The
 reviewer can also use **Move historic** / **Move modern** and
 click the corrected position on the corresponding map. A historic drag is

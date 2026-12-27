@@ -40,7 +40,7 @@ button:disabled {
 }
 
 .app-shell {
-  width: min(1680px, calc(100% - 3rem));
+  width: calc(100% - 2rem);
   margin: 0 auto;
   padding: 2rem 0 3rem;
 }
@@ -1763,5 +1763,135 @@ td small {
 
   .overlay-suggestion-list {
     max-height: 12rem;
+  }
+}
+
+/* One map workspace, with review lists alongside whichever view is active. */
+.comparison-workbench {
+  grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr);
+}
+
+.workspace-taskbar {
+  position: sticky;
+  top: 1rem;
+  display: grid;
+  align-content: start;
+  gap: 0.65rem;
+  min-width: 0;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.workspace-taskbar-section {
+  min-width: 0;
+  border: 1px solid #c4ceca;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.workspace-taskbar-section > summary {
+  padding: 0.8rem;
+  color: #173535;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.workspace-taskbar-section .panel,
+.workspace-taskbar-section .overlay-suggestion-sidebar {
+  padding: 0 0.7rem 0.7rem;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.workspace-taskbar-section .ai-review-findings > h2,
+.workspace-taskbar-section .reviewer-pin-findings > h2 {
+  display: none;
+}
+
+.workspace-taskbar-section .ai-findings-list,
+.workspace-taskbar-section .overlay-suggestion-list {
+  max-height: 45vh;
+}
+
+.workspace-view-switch,
+.workspace-comparison-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.workspace-view-switch button {
+  border: 1px solid #9caead;
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.8rem;
+  background: #fff;
+  color: #315a55;
+  font-weight: 700;
+}
+
+.workspace-view-switch button[aria-pressed="true"] {
+  border-color: #0d6e68;
+  background: #0d6e68;
+  color: #fff;
+}
+
+.workspace-comparison-options {
+  margin: 0;
+  border: 1px solid #c4ceca;
+  border-radius: 0.4rem;
+  padding: 0.45rem 0.75rem;
+  color: #274e4a;
+  font-size: 0.85rem;
+}
+
+.workspace-comparison-legend {
+  color: #526b67;
+}
+
+.workspace-maps {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.workspace-maps.is-side-by-side {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.workspace-maps.is-side-by-side .workspace-historic-pane {
+  order: -1;
+}
+
+.workspace-historic-pane[hidden],
+.unified-overlay-controls[hidden] {
+  display: none;
+}
+
+.workspace-maps.is-overlay .modern-map-stage {
+  height: max(30rem, 72vh);
+  aspect-ratio: auto !important;
+}
+
+@media (max-width: 820px) {
+  .app-shell {
+    width: calc(100% - 1.25rem);
+  }
+
+  .comparison-workbench,
+  .workspace-maps.is-side-by-side {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-taskbar {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .workspace-maps.is-overlay .modern-map-stage {
+    height: max(24rem, 60vh);
   }
 }

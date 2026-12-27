@@ -182,23 +182,24 @@ Their residuals test how well the transform predicts landmarks it did not use,
 so the same landmark must not serve as both a fit point and a check point.
 
 Fit and check points each have their own number sequence. The numbers and
-colors match between the historic map, modern map and comparison list.
+colors match between the historic map, modern map and overlay.
 Temporarily excluding a point does not renumber the others. A point being
 moved is highlighted until its position is updated or the move is canceled.
 
-Use the point comparison panel after fitting to inspect each enabled pair. It shows the
+Use **Overlay** after fitting to inspect each enabled pair. The map shows the
 historic point's predicted location, the selected modern location and their
-connecting residual; select a point from the list to inspect it. Residual
+connecting residual. The quality-assurance panel retains fit and check RMSE,
+coverage and warnings. Residual
 lengths use EPSG:3857 projected metres, not measured ground distances. An
 affine fit based on exactly three non-collinear fit points can have nearly zero
 fit residuals without being accurate elsewhere, so keep independent checks
 separate and investigate their errors.
 
-The comparison legend identifies the hollow predicted historic location and
+The overlay legend identifies the hollow predicted historic location and
 solid selected modern location. Drag either marker directly to adjust that
-half of a pair. If both symbols are equally close to the click, the comparison
-panel's preference chooses which moves; if different pairs overlap, select the
-intended pair first.
+half of a pair. If both symbols are equally close to the click, the overlay's
+preference chooses which moves; if different pairs overlap, select the intended
+pair first.
 The historic destination is mapped
 back to a pixel on the source image using the current provisional fit. Moving a
 fit point recalculates the transform, so the predicted marker may move again
@@ -259,10 +260,12 @@ matches. A configured raster or unsupported basemap does not provide these
 candidates. Coordinates and nearby road names are shared with the Issue's
 audience when the review is submitted.
 
-The unified workspace displays the current provisional overlay automatically
-when a usable fit is available. Its opacity can be adjusted without approving
-landmarks, closing the Issue, or creating a reviewed processing artifact. Local
-review images remain in the browser session.
+Use **Side-by-side** to place or move corresponding points on the historic and
+modern maps. Switch to **Overlay** in the same workspace to see the current
+provisional fit when available; its opacity can be adjusted without approving
+landmarks, closing the Issue, or creating a reviewed processing artifact. The
+left task bar contains separately collapsible AI review findings, map
+suggestions and reviewer pins. Local review images remain in the browser session.
 
 When a verified AI revision is loaded, **AI draft preview** can show its
 proposed overlay, points and QA in the same workspace. **Your working points**

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GroundControlPoint, MapCoordinate, ModernMapView } from "../domain/types";
@@ -54,6 +55,8 @@ interface ModernMapPaneProps {
   onSelectPoint?: (id: string) => void;
   onMovePoint?: (id: string, location: MapCoordinate) => void;
   toolbarContent?: ReactNode;
+  /** Optional taskbar destination for the existing suggestion list. */
+  suggestionListTarget?: HTMLElement | null;
   allowMapPick?: boolean;
   suggestionPins?: SuggestionPin[];
   aiFindings?: RevisionFinding[];
@@ -91,6 +94,19 @@ const noSuggestionPins: SuggestionPin[] = [];
 const noAiFindings: RevisionFinding[] = [];
 const noReviewerFindings: ReviewerFinding[] = [];
 
+export interface SavedMapCamera {
+  mapId: string;
+  center: [number, number];
+  zoom: number;
+  bearing: number;
+  pitch: number;
+}
+
+/** Preserve the user's viewport across view switches, but not across maps. */
+export function cameraForMap(camera: SavedMapCamera | undefined, mapId: string | undefined) {
+  return mapId && camera?.mapId === mapId ? camera : undefined;
+}
+
 export function ModernMapPane({
   controlPoints,
   mapId,
@@ -116,6 +132,7 @@ export function ModernMapPane({
   onSelectPoint,
   onMovePoint,
   toolbarContent,
+  suggestionListTarget,
   allowMapPick = true,
   suggestionPins = noSuggestionPins,
   aiFindings = noAiFindings,
@@ -135,6 +152,7 @@ export function ModernMapPane({
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const savedCameraRef = useRef<SavedMapCamera | undefined>(undefined);
   const placeSearchSequenceRef = useRef(0);
   const captureRoadsRef = useRef<(() => void) | undefined>(undefined);
   const pruneRoadCaptureFingerprintsRef = useRef<
@@ -341,10 +359,13 @@ export function ModernMapPane({
     let disposed = false;
     let cancelOverlayLoad: (() => void) | undefined;
 
+    const savedCamera = cameraForMap(savedCameraRef.current, mapId);
     const map = new maplibregl.Map({
       container: containerRef.current,
-      center: [initialView?.longitude ?? 0, initialView?.latitude ?? 20],
-      zoom: initialView?.zoom ?? 1.5,
+      center: savedCamera?.center ?? [initialView?.longitude ?? 0, initialView?.latitude ?? 20],
+      zoom: savedCamera?.zoom ?? initialView?.zoom ?? 1.5,
+      bearing: savedCamera?.bearing ?? 0,
+      pitch: savedCamera?.pitch ?? 0,
       style: referenceBasemap.style,
       canvasContextAttributes: { preserveDrawingBuffer: showOverlay }
     });
@@ -400,6 +421,7 @@ export function ModernMapPane({
           getPoints: () => pointsRef.current,
           getVectors: () => residualVectorsRef.current,
           getSelectedId: () => selectedComparisonIdRef.current,
+          onSelect: (id) => onSelectPointRef.current?.(id),
           onDrop: (id, side, location, transform) =>
             comparisonPointDropRef.current?.(id, side, location, transform)
         })
@@ -569,15 +591,15 @@ export function ModernMapPane({
         const selected = residualVectorsRef.current.find(
           (item) => item.id === selectedComparisonIdRef.current
         );
-        if (selected) {
+        if (!savedCamera && selected) {
           map.jumpTo({ center: selected.observed });
-        } else if (historicBounds) {
+        } else if (!savedCamera && historicBounds) {
           map.fitBounds(historicBounds, { padding: 16, maxZoom: 18, duration: 0 });
         }
         const focus = findingFocusRef.current;
         const transform = historicTransformRef.current;
         const pixel = focus ? findingHistoricPixel(focus.finding, pointsRef.current) : undefined;
-        if (pixel && transform) {
+        if (!savedCamera && pixel && transform) {
           const location = fromWebMercator(applyAffineTransform(transform, pixel));
           if (Number.isFinite(location.longitude) && Number.isFinite(location.latitude))
             map.jumpTo({ center: [location.longitude, location.latitude] });
@@ -613,13 +635,14 @@ export function ModernMapPane({
             const latestCoordinates = overlayCornersRef.current ?? coordinates;
             const longitudes = latestCoordinates.map(([longitude]) => longitude);
             const latitudes = latestCoordinates.map(([, latitude]) => latitude);
-            map.fitBounds(
-              [
-                [Math.min(...longitudes), Math.min(...latitudes)],
-                [Math.max(...longitudes), Math.max(...latitudes)]
-              ],
-              { padding: 16, maxZoom: 18, duration: 0 }
-            );
+            if (!savedCamera)
+              map.fitBounds(
+                [
+                  [Math.min(...longitudes), Math.min(...latitudes)],
+                  [Math.max(...longitudes), Math.max(...latitudes)]
+                ],
+                { padding: 16, maxZoom: 18, duration: 0 }
+              );
           },
           () => {
             if (!disposed)
@@ -657,6 +680,16 @@ export function ModernMapPane({
     });
 
     return () => {
+      if (mapId) {
+        const center = map.getCenter();
+        savedCameraRef.current = {
+          mapId,
+          center: [center.lng, center.lat],
+          zoom: map.getZoom(),
+          bearing: map.getBearing(),
+          pitch: map.getPitch()
+        };
+      }
       disposed = true;
       captureRoadsRef.current = undefined;
       pruneRoadCaptureFingerprintsRef.current = undefined;
@@ -675,6 +708,7 @@ export function ModernMapPane({
     };
   }, [
     historicImageUrl,
+    mapId,
     initialView?.latitude,
     initialView?.longitude,
     initialView?.zoom,
@@ -785,6 +819,102 @@ export function ModernMapPane({
   const editorTop = editorPoint
     ? Math.max(0, Math.min(editorPoint.y + 14, stageHeight - Math.min(stageHeight, 220)))
     : 0;
+
+  const suggestionList = (
+    <aside className="overlay-suggestion-sidebar" aria-label="Map suggestions">
+      {suggestionPins.length > 0 ? (
+        <>
+          {suggestionListTarget === undefined ? <h3>Map suggestions</h3> : null}
+          <ol className="overlay-suggestion-list" aria-label="Saved suggestions">
+            {suggestionPins.map((pin, index) => (
+              <li key={pin.id} className="suggestion-sidebar-entry">
+                <button
+                  type="button"
+                  className="overlay-suggestion-item"
+                  disabled={!suggestionEditingEnabled || Boolean(editingSuggestion)}
+                  onClick={() => {
+                    const location = historicTransform
+                      ? fromWebMercator(applyAffineTransform(historicTransform, pin.historicPixel))
+                      : undefined;
+                    if (
+                      location &&
+                      Number.isFinite(location.longitude) &&
+                      Number.isFinite(location.latitude)
+                    ) {
+                      mapRef.current?.jumpTo({
+                        center: [location.longitude, location.latitude]
+                      });
+                    }
+                    onEditingSuggestionChange?.({ ...pin });
+                  }}
+                >
+                  <span className="overlay-suggestion-number" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <span>
+                    <strong>Suggestion {index + 1}</strong>
+                    <span className="overlay-suggestion-comment">{pin.comment}</span>
+                  </span>
+                </button>
+                {suggestionPins.length > 1 ? (
+                  <div className="suggestion-link-controls">
+                    <select
+                      aria-label={`Connect suggestion ${index + 1} to another suggestion`}
+                      value=""
+                      disabled={
+                        !suggestionEditingEnabled ||
+                        Boolean(editingSuggestion) ||
+                        !onSetSuggestionLink ||
+                        suggestionPins.every(
+                          (other) => other.id === pin.id || pin.linkedPinIds?.includes(other.id)
+                        )
+                      }
+                      onChange={(event) => {
+                        if (event.currentTarget.value)
+                          onSetSuggestionLink?.(pin.id, event.currentTarget.value, true);
+                      }}
+                    >
+                      <option value="">Connect to…</option>
+                      {suggestionPins.map((other, otherIndex) =>
+                        other.id !== pin.id && !pin.linkedPinIds?.includes(other.id) ? (
+                          <option key={other.id} value={other.id}>
+                            Suggestion {otherIndex + 1}
+                          </option>
+                        ) : null
+                      )}
+                    </select>
+                    {(pin.linkedPinIds ?? []).map((linkedId) => {
+                      const linkedIndex = suggestionPins.findIndex((item) => item.id === linkedId);
+                      if (linkedIndex < 0) return null;
+                      return (
+                        <div className="suggestion-link-entry" key={linkedId}>
+                          <span>Connected to {linkedIndex + 1}</span>
+                          <button
+                            type="button"
+                            aria-label={`Disconnect suggestion ${index + 1} from suggestion ${linkedIndex + 1}`}
+                            disabled={
+                              !suggestionEditingEnabled ||
+                              Boolean(editingSuggestion) ||
+                              !onSetSuggestionLink
+                            }
+                            onClick={() => onSetSuggestionLink?.(pin.id, linkedId, false)}
+                          >
+                            Unlink
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : (
+        <p className="panel-note">No map suggestions yet.</p>
+      )}
+    </aside>
+  );
 
   return (
     <section className="map-pane modern-pane" aria-label="Modern reference map">
@@ -1048,105 +1178,18 @@ export function ModernMapPane({
           </>
         ) : null}
       </div>
-      <div className={showOverlay && suggestionPins.length > 0 ? "overlay-map-layout" : undefined}>
-        {showOverlay && suggestionPins.length > 0 ? (
-          <aside className="overlay-suggestion-sidebar" aria-label="Map suggestions">
-            {suggestionPins.length > 0 ? (
-              <>
-                <h3>Map suggestions</h3>
-                <ol className="overlay-suggestion-list" aria-label="Saved suggestions">
-                  {suggestionPins.map((pin, index) => (
-                    <li key={pin.id} className="suggestion-sidebar-entry">
-                      <button
-                        type="button"
-                        className="overlay-suggestion-item"
-                        disabled={!suggestionEditingEnabled || Boolean(editingSuggestion)}
-                        onClick={() => {
-                          const location = historicTransform
-                            ? fromWebMercator(
-                                applyAffineTransform(historicTransform, pin.historicPixel)
-                              )
-                            : undefined;
-                          if (
-                            location &&
-                            Number.isFinite(location.longitude) &&
-                            Number.isFinite(location.latitude)
-                          ) {
-                            mapRef.current?.jumpTo({
-                              center: [location.longitude, location.latitude]
-                            });
-                          }
-                          onEditingSuggestionChange?.({ ...pin });
-                        }}
-                      >
-                        <span className="overlay-suggestion-number" aria-hidden="true">
-                          {index + 1}
-                        </span>
-                        <span>
-                          <strong>Suggestion {index + 1}</strong>
-                          <span className="overlay-suggestion-comment">{pin.comment}</span>
-                        </span>
-                      </button>
-                      {suggestionPins.length > 1 ? (
-                        <div className="suggestion-link-controls">
-                          <select
-                            aria-label={`Connect suggestion ${index + 1} to another suggestion`}
-                            value=""
-                            disabled={
-                              !suggestionEditingEnabled ||
-                              Boolean(editingSuggestion) ||
-                              !onSetSuggestionLink ||
-                              suggestionPins.every(
-                                (other) =>
-                                  other.id === pin.id || pin.linkedPinIds?.includes(other.id)
-                              )
-                            }
-                            onChange={(event) => {
-                              if (event.currentTarget.value)
-                                onSetSuggestionLink?.(pin.id, event.currentTarget.value, true);
-                            }}
-                          >
-                            <option value="">Connect to…</option>
-                            {suggestionPins.map((other, otherIndex) =>
-                              other.id !== pin.id && !pin.linkedPinIds?.includes(other.id) ? (
-                                <option key={other.id} value={other.id}>
-                                  Suggestion {otherIndex + 1}
-                                </option>
-                              ) : null
-                            )}
-                          </select>
-                          {(pin.linkedPinIds ?? []).map((linkedId) => {
-                            const linkedIndex = suggestionPins.findIndex(
-                              (item) => item.id === linkedId
-                            );
-                            if (linkedIndex < 0) return null;
-                            return (
-                              <div className="suggestion-link-entry" key={linkedId}>
-                                <span>Connected to {linkedIndex + 1}</span>
-                                <button
-                                  type="button"
-                                  aria-label={`Disconnect suggestion ${index + 1} from suggestion ${linkedIndex + 1}`}
-                                  disabled={
-                                    !suggestionEditingEnabled ||
-                                    Boolean(editingSuggestion) ||
-                                    !onSetSuggestionLink
-                                  }
-                                  onClick={() => onSetSuggestionLink?.(pin.id, linkedId, false)}
-                                >
-                                  Unlink
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : null}
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : null}
-          </aside>
-        ) : null}
+      <div
+        className={
+          showOverlay && suggestionPins.length > 0 && suggestionListTarget === undefined
+            ? "overlay-map-layout"
+            : undefined
+        }
+      >
+        {suggestionListTarget
+          ? createPortal(suggestionList, suggestionListTarget)
+          : suggestionListTarget === undefined && showOverlay && suggestionPins.length > 0
+            ? suggestionList
+            : null}
         <div
           className="modern-map-stage"
           ref={stageRef}
@@ -1357,6 +1400,7 @@ interface ComparisonDragOptions {
   getPoints: () => GroundControlPoint[];
   getVectors: () => ResidualVector[];
   getSelectedId: () => string | undefined;
+  onSelect?: (id: string) => void;
   onDrop: (
     id: string,
     side: "historic" | "modern",
@@ -1421,6 +1465,8 @@ export function installComparisonDrag(options: ComparisonDragOptions): {
       options.getSide() === completed.preferenceAtStart
     ) {
       options.onDrop(completed.id, completed.side, locationAt(event), completed.transformAtStart);
+    } else if (event && !completed.moved && options.isEnabled()) {
+      options.onSelect?.(completed.id);
     }
   }
 

@@ -160,4 +160,29 @@ describe("AI review findings", () => {
     expect(html).toContain("2, 3");
     expect(html).not.toContain("Check <alignment>");
   });
+
+  it("can render reviewer notes separately from the AI findings list", () => {
+    const html = renderToStaticMarkup(
+      createElement(AiReviewFindings, {
+        showAiFindings: false,
+        findings: [{ id: "ai", text: "Check the crossing", target: { kind: "map" } }],
+        reviewerFindings: [
+          {
+            id: "source-reviewer-pin:1",
+            origin: "reviewer",
+            reviewerPinNumber: 1,
+            text: "Check alignment",
+            target: { kind: "pixel", historicPixel: { x: 20, y: 30 } }
+          }
+        ],
+        controlPoints: demoProject.controlPoints,
+        transformAvailable: true,
+        onSelect: () => {}
+      })
+    );
+    expect(html).not.toContain('aria-label="AI review findings"');
+    expect(html).not.toContain("Check the crossing");
+    expect(html).toContain('aria-label="Reviewer pins"');
+    expect(html).toContain("Check alignment");
+  });
 });

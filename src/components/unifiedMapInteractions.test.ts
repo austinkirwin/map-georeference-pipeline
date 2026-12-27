@@ -1,9 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
 import type maplibregl from "maplibre-gl";
-import { modernMapClickAction, syncHistoricOverlayCoordinates } from "./ModernMapPane";
+import {
+  cameraForMap,
+  modernMapClickAction,
+  syncHistoricOverlayCoordinates
+} from "./ModernMapPane";
 import type { HistoricOverlayCorners } from "../lib/historicOverlay";
 
 describe("combined map interactions", () => {
+  it("restores the saved map viewport only when the map identity matches", () => {
+    const camera = {
+      mapId: "map-one",
+      center: [-85.6, 42.9] as [number, number],
+      zoom: 13,
+      bearing: 15,
+      pitch: 20
+    };
+    expect(cameraForMap(camera, "map-one")).toEqual(camera);
+    expect(cameraForMap(camera, "map-two")).toBeUndefined();
+    expect(cameraForMap(camera, undefined)).toBeUndefined();
+    expect(cameraForMap(undefined, "map-one")).toBeUndefined();
+  });
   it("prioritizes an explicitly pending point over suggestion placement", () => {
     const state = {
       comparisonMode: true,

@@ -125,6 +125,7 @@ function setup(
     residualProjectedMeters: 0
   }));
   const onDrop = vi.fn();
+  const onSelect = vi.fn();
   const state = { side: options.side ?? "modern", enabled: true };
   const installer = installComparisonDrag({
     map: map as unknown as maplibregl.Map,
@@ -134,6 +135,7 @@ function setup(
     getPoints: () => points,
     getVectors: () => vectors,
     getSelectedId: () => "selected",
+    onSelect,
     onDrop
   });
   return {
@@ -144,6 +146,7 @@ function setup(
     map,
     transform,
     onDrop,
+    onSelect,
     installer,
     observedSource,
     predictedSource,
@@ -154,6 +157,14 @@ function setup(
 afterEach(() => vi.unstubAllGlobals());
 
 describe("comparison point dragging", () => {
+  it("selects a point on click without changing its coordinates", () => {
+    const { canvas, onDrop, onSelect, installer } = setup();
+    canvas.dispatch("pointerdown", pointer(1, 2));
+    canvas.dispatch("pointerup", pointer(1, 2));
+    expect(onSelect).toHaveBeenCalledWith("selected");
+    expect(onDrop).not.toHaveBeenCalled();
+    installer.dispose();
+  });
   it("moves the selected overlapping modern endpoint only after a real drag", () => {
     const { canvas, dragPan, map, transform, onDrop, installer, observedSource } = setup();
     canvas.dispatch("pointerdown", pointer(1, 2));
