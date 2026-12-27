@@ -264,8 +264,8 @@ Use **Side-by-side** to place or move corresponding points on the historic and
 modern maps. Switch to **Overlay** in the same workspace to see the current
 provisional fit when available; its opacity can be adjusted without approving
 landmarks, closing the Issue, or creating a reviewed processing artifact. The
-left task bar contains separately collapsible AI review findings, map
-suggestions and reviewer pins. Local review images remain in the browser session.
+map toolbar contains separately collapsible AI review findings, map suggestions
+and reviewer pins. Local review images remain in the browser session.
 
 When a verified AI revision is loaded, **AI draft preview** can show its
 proposed overlay, points and QA in the same workspace. **Your working points**
@@ -278,8 +278,8 @@ Select **Pin** on the overlay, then click a location within
 the historic scan and write a comment. For keyboard placement, use the map's
 keyboard controls to move its center to the desired location, then focus
 **Pin** and press Shift+Enter.
-Saved pins and their comments appear in the sidebar, while numbered markers
-remain on the map. Select a sidebar entry or a map marker to edit or delete
+Saved pins and their comments appear in the map's **Map suggestions** dropdown,
+while numbered markers remain on the map. Select a dropdown entry or a map marker to edit or delete
 its note. Use **Connect to…** beside a saved suggestion to link it to another;
 both entries show the connection and a line joins the pins on the overlay.
 Use **Unlink** to remove the connection. Links are included in the submitted
@@ -296,8 +296,8 @@ not prove the image is unchanged.
 The picker can load a structured AI review from the original Issue. It also
 supports older follow-up Issues and a source Issue with exactly one linked
 follow-up in the same repository. It checks the map, source submission and
-image before showing **AI review findings** beside the map. The source submission's
-reviewer pins appear below the AI findings, with orange markers; AI findings
+image before showing **AI review findings** in the map toolbar. The source submission's
+reviewer pins appear in their own dropdown, with orange markers; AI findings
 use purple markers. These source snapshots are not restored as editable overlay pins.
 If current points differ from the review, markers stay at
 the reviewed draft's historic image positions and do not change the current

@@ -115,6 +115,9 @@ export default function App() {
   const [editingSuggestion, setEditingSuggestion] = useState<SuggestionPin>();
   const [workspaceView, setWorkspaceView] = useState<"side-by-side" | "overlay">("overlay");
   const [suggestionListTarget, setSuggestionListTarget] = useState<HTMLElement | null>(null);
+  const aiFindingMenuRef = useRef<HTMLDetailsElement>(null);
+  const mapSuggestionMenuRef = useRef<HTMLDetailsElement>(null);
+  const reviewerPinMenuRef = useRef<HTMLDetailsElement>(null);
   const [candidatePreview, setCandidatePreview] = useState<ManualRevisionCandidate>();
   const [showCandidate, setShowCandidate] = useState(false);
   const [candidateImage, setCandidateImage] = useState<{
@@ -847,6 +850,116 @@ export default function App() {
     setFindingFocus(undefined);
   }
 
+  const closeReviewMenus = () => {
+    for (const menu of [
+      aiFindingMenuRef.current,
+      mapSuggestionMenuRef.current,
+      reviewerPinMenuRef.current
+    ]) {
+      if (menu) menu.open = false;
+    }
+  };
+
+  const mapOverlayToolbar = (
+    <>
+      <div className="workspace-view-switch" role="group" aria-label="Map viewing mode">
+        <button
+          type="button"
+          aria-pressed={workspaceView === "side-by-side"}
+          disabled={Boolean(editingSuggestion)}
+          onClick={() => setWorkspaceView("side-by-side")}
+        >
+          Side-by-side
+        </button>
+        <button
+          type="button"
+          aria-pressed={workspaceView === "overlay"}
+          onClick={() => setWorkspaceView("overlay")}
+        >
+          Overlay
+        </button>
+      </div>
+      <div
+        className="workspace-map-review-dropdowns"
+        aria-label="Map review tools"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          const openMenu = [
+            aiFindingMenuRef.current,
+            mapSuggestionMenuRef.current,
+            reviewerPinMenuRef.current
+          ].find((menu) => menu?.open);
+          if (!openMenu) return;
+          event.preventDefault();
+          event.stopPropagation();
+          closeReviewMenus();
+          openMenu.querySelector("summary")?.focus();
+        }}
+      >
+        <details
+          className="workspace-taskbar-section"
+          name="workspace-map-review"
+          ref={aiFindingMenuRef}
+        >
+          <summary>AI review findings</summary>
+          <AiReviewFindings
+            findings={aiFindings}
+            completedFindingIds={completedFindingIds}
+            onToggleFinding={setFindingCompleted}
+            onClearCompleted={clearFindingProgress}
+            progressPersistence={findingProgress.persistent ? "persistent" : "session"}
+            reviewerFindings={reviewerFindings}
+            reviewerWarning={reviewerWarning}
+            draftWarning={draftWarning}
+            controlPoints={visiblePoints}
+            transformAvailable={Boolean(visibleAnalysis.transform)}
+            selectedId={comparisonFindingFocus?.finding.id}
+            onSelect={(finding) => {
+              closeReviewMenus();
+              setWorkspaceView("overlay");
+              selectAiFinding(finding);
+            }}
+            showReviewerFindings={false}
+          />
+        </details>
+        <details
+          className="workspace-taskbar-section"
+          name="workspace-map-review"
+          ref={mapSuggestionMenuRef}
+        >
+          <summary>Map suggestions</summary>
+          <div ref={setSuggestionListTarget} />
+        </details>
+        <details
+          className="workspace-taskbar-section"
+          name="workspace-map-review"
+          ref={reviewerPinMenuRef}
+        >
+          <summary>Reviewer pins</summary>
+          <AiReviewFindings
+            findings={aiFindings}
+            completedFindingIds={completedFindingIds}
+            onToggleFinding={setFindingCompleted}
+            onClearCompleted={clearFindingProgress}
+            progressPersistence={findingProgress.persistent ? "persistent" : "session"}
+            reviewerFindings={reviewerFindings}
+            reviewerWarning={reviewerWarning}
+            draftWarning={draftWarning}
+            controlPoints={visiblePoints}
+            transformAvailable={Boolean(visibleAnalysis.transform)}
+            selectedId={comparisonFindingFocus?.finding.id}
+            onSelect={(finding) => {
+              closeReviewMenus();
+              setWorkspaceView("overlay");
+              selectAiFinding(finding);
+            }}
+            showAiFindings={false}
+          />
+        </details>
+      </div>
+    </>
+  );
+
   return (
     <main className="app-shell">
       <header className="app-header">
@@ -986,90 +1099,7 @@ export default function App() {
         ) : null}
 
         <section className="review-workbench comparison-workbench" aria-label="Unified map editor">
-          <aside className="workspace-taskbar" aria-label="Review task bar">
-            <details className="workspace-taskbar-section" open>
-              <summary>AI review findings</summary>
-              <AiReviewFindings
-                findings={aiFindings}
-                completedFindingIds={completedFindingIds}
-                onToggleFinding={setFindingCompleted}
-                onClearCompleted={clearFindingProgress}
-                progressPersistence={findingProgress.persistent ? "persistent" : "session"}
-                reviewerFindings={reviewerFindings}
-                reviewerWarning={reviewerWarning}
-                draftWarning={draftWarning}
-                controlPoints={visiblePoints}
-                transformAvailable={Boolean(visibleAnalysis.transform)}
-                selectedId={comparisonFindingFocus?.finding.id}
-                onSelect={(finding) => {
-                  setWorkspaceView("overlay");
-                  selectAiFinding(finding);
-                }}
-                showReviewerFindings={false}
-              />
-            </details>
-            <details className="workspace-taskbar-section">
-              <summary>Map suggestions</summary>
-              <div ref={setSuggestionListTarget} />
-            </details>
-            <details className="workspace-taskbar-section">
-              <summary>Reviewer pins</summary>
-              <AiReviewFindings
-                findings={aiFindings}
-                completedFindingIds={completedFindingIds}
-                onToggleFinding={setFindingCompleted}
-                onClearCompleted={clearFindingProgress}
-                progressPersistence={findingProgress.persistent ? "persistent" : "session"}
-                reviewerFindings={reviewerFindings}
-                reviewerWarning={reviewerWarning}
-                draftWarning={draftWarning}
-                controlPoints={visiblePoints}
-                transformAvailable={Boolean(visibleAnalysis.transform)}
-                selectedId={comparisonFindingFocus?.finding.id}
-                onSelect={(finding) => {
-                  setWorkspaceView("overlay");
-                  selectAiFinding(finding);
-                }}
-                showAiFindings={false}
-              />
-            </details>
-            <QaPanel analysis={visibleAnalysis} />
-            <PointDataDialog>
-              <PointDataDownload
-                project={displayProject}
-                roadCandidateCaptures={roadCandidateCaptures}
-                suggestionPins={suggestionPins}
-                hasPendingSuggestion={Boolean(editingSuggestion)}
-                controlPoints={controlPoints}
-                analysis={analysis}
-                issueNumber={activeIssueNumber}
-                localReviewActive={localReviewActive}
-                disabled={
-                  candidateVisible || mapLoadState === "loading" || mapLoadState === "error"
-                }
-                hasPendingPoint={Boolean(pendingHistoricPoint)}
-                isMovePending={Boolean(movingPoint)}
-              />
-            </PointDataDialog>
-          </aside>
           <div className="unified-map-column">
-            <div className="workspace-view-switch" role="group" aria-label="Map viewing mode">
-              <button
-                type="button"
-                aria-pressed={workspaceView === "side-by-side"}
-                disabled={Boolean(editingSuggestion)}
-                onClick={() => setWorkspaceView("side-by-side")}
-              >
-                Side-by-side
-              </button>
-              <button
-                type="button"
-                aria-pressed={workspaceView === "overlay"}
-                onClick={() => setWorkspaceView("overlay")}
-              >
-                Overlay
-              </button>
-            </div>
             <section
               className="panel unified-overlay-controls"
               aria-label="Historic overlay controls"
@@ -1140,13 +1170,17 @@ export default function App() {
                 findingFocus={comparisonFindingFocus}
                 onSelectAiFinding={selectAiFinding}
                 mapId={activeProject.id}
+                mapOverlayToolbar={mapOverlayToolbar}
                 roadCaptureContext={roadCaptureContext}
                 onRoadCandidateCapture={candidateVisible ? undefined : handleRoadCandidateCapture}
                 suggestionPins={suggestionPins}
                 suggestionListTarget={suggestionListTarget}
                 editingSuggestion={editingSuggestion}
                 onEditingSuggestionChange={(pin) => {
-                  if (pin) setWorkspaceView("overlay");
+                  if (pin) {
+                    closeReviewMenus();
+                    setWorkspaceView("overlay");
+                  }
                   setEditingSuggestion(pin);
                 }}
                 suggestionEditingEnabled={
@@ -1266,6 +1300,26 @@ export default function App() {
                 onCancelMove={cancelPointMove}
               />
             ) : null}
+            <div className="workspace-review-actions">
+              <QaPanel analysis={visibleAnalysis} />
+              <PointDataDialog>
+                <PointDataDownload
+                  project={displayProject}
+                  roadCandidateCaptures={roadCandidateCaptures}
+                  suggestionPins={suggestionPins}
+                  hasPendingSuggestion={Boolean(editingSuggestion)}
+                  controlPoints={controlPoints}
+                  analysis={analysis}
+                  issueNumber={activeIssueNumber}
+                  localReviewActive={localReviewActive}
+                  disabled={
+                    candidateVisible || mapLoadState === "loading" || mapLoadState === "error"
+                  }
+                  hasPendingPoint={Boolean(pendingHistoricPoint)}
+                  isMovePending={Boolean(movingPoint)}
+                />
+              </PointDataDialog>
+            </div>
           </div>
         </section>
       </section>

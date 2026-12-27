@@ -22,6 +22,28 @@ const props = {
 };
 
 describe("overlay suggestion sidebar", () => {
+  it("keeps map toolbar controls available in both overlay and side-by-side modes", () => {
+    const mapOverlayToolbar = createElement(
+      "span",
+      { "data-testid": "map-view-controls" },
+      "Views"
+    );
+    for (const showOverlay of [true, false]) {
+      const html = renderToStaticMarkup(
+        createElement(ModernMapPane, { ...props, showOverlay, mapOverlayToolbar })
+      );
+      const stage = html.indexOf('class="modern-map-stage"');
+      const toolbar = html.indexOf('class="overlay-pin-toolbar"', stage);
+      const views = html.indexOf('data-testid="map-view-controls"', toolbar);
+      const footer = html.indexOf('class="pane-footer"', stage);
+      expect(stage).toBeGreaterThanOrEqual(0);
+      expect(toolbar).toBeGreaterThan(stage);
+      expect(views).toBeGreaterThan(toolbar);
+      expect(footer).toBeGreaterThan(views);
+      expect(html.includes('aria-label="Place suggestion pins"')).toBe(showOverlay);
+    }
+  });
+
   it("shows reciprocal connections and separate accessible controls to connect or unlink", () => {
     const pins = [
       { ...props.suggestionPins[0], linkedPinIds: ["two"] },

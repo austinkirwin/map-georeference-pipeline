@@ -3,6 +3,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
+/** Inspect a rendered div and its descendants without relying on a browser DOM. */
+function divContents(html: string, className: string): string {
+  const start = html.indexOf(`<div class="${className}"`);
+  if (start < 0) throw new Error(`Missing ${className} element.`);
+  const tags = /<\/?div(?:\s[^>]*)?>/g;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let match = tags.exec(html); match; match = tags.exec(html)) {
+    depth += match[0].startsWith("</") ? -1 : 1;
+    if (depth === 0) return html.slice(start, tags.lastIndex);
+  }
+  throw new Error(`Unclosed ${className} element.`);
+}
+
 describe("unified map review workspace", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -19,10 +33,14 @@ describe("unified map review workspace", () => {
     expect(html).toMatch(/<button\b[^>]*aria-pressed="true"[^>]*>Overlay<\/button>/);
     expect(html).toMatch(/class="workspace-historic-pane"[^>]*\bhidden/);
     expect(html).toContain('id="overlay-opacity"');
-    expect(html).toContain('aria-label="Review task bar"');
-    expect(html).toContain("<summary>AI review findings</summary>");
-    expect(html).toContain("<summary>Map suggestions</summary>");
-    expect(html).toContain("<summary>Reviewer pins</summary>");
+    const mapStage = divContents(html, "modern-map-stage");
+    const mapToolbar = divContents(mapStage, "overlay-pin-toolbar");
+    expect(mapToolbar).toContain('aria-label="Place suggestion pins"');
+    expect(mapToolbar).toContain('aria-label="Map viewing mode"');
+    expect(mapToolbar).toContain("<summary>AI review findings</summary>");
+    expect(mapToolbar).toContain("<summary>Map suggestions</summary>");
+    expect(mapToolbar).toContain("<summary>Reviewer pins</summary>");
+    expect(html).not.toContain('aria-label="Review task bar"');
     expect(html).toContain("Transform review");
     expect(html).toContain("Submit");
     expect(html).not.toContain("Fit and check residuals");

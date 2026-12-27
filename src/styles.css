@@ -897,7 +897,11 @@ h2 {
   position: absolute;
   top: 0.55rem;
   left: 0.55rem;
-  z-index: 3;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.35rem;
   max-width: calc(100% - 4rem);
 }
 
@@ -1766,42 +1770,61 @@ td small {
   }
 }
 
-/* One map workspace, with review lists alongside whichever view is active. */
+/* Review controls sit above the map; opened lists leave the rest usable. */
 .comparison-workbench {
-  grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.workspace-taskbar {
-  position: sticky;
-  top: 1rem;
-  display: grid;
-  align-content: start;
-  gap: 0.65rem;
-  min-width: 0;
-  max-height: calc(100vh - 2rem);
-  overflow-y: auto;
+.workspace-map-review-dropdowns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
 .workspace-taskbar-section {
   min-width: 0;
-  border: 1px solid #c4ceca;
-  border-radius: 0.5rem;
+  border: 1px solid #a7bab5;
+  border-radius: 0.35rem;
   background: #fff;
+  box-shadow: 0 1px 5px #0003;
 }
 
 .workspace-taskbar-section > summary {
-  padding: 0.8rem;
+  min-height: 2rem;
+  padding: 0.3rem 0.55rem;
   color: #173535;
-  font-weight: 800;
+  font-size: 0.85rem;
+  font-weight: 700;
   cursor: pointer;
+}
+
+.workspace-taskbar-section > :not(summary) {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  width: min(22rem, 100%);
+  max-height: min(35vh, 18rem);
+  overflow-y: auto;
+  border: 1px solid #a7bab5;
+  border-radius: 0.4rem;
+  padding: 0.75rem;
+  background: #fff;
+  box-shadow: 0 0.35rem 1rem #0003;
 }
 
 .workspace-taskbar-section .panel,
 .workspace-taskbar-section .overlay-suggestion-sidebar {
-  padding: 0 0.7rem 0.7rem;
+  padding: 0.7rem;
   border: 0;
   box-shadow: none;
   background: transparent;
+}
+
+.workspace-taskbar-section > .panel {
+  padding: 0.7rem;
+  border: 1px solid #a7bab5;
+  background: #fff;
+  box-shadow: 0 0.35rem 1rem #0003;
 }
 
 .workspace-taskbar-section .ai-review-findings > h2,
@@ -1811,7 +1834,8 @@ td small {
 
 .workspace-taskbar-section .ai-findings-list,
 .workspace-taskbar-section .overlay-suggestion-list {
-  max-height: 45vh;
+  max-height: none;
+  overflow: visible;
 }
 
 .workspace-view-switch,
@@ -1823,12 +1847,15 @@ td small {
 }
 
 .workspace-view-switch button {
+  min-height: 2rem;
   border: 1px solid #9caead;
   border-radius: 0.35rem;
-  padding: 0.5rem 0.8rem;
+  padding: 0.3rem 0.55rem;
   background: #fff;
   color: #315a55;
+  font-size: 0.85rem;
   font-weight: 700;
+  box-shadow: 0 1px 5px #0003;
 }
 
 .workspace-view-switch button[aria-pressed="true"] {
@@ -1863,6 +1890,17 @@ td small {
 
 .workspace-maps.is-side-by-side .workspace-historic-pane {
   order: -1;
+}
+
+.workspace-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.workspace-review-actions > .qa-panel {
+  width: min(100%, 42rem);
 }
 
 .workspace-historic-pane[hidden],
@@ -1901,12 +1939,6 @@ td small {
   .comparison-workbench,
   .workspace-maps.is-side-by-side {
     grid-template-columns: 1fr;
-  }
-
-  .workspace-taskbar {
-    position: static;
-    max-height: none;
-    overflow: visible;
   }
 
   .workspace-maps.is-overlay .modern-map-stage {

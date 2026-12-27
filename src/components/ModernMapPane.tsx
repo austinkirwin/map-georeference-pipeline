@@ -55,6 +55,8 @@ interface ModernMapPaneProps {
   onSelectPoint?: (id: string) => void;
   onMovePoint?: (id: string, location: MapCoordinate) => void;
   toolbarContent?: ReactNode;
+  /** Controls owned by the surrounding workspace, displayed over the map. */
+  mapOverlayToolbar?: ReactNode;
   /** Optional taskbar destination for the existing suggestion list. */
   suggestionListTarget?: HTMLElement | null;
   allowMapPick?: boolean;
@@ -132,6 +134,7 @@ export function ModernMapPane({
   onSelectPoint,
   onMovePoint,
   toolbarContent,
+  mapOverlayToolbar,
   suggestionListTarget,
   allowMapPick = true,
   suggestionPins = noSuggestionPins,
@@ -1200,40 +1203,43 @@ export function ModernMapPane({
             className={showOverlay && placingSuggestion ? "suggestion-placement-active" : undefined}
             style={{ position: "absolute", inset: 0 }}
           />
-          {showOverlay ? (
+          {showOverlay || mapOverlayToolbar ? (
             <div className="overlay-pin-toolbar">
-              <button
-                type="button"
-                className="overlay-pin-toggle"
-                aria-label="Place suggestion pins"
-                aria-pressed={placingSuggestion}
-                aria-keyshortcuts="Shift+Enter"
-                title="Toggle pin placement, then click the historic map. Press Shift+Enter to pin the map center."
-                disabled={
-                  !suggestionEditingEnabled ||
-                  !historicTransform ||
-                  !overlayReady ||
-                  (comparisonMode && allowMapPick) ||
-                  Boolean(editingSuggestion)
-                }
-                onClick={() => {
-                  setSuggestionMessage("");
-                  setPlacingSuggestion((value) => !value);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" || !event.shiftKey) return;
-                  event.preventDefault();
-                  const center = mapRef.current?.getCenter().wrap();
-                  if (center)
-                    startSuggestion({
-                      longitude: center.lng,
-                      latitude: center.lat,
-                      crs: "EPSG:4326"
-                    });
-                }}
-              >
-                Pin
-              </button>
+              {showOverlay ? (
+                <button
+                  type="button"
+                  className="overlay-pin-toggle"
+                  aria-label="Place suggestion pins"
+                  aria-pressed={placingSuggestion}
+                  aria-keyshortcuts="Shift+Enter"
+                  title="Toggle pin placement, then click the historic map. Press Shift+Enter to pin the map center."
+                  disabled={
+                    !suggestionEditingEnabled ||
+                    !historicTransform ||
+                    !overlayReady ||
+                    (comparisonMode && allowMapPick) ||
+                    Boolean(editingSuggestion)
+                  }
+                  onClick={() => {
+                    setSuggestionMessage("");
+                    setPlacingSuggestion((value) => !value);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || !event.shiftKey) return;
+                    event.preventDefault();
+                    const center = mapRef.current?.getCenter().wrap();
+                    if (center)
+                      startSuggestion({
+                        longitude: center.lng,
+                        latitude: center.lat,
+                        crs: "EPSG:4326"
+                      });
+                  }}
+                >
+                  Pin
+                </button>
+              ) : null}
+              {mapOverlayToolbar}
               {suggestionMessage ? (
                 <p className="overlay-pin-message" role="status">
                   {suggestionMessage}
