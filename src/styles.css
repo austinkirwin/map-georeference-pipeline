@@ -1870,8 +1870,26 @@ td small {
   display: none;
 }
 
+.workspace-maps.is-overlay .modern-map-toolbar-spacer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  padding: 0.35rem 1rem 0.6rem;
+}
+
+.workspace-maps.is-overlay .modern-location-control,
+.workspace-maps.is-overlay .historic-extent-button,
+.workspace-maps.is-overlay .modern-map-toolbar-spacer > .panel-note {
+  margin: 0;
+}
+
+.workspace-maps.is-overlay .modern-location-control[open] {
+  flex: 1 1 100%;
+}
+
 .workspace-maps.is-overlay .modern-map-stage {
-  height: max(30rem, 72vh);
+  height: max(32rem, 80vh);
   aspect-ratio: auto !important;
 }
 
