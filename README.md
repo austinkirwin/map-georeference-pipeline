@@ -81,14 +81,20 @@ appropriate checks explicitly where supported.
    Pages Action deploys the picker.
    For an externally hosted or restricted map, create a Map intake Issue
    manually instead; this route does not add the image to the repository.
-2. Select **Open Review Page** in the Issue, or open the Pages site and choose **Open
-   local review copy** for an authorized browser-only image. For a local copy,
-   enter the same map ID as the Issue. If Pages is still deploying, wait and
-   reload it.
-3. Place matching landmarks on the historic and modern maps. Choose fit and
-   independent check roles, then select **Done — review overlay**. Inspect the
-   provisional overlay, residuals, and coverage; return to **Side-by-side
-   edit** to make corrections. Add suggestion pins in overlay review.
+2. Ask Codex to make the first attempt. An operator finds the queued Issue,
+   supplies the authorized historic image and appropriate modern evidence, and
+   starts Codex manually. Codex identifies defensible landmark pairs, keeps
+   independent checks separate, calculates a provisional fit and publishes a
+   structured initial draft to the same Issue. If evidence is insufficient,
+   it reports what is missing instead of inventing a fit. See the
+   [manual review guide](docs/manual-codex-review.md).
+3. Select **Open Review Page** in the Issue. The unified workspace previews the
+   latest AI draft as an overlay when its image and source match. Inspect its
+   proposed landmarks, fit/check results and uncertainty, then explicitly apply
+   the points as an unapproved draft if appropriate. Adjust points or place
+   suggestion pins on the overlay to explain what needs attention. A local
+   authorized review copy can also be opened in the Page using the Issue's
+   map ID.
 4. Select **Submit** to open the review options. In **Prepare a review round**, enter the Issue number and round. Select
    **Download review submission JSON** if you want a local copy. While the
    Issue is open, select **Submit review to Issue** with a repository-scoped
@@ -97,23 +103,23 @@ appropriate checks explicitly where supported.
    green confirmation appears once both updates are confirmed. It posts no
    comment and does not upload the image. Point coordinates and
    suggestions in an Issue are visible to its audience; check them before
-   submitting. If the image checksum is unavailable, the picker reports it;
+   submitting. Optionally select **Ask AI to suggest its own landmark pairs**
+   to request an alternative set for the manually initiated review. The AI
+   draft may include a provisional transform; a person must inspect and explicitly
+   apply any replacement points. If the image checksum is unavailable, the picker reports it;
    revision import requires a verified matching checksum. Submitting another
    round replaces the previous review section; extract or retain the exact
    earlier submission first if it is needed later.
-5. Keep the Issue open for the next same-Issue draft; a human can reopen it if
-   it was closed. When a review is wanted, ask Codex to inspect the Issue or use the read-only queue to find
-   labeled Issues. Codex needs the review data, an authorized historic image,
-   and the modern reference or other evidence for a visual review. Use the exact
-   submission saved in the Issue for revision import: a separately downloaded
-   submission can have different bytes and a different checksum. The map image
-   must be shared separately. Submitting or closing an Issue does not send
+5. Keep the Issue open and ask Codex to review the submitted suggestions. Codex
+   uses the exact current Issue submission, authorized historic image and modern
+   evidence to investigate the requested changes, revise the fit where supported,
+   and report remaining questions. Submitting or closing an Issue does not send
    files to a chat or start Codex.
-6. Codex can prepare proposed point changes and notes for human review and
+6. Codex prepares proposed point changes and notes for human review and
    update the original Issue with a numbered AI draft. The Issue stores the
    latest findings, exact source submission and revision, but not the historic
-   image or an automatically displayed overlay. Publishing another AI draft
-   replaces the previous AI draft in the Issue description.
+   image. The Page can preview a verified draft as an overlay. Publishing
+   another AI draft replaces the previous AI draft in the Issue description.
 7. Open the original Issue's picker link, or reload the Page if it is already
    open. The picker tries to load and preview the latest structured review
    automatically. Public Issues need no token; private
@@ -134,15 +140,15 @@ human-reviewed intake PR / default branch
         ->
 GitHub Action creates a map Issue
         ->
-GitHub Pages landmark picker
+operator starts Codex for the first provisional fit
         ->
-reviewer saves the draft in an open Issue and marks it for review
+Codex publishes an initial draft to the same Issue
         ->
-operator starts Codex and supplies the authorized review files
+human inspects the overlay and submits suggestions through Pages
         ->
-human inspects the numbered AI draft on the same Issue
+operator starts Codex for a revised same-Issue draft
         ->
-separately prepared reviewed manifest and later processing
+repeat human review and Codex revisions as needed
 ```
 
 ### Find a review for Codex
@@ -180,7 +186,7 @@ colors match between the historic map, modern map and comparison list.
 Temporarily excluding a point does not renumber the others. A point being
 moved is highlighted until its position is updated or the move is canceled.
 
-Use **Compare points** after fitting to inspect each enabled pair. It shows the
+Use the point comparison panel after fitting to inspect each enabled pair. It shows the
 historic point's predicted location, the selected modern location and their
 connecting residual; select a point from the list to inspect it. Residual
 lengths use EPSG:3857 projected metres, not measured ground distances. An
@@ -217,7 +223,7 @@ panned, or rotated. The original image's top-left pixel is the origin.
 Keyboard users can focus the scan in **Move** mode and pan with the
 arrow keys; hold Shift for a larger move.
 
-To correct an existing pair in the side-by-side editor, select or drag its
+To correct an existing pair in the workspace, select or drag its
 numbered marker on either map. Its counterpart is highlighted on the other
 map. A selected historic marker can also be nudged with the arrow keys; hold
 Shift for a larger move. The controls below the maps appear when a marker is
@@ -230,8 +236,7 @@ changing its position.
 
 Choose the next point's fit or independent-check role in the historic-map
 toolbar. The Kentwood review copy includes a
-precomputed, AI-assisted list of possible landmarks to the left of the maps
-(above them on smaller screens) from a visual scan; those
+precomputed, AI-assisted list of possible landmarks above the maps from a visual scan; those
 suggestions and their modern counterparts require human verification and are
 not added as control points. Other maps are not automatically scanned.
 
@@ -254,18 +259,28 @@ matches. A configured raster or unsupported basemap does not provide these
 candidates. Coordinates and nearby road names are shared with the Issue's
 audience when the review is submitted.
 
-The **Done — review overlay** button uses the current fit to display a draft
-overlay in the browser. It does not approve landmarks, close the Issue, or
-create a reviewed processing artifact. Local review images remain in the
-browser session.
+The unified workspace displays the current provisional overlay automatically
+when a usable fit is available. Its opacity can be adjusted without approving
+landmarks, closing the Issue, or creating a reviewed processing artifact. Local
+review images remain in the browser session.
 
-In **Overlay review**, select **Pin** on the map, then click a location within
+When a verified AI revision is loaded, **AI draft preview** can show its
+proposed overlay, points and QA in the same workspace. **Your working points**
+switches back to the current alignment. The preview is read-only: explicitly
+apply an eligible draft before editing its points. If the current points differ
+from the submitted review, the draft remains view-only until the mismatch is
+resolved. Stale reviews are flagged and are not selected automatically.
+
+Select **Pin** on the overlay, then click a location within
 the historic scan and write a comment. For keyboard placement, use the map's
 keyboard controls to move its center to the desired location, then focus
 **Pin** and press Shift+Enter.
 Saved pins and their comments appear in the sidebar, while numbered markers
 remain on the map. Select a sidebar entry or a map marker to edit or delete
-its note. Save or cancel an open note before sharing. The pin is tied to the
+its note. Use **Connect to…** beside a saved suggestion to link it to another;
+both entries show the connection and a line joins the pins on the overlay.
+Use **Unlink** to remove the connection. Links are included in the submitted
+review data; deleting a pin removes its connections. Save or cancel an open note before sharing. The pin is tied to the
 original historic image using the current provisional fit. Recheck its position
 after changing the fit. A note can contain
 up to 2,000 characters, and a map can have up to 100 pins. When browser storage
@@ -277,21 +292,26 @@ not prove the image is unchanged.
 
 The picker can load a structured AI review from the original Issue. It also
 supports older follow-up Issues and a source Issue with exactly one linked
-follow-up in the same repository. It checks
-the map, source submission and image before showing **AI review findings** in
-**Compare points**. The source submission's reviewer pins appear in their own
-section below the AI findings, with orange markers; AI findings use purple
-markers. These source snapshots are not restored as editable overlay pins.
+follow-up in the same repository. It checks the map, source submission and
+image before showing **AI review findings** beside the map. The source submission's
+reviewer pins appear below the AI findings, with orange markers; AI findings
+use purple markers. These source snapshots are not restored as editable overlay pins.
 If current points differ from the review, markers stay at
 the reviewed draft's historic image positions and do not change the current
 points. If the points match an unchanged review, point markers follow the
 current point. Finding text describes the imported review and can become stale
-after edits. Map-wide findings have no marker. Selecting a located finding
-centers the map on it. Findings are unapproved and last for the Page
-session; the picker attempts to reload the review on a new visit. The revision must contain
+after edits. Map-wide findings have no marker. Selecting
+a located finding centers the map on it. Findings are unapproved and last for
+the Page session; the picker attempts to reload the review on a new visit. The revision must contain
 structured findings; ordinary prose is not automatically converted to pins.
 
-In overlay review, **Download overlay PNG** saves the currently visible map,
+Use the checkbox beside an AI finding to mark it complete. These marks are
+specific to the map, Issue and AI revision; a later revision starts unchecked.
+For repository maps they are saved in the current browser when storage is
+available. Marks for local review images last only for the current session.
+They are not sent to GitHub or other reviewers and do not approve a landmark.
+
+**Download overlay PNG** saves the currently visible map,
 including the historic overlay, point markers and reference-map attribution.
 Pan, zoom and adjust the display before downloading. The PNG is a visual review
 image, not a georeferenced raster or an editable point record; precise

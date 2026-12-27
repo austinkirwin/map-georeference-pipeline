@@ -65,10 +65,11 @@ export function buildReviewIssueBody(
     (point) =>
       `- ${safeText(point.label)} (${point.role}, ${point.enabled ? "enabled" : "disabled"}): pixel (${point.historicPixel.x}, ${point.historicPixel.y}); longitude/latitude (${point.modernLocation.longitude}, ${point.modernLocation.latitude})`
   );
-  const pins = submission.suggestionPins.map(
-    (pin, index) =>
-      `- Pin ${index + 1}, pixel (${pin.historicPixel.x}, ${pin.historicPixel.y}): ${safeText(pin.comment)}`
-  );
+  const pinNumbers = new Map(submission.suggestionPins.map((pin, index) => [pin.id, index + 1]));
+  const pins = submission.suggestionPins.map((pin, index) => {
+    const linked = (pin.linkedPinIds ?? []).map((id) => `Pin ${pinNumbers.get(id)}`).join(", ");
+    return `- Pin ${index + 1}, pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${linked ? `; linked to ${linked}` : ""}: ${safeText(pin.comment)}`;
+  });
   const reference = submission.referenceContext;
   const captured = reference?.points.filter((point) => point.status === "available") ?? [];
   const referenceLines = reference
@@ -103,6 +104,12 @@ export function buildReviewIssueBody(
     SECTION_START,
     `**Draft review round ${submission.round}** — human verification required.`,
     "",
+    ...(submission.requestAiControlPoints === true
+      ? [
+          "**AI control point request:** Suggest candidate landmark pairs for human review, keeping fit and independent check points separate.",
+          ""
+        ]
+      : []),
     "**Point pairs**",
     ...points,
     "",

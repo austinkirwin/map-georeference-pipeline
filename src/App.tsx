@@ -2,7 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { HistoricMapPane, type HistoricMapInteractionMode } from "./components/HistoricMapPane";
 import { AiReviewFindings } from "./components/AiReviewFindings";
 import { LandmarkSuggestions } from "./components/LandmarkSuggestions";
-import { ManualRevisionImport, type ManualRevisionApply } from "./components/ManualRevisionImport";
+import {
+  ManualRevisionImport,
+  type ManualRevisionApply,
+  type ManualRevisionCandidate
+} from "./components/ManualRevisionImport";
 import { ModernMapPane } from "./components/ModernMapPane";
 import { PointComparisonPanel } from "./components/PointComparisonPanel";
 import { PointDataDownload } from "./components/PointDataDownload";
@@ -26,13 +30,23 @@ import { historicOverlayCorners } from "./lib/historicOverlay";
 import { resolveComparisonPointDrop } from "./lib/comparisonPointDrop";
 import { moveControlPoint } from "./lib/controlPointMoves";
 import { calculateResidualVectors } from "./lib/residualVectors";
-import { validateSuggestionPins, type SuggestionPin } from "./lib/suggestionPins";
+import {
+  removeSuggestionPin,
+  setSuggestionPinLink,
+  validateSuggestionPins,
+  type SuggestionPin
+} from "./lib/suggestionPins";
 import { revisionContextMatches, type ManualRevisionContext } from "./lib/manualRevisionImport";
 import type { HistoricOverlayStyle } from "./lib/overlayTransparency";
 import type { RoadCandidateCapture } from "./lib/roadCandidateCapture";
 import type { RevisionFinding } from "./lib/reviewRevision";
 import type { ReviewerFinding } from "./lib/reviewerFindings";
 import { pruneRoadCaptureState, storeRoadCapture } from "./lib/roadCaptureState";
+import {
+  findingAcknowledgementKey,
+  hydrateFindingProgress,
+  writeFindingAcknowledgements
+} from "./lib/findingAcknowledgements";
 import {
   getIssueContext,
   localMapIdFromFileName,
@@ -42,11 +56,18 @@ import {
   projectFromMapIntake
 } from "./lib/mapIntake";
 
-type WorkspaceMode = "edit" | "review" | "comparison";
 type PointMove = { id: string; side: "historic" | "modern" };
+
+function availableReviewStorage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export default function App() {
   const initialIssueContext = useMemo(() => getIssueContext(window.location.search), []);
-  const [mode, setMode] = useState<WorkspaceMode>("edit");
   const [activeProject, setActiveProject] = useState<GeoreferenceProject>(demoProject);
   const [requestedMapId, setRequestedMapId] = useState(initialIssueContext.mapId);
   const [mapLoadRevision, setMapLoadRevision] = useState(0);
@@ -77,17 +98,30 @@ export default function App() {
   }>({ context: "", captures: [] });
   const [aiFindingState, setAiFindingState] = useState<{
     context: string;
+    revisionSha256: string;
     findings: RevisionFinding[];
     reviewerFindings: ReviewerFinding[];
     reviewerWarning?: string;
     draftWarning?: string;
   }>();
+  const [findingProgress, setFindingProgress] = useState<{
+    scope: string;
+    completed: string[];
+    persistent: boolean;
+  }>({ scope: "", completed: [], persistent: false });
   const [findingFocus, setFindingFocus] = useState<{
     context: string;
     finding: RevisionFinding;
     sequence: number;
   }>();
   const [editingSuggestion, setEditingSuggestion] = useState<SuggestionPin>();
+  const [historicScanOpen, setHistoricScanOpen] = useState(true);
+  const [candidatePreview, setCandidatePreview] = useState<ManualRevisionCandidate>();
+  const [showCandidate, setShowCandidate] = useState(false);
+  const [candidateImage, setCandidateImage] = useState<{
+    candidate: ManualRevisionCandidate;
+    url: string;
+  }>();
   const [hydratedSuggestionKey, setHydratedSuggestionKey] = useState("");
   const [comparisonDragSide, setComparisonDragSide] = useState<PointMove["side"]>("modern");
   const [nextPointRole, setNextPointRole] = useState<ControlPointRole>("fit");
@@ -107,6 +141,13 @@ export default function App() {
     },
     [pinnedImage]
   );
+  // The proposed overlay uses the exact image bytes verified by the importer.
+  useEffect(() => {
+    if (!candidatePreview) return;
+    const url = URL.createObjectURL(candidatePreview.image);
+    setCandidateImage({ candidate: candidatePreview, url });
+    return () => URL.revokeObjectURL(url);
+  }, [candidatePreview]);
   const displayProject = useMemo(() => {
     if (
       !pinnedImage ||
@@ -156,6 +197,46 @@ export default function App() {
     aiFindingState?.context === roadCaptureContext ? aiFindingState.reviewerWarning : undefined;
   const draftWarning =
     aiFindingState?.context === roadCaptureContext ? aiFindingState.draftWarning : undefined;
+  const progressKey =
+    aiFindingState?.context === roadCaptureContext
+      ? findingAcknowledgementKey(
+          import.meta.env.VITE_GITHUB_REPOSITORY ?? "",
+          activeProject.id,
+          activeIssueNumber,
+          aiFindingState.revisionSha256
+        )
+      : "";
+  // A locally selected image has no durable repository identity. Its
+  // checkmarks stay in memory for this session, scoped to its object URL.
+  const progressScope = localReviewActive
+    ? JSON.stringify([progressKey, activeProject.historicMap.rawImageUrl])
+    : progressKey;
+  const canPersistProgress = Boolean(progressKey && activeIssueNumber && !localReviewActive);
+  useLayoutEffect(() => {
+    const storage = canPersistProgress ? availableReviewStorage() : undefined;
+    setFindingProgress((previous) =>
+      hydrateFindingProgress(previous, progressScope, progressKey, storage)
+    );
+  }, [canPersistProgress, progressKey, progressScope]);
+  const completedFindingIds =
+    findingProgress.scope === progressScope ? findingProgress.completed : [];
+  function setFindingCompleted(findingId: string, completed: boolean) {
+    if (!progressKey || findingProgress.scope !== progressScope) return;
+    const next = completed
+      ? [...new Set([...findingProgress.completed, findingId])]
+      : findingProgress.completed.filter((id) => id !== findingId);
+    const saved = canPersistProgress
+      ? writeFindingAcknowledgements(availableReviewStorage(), progressKey, next)
+      : false;
+    setFindingProgress({ scope: progressScope, completed: next, persistent: saved });
+  }
+  function clearFindingProgress() {
+    if (!progressKey || findingProgress.scope !== progressScope) return;
+    const saved = canPersistProgress
+      ? writeFindingAcknowledgements(availableReviewStorage(), progressKey, [])
+      : false;
+    setFindingProgress({ scope: progressScope, completed: [], persistent: saved });
+  }
   const comparisonFindingFocus =
     findingFocus?.context === roadCaptureContext &&
     [...aiFindings, ...reviewerFindings].some((finding) => finding.id === findingFocus.finding.id)
@@ -277,7 +358,9 @@ export default function App() {
     setMovingPoint(undefined);
     setSelectedEditId(undefined);
     setSelectedComparisonId(undefined);
-    setMode("edit");
+    setHistoricScanOpen(true);
+    setShowCandidate(false);
+    setCandidatePreview(undefined);
   }, [activeProject, localReviewActive]);
 
   const suggestionKey = suggestionStorageKey(activeProject, activeIssueNumber);
@@ -342,19 +425,46 @@ export default function App() {
       ),
     [activeProject.historicMap.heightPx, activeProject.historicMap.widthPx, controlPoints]
   );
+  const candidateIsCurrent = Boolean(
+    candidatePreview &&
+    mapLoadState === "ready" &&
+    revisionContextMatches(candidatePreview, revisionContextNow.context)
+  );
+  const candidateVisible = Boolean(
+    showCandidate &&
+    candidateIsCurrent &&
+    candidateImage?.candidate === candidatePreview &&
+    !editingSuggestion &&
+    !movingPoint &&
+    !pendingHistoricPoint
+  );
+  const visiblePoints =
+    candidateVisible && candidatePreview ? candidatePreview.candidatePoints : controlPoints;
+  const visibleAnalysis =
+    candidateVisible && candidatePreview ? candidatePreview.analysis : analysis;
+  useEffect(() => {
+    if (candidatePreview && !candidateIsCurrent) {
+      setShowCandidate(false);
+      setCandidatePreview(undefined);
+    }
+  }, [candidatePreview, candidateIsCurrent]);
   const overlayCorners = useMemo(
     () =>
       historicOverlayCorners(
-        analysis.transform,
+        visibleAnalysis.transform,
         activeProject.historicMap.widthPx,
         activeProject.historicMap.heightPx
       ),
-    [analysis.transform, activeProject.historicMap.widthPx, activeProject.historicMap.heightPx]
+    [
+      visibleAnalysis.transform,
+      activeProject.historicMap.widthPx,
+      activeProject.historicMap.heightPx
+    ]
   );
   const canReviewOverlay = overlayCorners !== undefined;
   const residualResult = useMemo(
-    () => calculateResidualVectors(analysis.transform, controlPoints),
-    [analysis.transform, controlPoints]
+    () => calculateResidualVectors(visibleAnalysis.transform, visiblePoints),
+    [visibleAnalysis.transform, visiblePoints]
   );
   const isDemoProject = activeProject.id === demoProject.id;
   const historicViewportAspectRatio =
@@ -362,11 +472,13 @@ export default function App() {
   const comparisonDragDisabledReason =
     mapLoadState === "loading" || mapLoadState === "error"
       ? "Open a map successfully before dragging points."
-      : movingPoint || pendingHistoricPoint
-        ? "Finish or cancel the current point edit before dragging in this view."
-        : !analysis.transform
-          ? "Add at least three usable fit points before dragging in this view."
-          : undefined;
+      : candidateVisible
+        ? "Apply the AI draft or return to your working points before editing."
+        : editingSuggestion || movingPoint || pendingHistoricPoint
+          ? "Finish or cancel the current point edit before dragging in this view."
+          : !analysis.transform
+            ? "Add at least three usable fit points before dragging in this view."
+            : undefined;
 
   useEffect(() => {
     if (hydratedProjectId === activeProject.id && !localReviewActive) {
@@ -375,6 +487,10 @@ export default function App() {
   }, [activeProject.id, controlPoints, hydratedProjectId, localReviewActive]);
 
   function handleHistoricPick(point: HistoricPixel) {
+    if (editingSuggestion) {
+      setNotice("Save or cancel the current suggestion before placing a point.");
+      return;
+    }
     if (movingPoint) {
       if (movingPoint.side !== "historic") {
         setNotice("Click the modern map to move this point, or cancel the move.");
@@ -392,7 +508,6 @@ export default function App() {
       );
       return;
     }
-    setMode("edit");
     setPendingHistoricPoint(point);
     setNotice(
       "Historic pixel " +
@@ -419,6 +534,10 @@ export default function App() {
   }
 
   function startPointMove(id: string, side: PointMove["side"]) {
+    if (editingSuggestion) {
+      setNotice("Save or cancel the current suggestion before moving a point.");
+      return;
+    }
     if (mapLoadState === "loading" || mapLoadState === "error") {
       setNotice("Open a map successfully before moving a point.");
       return;
@@ -430,8 +549,8 @@ export default function App() {
     }
     setSelectedEditId(id);
     setMovingPoint({ id, side });
-    setMode("edit");
     if (side === "historic") {
+      setHistoricScanOpen(true);
       setHistoricInteractionMode("place");
     }
     setNotice(
@@ -509,7 +628,7 @@ export default function App() {
       transformAtStart,
       width: activeProject.historicMap.widthPx,
       height: activeProject.historicMap.heightPx,
-      blocked: mode !== "comparison" || Boolean(comparisonDragDisabledReason)
+      blocked: Boolean(comparisonDragDisabledReason)
     });
     if (!result.ok) {
       const explanation: Record<typeof result.reason, string> = {
@@ -533,33 +652,6 @@ export default function App() {
       side === "historic" && result.point.role === "fit"
         ? "Historic fit point updated. The fit recalculated, so its predicted position may move again. Recheck the landmark and source."
         : "Point position updated. Recheck the landmark and source; QA has been recalculated."
-    );
-  }
-
-  function handleDonePicking() {
-    if (mapLoadState === "loading" || mapLoadState === "error") {
-      setNotice("Open a map successfully before reviewing its overlay.");
-      return;
-    }
-    if (movingPoint) {
-      setNotice("Finish or cancel the point move before reviewing the overlay.");
-      return;
-    }
-    if (pendingHistoricPoint) {
-      setNotice(
-        "Complete the pending historic and modern landmark pair before reviewing the overlay."
-      );
-      return;
-    }
-    if (!canReviewOverlay) {
-      setNotice(
-        "A usable fit is needed for the overlay. Check that at least three enabled fit points are non-collinear and have valid modern locations."
-      );
-      return;
-    }
-    setMode("review");
-    setNotice(
-      "Opening the provisional overlay. Review fit and independent check residuals before approving the landmarks."
     );
   }
 
@@ -716,6 +808,7 @@ export default function App() {
     setControlPoints(value.candidatePoints);
     setAiFindingState({
       context: roadCaptureContext,
+      revisionSha256: value.revisionSha256,
       findings: value.findings,
       reviewerFindings: value.reviewerFindings,
       reviewerWarning: value.reviewerWarning,
@@ -724,13 +817,14 @@ export default function App() {
     setSelectedEditId(undefined);
     setSelectedComparisonId(undefined);
     setNotice(
-      "Applied proposed points as an unapproved draft. Review any AI findings in Compare points and recheck the landmarks and independent checks."
+      "Applied proposed points as an unapproved draft. Review the AI findings, landmarks, and independent checks."
     );
     return true;
   }
 
   function showMatchingFindings(
     value: ManualRevisionContext & {
+      revisionSha256: string;
       findings: RevisionFinding[];
       reviewerFindings: ReviewerFinding[];
       reviewerWarning?: string;
@@ -741,11 +835,19 @@ export default function App() {
     if (current.disabled || !revisionContextMatches(value, current.context)) return;
     setAiFindingState({
       context: current.roadCaptureContext,
+      revisionSha256: value.revisionSha256,
       findings: value.findings,
       reviewerFindings: value.reviewerFindings,
       reviewerWarning: value.reviewerWarning,
       draftWarning: value.draftWarning
     });
+  }
+
+  function clearVisibleReviewFindings(context: ManualRevisionContext) {
+    const current = revisionCurrent.current;
+    if (!revisionContextMatches(context, current.context)) return;
+    setAiFindingState(undefined);
+    setFindingFocus(undefined);
   }
 
   return (
@@ -758,39 +860,14 @@ export default function App() {
             Human-reviewed control points, provisional overlays, and evidence-aware zoning research.
           </p>
         </div>
-        <div className="header-actions">
-          <button
-            className={mode === "edit" ? "mode-button active" : "mode-button"}
-            onClick={() => setMode("edit")}
-            type="button"
-          >
-            Side-by-side edit
-          </button>
-          <button
-            className={mode === "comparison" ? "mode-button active" : "mode-button"}
-            onClick={() => setMode("comparison")}
-            type="button"
-          >
-            Compare points
-          </button>
-          <button
-            className={mode === "review" ? "mode-button active" : "mode-button"}
-            disabled={!canReviewOverlay}
-            onClick={handleDonePicking}
-            type="button"
-          >
-            Overlay review
-          </button>
-        </div>
       </header>
 
       <p className="notice" role="status">
         {notice}
       </p>
-      {editingSuggestion && mode !== "review" ? (
+      {editingSuggestion ? (
         <p className="notice" role="status">
-          You have an unsaved suggestion. Return to Overlay review and save or cancel it before
-          sharing.
+          You have an unsaved suggestion. Save or cancel it before sharing.
         </p>
       ) : null}
 
@@ -849,77 +926,218 @@ export default function App() {
           Boolean(pendingHistoricPoint || movingPoint || editingSuggestion)
         }
         onApply={applyManualRevision}
+        onClearFindings={clearVisibleReviewFindings}
+        onPreviewCandidate={(candidate) => {
+          setCandidatePreview(candidate);
+          setShowCandidate(
+            Boolean(
+              candidate &&
+              !candidate.draftWarning &&
+              (candidate.changedCount > 0 ||
+                controlPoints.length === 0 ||
+                !candidate.applicableToCurrentPoints)
+            )
+          );
+        }}
         onMatchingFindings={showMatchingFindings}
         onDraftFindings={showMatchingFindings}
       />
 
-      {mode === "edit" ? (
-        <section className="workbench" aria-label="Side-by-side georeferencing editor">
+      <section className="workbench" aria-label="Map review workspace">
+        {landmarkSuggestionsFor(activeProject.id).length ? (
+          <div className="edit-preliminary-suggestions">
+            <LandmarkSuggestions mapId={activeProject.id} />
+          </div>
+        ) : null}
+
+        {candidateIsCurrent && candidatePreview ? (
           <div
-            className={
-              landmarkSuggestionsFor(activeProject.id).length
-                ? "edit-workspace has-suggestions"
-                : "edit-workspace"
-            }
+            className="panel unified-draft-selector"
+            role="group"
+            aria-label="Displayed alignment"
           >
-            {landmarkSuggestionsFor(activeProject.id).length ? (
-              <aside aria-label="Preliminary landmark suggestions">
-                <LandmarkSuggestions mapId={activeProject.id} />
-              </aside>
+            <strong>Displayed alignment</strong>
+            <button
+              type="button"
+              aria-pressed={showCandidate}
+              disabled={Boolean(editingSuggestion || movingPoint || pendingHistoricPoint)}
+              onClick={() => setShowCandidate(true)}
+            >
+              AI draft preview
+            </button>
+            <button
+              type="button"
+              aria-pressed={!showCandidate}
+              disabled={Boolean(editingSuggestion || movingPoint || pendingHistoricPoint)}
+              onClick={() => setShowCandidate(false)}
+            >
+              Your working points
+            </button>
+            <p className="panel-note">
+              {candidateVisible
+                ? candidatePreview.applicableToCurrentPoints
+                  ? "This unapproved AI attempt is a read-only preview. Apply it above to edit its points."
+                  : "This unapproved AI attempt is a read-only preview. Your working points differ; restore the submitted points before applying."
+                : "Your working points are unchanged. Select AI draft preview to inspect the proposed alignment."}
+            </p>
+            {candidatePreview.draftWarning ? (
+              <p className="review-submit-feedback is-warning" role="status">
+                {candidatePreview.draftWarning}
+              </p>
             ) : null}
-            <div className="editor-main">
-              <div className="map-pair">
+          </div>
+        ) : null}
+
+        <section className="review-workbench comparison-workbench" aria-label="Unified map editor">
+          <div className="unified-map-column">
+            <section
+              className="panel unified-overlay-controls"
+              aria-label="Historic overlay controls"
+            >
+              <label htmlFor="overlay-style">Historic map display</label>
+              <select
+                id="overlay-style"
+                onChange={(event) => setOverlayStyle(event.target.value as HistoricOverlayStyle)}
+                value={overlayStyle}
+              >
+                <option value="ink">Transparent light background</option>
+                <option value="original">Original translucent scan</option>
+              </select>
+              <label htmlFor="overlay-opacity">Opacity: {Math.round(overlayOpacity * 100)}%</label>
+              <input
+                id="overlay-opacity"
+                max="1"
+                min="0"
+                onChange={(event) => setOverlayOpacity(Number(event.target.value))}
+                step="0.05"
+                type="range"
+                value={overlayOpacity}
+              />
+              <button
+                type="button"
+                className="text-button"
+                aria-expanded={historicScanOpen}
+                onClick={() => setHistoricScanOpen((open) => !open)}
+              >
+                {historicScanOpen ? "Hide historic scan" : "Show historic scan"}
+              </button>
+              {!canReviewOverlay ? (
+                <p className="overlay-unavailable" role="status">
+                  Add at least three enabled, non-collinear fit points to display the overlay.
+                </p>
+              ) : null}
+            </section>
+
+            <ModernMapPane
+              controlPoints={visiblePoints}
+              aiFindings={aiFindings}
+              reviewerFindings={reviewerFindings}
+              findingFocus={comparisonFindingFocus}
+              onSelectAiFinding={selectAiFinding}
+              mapId={activeProject.id}
+              roadCaptureContext={roadCaptureContext}
+              onRoadCandidateCapture={candidateVisible ? undefined : handleRoadCandidateCapture}
+              suggestionPins={suggestionPins}
+              editingSuggestion={editingSuggestion}
+              onEditingSuggestionChange={setEditingSuggestion}
+              suggestionEditingEnabled={
+                !candidateVisible &&
+                !pendingHistoricPoint &&
+                !movingPoint &&
+                mapLoadState !== "loading" &&
+                mapLoadState !== "error" &&
+                hydratedSuggestionKey === suggestionIdentity
+              }
+              onSaveSuggestion={(pin) =>
+                setSuggestionPins((pins) =>
+                  pins.some((item) => item.id === pin.id)
+                    ? pins.map((item) => (item.id === pin.id ? pin : item))
+                    : [...pins, pin]
+                )
+              }
+              onDeleteSuggestion={(id) =>
+                setSuggestionPins((pins) => removeSuggestionPin(pins, id))
+              }
+              onSetSuggestionLink={(firstId, secondId, linked) =>
+                setSuggestionPins((pins) =>
+                  pins.some((pin) => pin.id === firstId) && pins.some((pin) => pin.id === secondId)
+                    ? setSuggestionPinLink(pins, firstId, secondId, linked)
+                    : pins
+                )
+              }
+              historicHeight={activeProject.historicMap.heightPx}
+              historicImageUrl={
+                candidateVisible && candidateImage
+                  ? candidateImage.url
+                  : displayProject.historicMap.rawImageUrl
+              }
+              historicTransform={visibleAnalysis.transform}
+              historicWidth={activeProject.historicMap.widthPx}
+              initialView={activeProject.modernMapView}
+              onPick={handleModernPick}
+              overlayCorners={overlayCorners}
+              overlayOpacity={overlayOpacity}
+              overlayStyle={overlayStyle}
+              showOverlay={true}
+              viewportAspectRatio={historicViewportAspectRatio}
+              comparisonMode={true}
+              allowMapPick={Boolean(
+                (pendingHistoricPoint || movingPoint?.side === "modern") &&
+                !editingSuggestion &&
+                !candidateVisible
+              )}
+              pointDragEnabled={
+                !candidateVisible &&
+                !pendingHistoricPoint &&
+                !movingPoint &&
+                !editingSuggestion &&
+                mapLoadState !== "loading" &&
+                mapLoadState !== "error"
+              }
+              movingPointId={candidateVisible ? undefined : movingPoint?.id}
+              selectedPointId={candidateVisible ? undefined : selectedEditId}
+              onSelectPoint={setSelectedEditId}
+              onMovePoint={handleDirectModernMove}
+              comparisonDragSide={comparisonDragSide}
+              comparisonDragEnabled={!comparisonDragDisabledReason}
+              onComparisonPointDrop={handleComparisonPointDrop}
+              residualVectors={residualResult.vectors}
+              selectedComparisonId={candidateVisible ? undefined : selectedComparisonId}
+            />
+
+            {historicScanOpen ? (
+              <fieldset disabled={candidateVisible} className="unified-historic-scan">
                 <HistoricMapPane
                   key={suggestionIdentity}
-                  controlPoints={controlPoints}
-                  interactionMode={historicInteractionMode}
-                  map={displayProject.historicMap}
-                  movingPointId={movingPoint?.id}
-                  selectedPointId={selectedEditId}
+                  controlPoints={visiblePoints}
+                  interactionMode={candidateVisible ? "navigate" : historicInteractionMode}
+                  map={
+                    candidateVisible && candidateImage
+                      ? { ...displayProject.historicMap, rawImageUrl: candidateImage.url }
+                      : displayProject.historicMap
+                  }
+                  movingPointId={candidateVisible ? undefined : movingPoint?.id}
+                  selectedPointId={candidateVisible ? undefined : selectedEditId}
                   onSelectPoint={setSelectedEditId}
                   onMovePoint={handleDirectHistoricMove}
                   pointDragEnabled={
+                    !candidateVisible &&
                     !pendingHistoricPoint &&
                     !movingPoint &&
+                    !editingSuggestion &&
                     mapLoadState !== "loading" &&
                     mapLoadState !== "error"
                   }
                   nextPointRole={nextPointRole}
                   onClearPoints={resetCurrentProject}
                   onInteractionModeChange={setHistoricMapInteractionMode}
-                  onPick={handleHistoricPick}
+                  onPick={candidateVisible ? () => {} : handleHistoricPick}
                   onPointRoleChange={setNextPointRole}
                   pendingPoint={pendingHistoricPoint}
                 />
-                <ModernMapPane
-                  controlPoints={controlPoints}
-                  mapId={activeProject.id}
-                  roadCaptureContext={roadCaptureContext}
-                  onRoadCandidateCapture={handleRoadCandidateCapture}
-                  movingPointId={movingPoint?.id}
-                  selectedPointId={selectedEditId}
-                  onSelectPoint={setSelectedEditId}
-                  onMovePoint={handleDirectModernMove}
-                  pointDragEnabled={
-                    !pendingHistoricPoint &&
-                    !movingPoint &&
-                    mapLoadState !== "loading" &&
-                    mapLoadState !== "error"
-                  }
-                  toolbarContent={<QaPanel analysis={analysis} compact />}
-                  historicHeight={activeProject.historicMap.heightPx}
-                  historicImageUrl={displayProject.historicMap.rawImageUrl}
-                  historicTransform={analysis.transform}
-                  historicWidth={activeProject.historicMap.widthPx}
-                  initialView={activeProject.modernMapView}
-                  onPick={handleModernPick}
-                  overlayCorners={overlayCorners}
-                  overlayOpacity={overlayOpacity}
-                  overlayStyle={overlayStyle}
-                  showOverlay={false}
-                  viewportAspectRatio={historicViewportAspectRatio}
-                />
-              </div>
+              </fieldset>
+            ) : null}
+            {!candidateVisible ? (
               <SelectedPointControls
                 points={controlPoints}
                 selectedId={selectedEditId}
@@ -933,221 +1151,61 @@ export default function App() {
                 onMove={startPointMove}
                 onCancelMove={cancelPointMove}
               />
-              <PointDataDialog>
-                <PointDataDownload
-                  project={displayProject}
-                  roadCandidateCaptures={roadCandidateCaptures}
-                  suggestionPins={suggestionPins}
-                  hasPendingSuggestion={Boolean(editingSuggestion)}
-                  controlPoints={controlPoints}
-                  analysis={analysis}
-                  issueNumber={activeIssueNumber}
-                  localReviewActive={localReviewActive}
-                  disabled={mapLoadState === "loading" || mapLoadState === "error"}
-                  hasPendingPoint={Boolean(pendingHistoricPoint)}
-                  isMovePending={Boolean(movingPoint)}
-                />
-              </PointDataDialog>
-            </div>
+            ) : null}
           </div>
-          <div className="review-action">
-            <p>
-              When your landmark pairs look reasonable, select Done to inspect a provisional
-              overlay. Use at least three well-distributed, non-collinear fit points and separate
-              check points.
-            </p>
-            <button className="primary-button" onClick={handleDonePicking} type="button">
-              Done — review overlay
-            </button>
-          </div>
-        </section>
-      ) : mode === "comparison" ? (
-        <section
-          className="review-workbench comparison-workbench"
-          aria-label="Point comparison view"
-        >
-          <ModernMapPane
-            controlPoints={controlPoints}
-            aiFindings={aiFindings}
-            reviewerFindings={reviewerFindings}
-            findingFocus={comparisonFindingFocus}
-            onSelectAiFinding={selectAiFinding}
-            mapId={activeProject.id}
-            roadCaptureContext={roadCaptureContext}
-            onRoadCandidateCapture={handleRoadCandidateCapture}
-            historicHeight={activeProject.historicMap.heightPx}
-            historicImageUrl={displayProject.historicMap.rawImageUrl}
-            historicTransform={analysis.transform}
-            historicWidth={activeProject.historicMap.widthPx}
-            initialView={activeProject.modernMapView}
-            onPick={handleModernPick}
-            overlayCorners={overlayCorners}
-            overlayOpacity={overlayOpacity}
-            overlayStyle={overlayStyle}
-            showOverlay={false}
-            viewportAspectRatio={historicViewportAspectRatio}
-            comparisonMode={true}
-            allowMapPick={false}
-            comparisonDragSide={comparisonDragSide}
-            comparisonDragEnabled={!comparisonDragDisabledReason}
-            onComparisonPointDrop={handleComparisonPointDrop}
-            residualVectors={residualResult.vectors}
-            selectedComparisonId={selectedComparisonId}
-          />
+
           <aside className="review-sidebar" aria-label="Point comparison details">
-            <PointComparisonPanel
-              controlPoints={controlPoints}
-              result={residualResult}
-              hasTransform={Boolean(analysis.transform)}
-              selectedId={selectedComparisonId}
-              dragSide={comparisonDragSide}
-              dragDisabledReason={comparisonDragDisabledReason}
-              qualityAssurance={<QaPanel analysis={analysis} />}
-              onSelect={setSelectedComparisonId}
-              onMove={startPointMove}
-              onDragSideChange={setComparisonDragSide}
-            />
+            <fieldset disabled={candidateVisible} className="unified-comparison-controls">
+              <PointComparisonPanel
+                controlPoints={visiblePoints}
+                result={residualResult}
+                hasTransform={Boolean(visibleAnalysis.transform)}
+                selectedId={candidateVisible ? undefined : selectedComparisonId}
+                dragSide={comparisonDragSide}
+                dragDisabledReason={comparisonDragDisabledReason}
+                qualityAssurance={<QaPanel analysis={visibleAnalysis} />}
+                onSelect={setSelectedComparisonId}
+                onMove={startPointMove}
+                onDragSideChange={setComparisonDragSide}
+              />
+            </fieldset>
+            <PointDataDialog>
+              <PointDataDownload
+                project={displayProject}
+                roadCandidateCaptures={roadCandidateCaptures}
+                suggestionPins={suggestionPins}
+                hasPendingSuggestion={Boolean(editingSuggestion)}
+                controlPoints={controlPoints}
+                analysis={analysis}
+                issueNumber={activeIssueNumber}
+                localReviewActive={localReviewActive}
+                disabled={
+                  candidateVisible || mapLoadState === "loading" || mapLoadState === "error"
+                }
+                hasPendingPoint={Boolean(pendingHistoricPoint)}
+                isMovePending={Boolean(movingPoint)}
+              />
+            </PointDataDialog>
           </aside>
-          <aside
-            className="review-sidebar comparison-review-sidebar"
-            aria-label="AI findings and sharing"
-          >
+
+          <aside className="review-sidebar comparison-review-sidebar" aria-label="AI findings">
             <AiReviewFindings
               findings={aiFindings}
+              completedFindingIds={completedFindingIds}
+              onToggleFinding={setFindingCompleted}
+              onClearCompleted={clearFindingProgress}
+              progressPersistence={findingProgress.persistent ? "persistent" : "session"}
               reviewerFindings={reviewerFindings}
               reviewerWarning={reviewerWarning}
               draftWarning={draftWarning}
-              controlPoints={controlPoints}
-              transformAvailable={Boolean(analysis.transform)}
+              controlPoints={visiblePoints}
+              transformAvailable={Boolean(visibleAnalysis.transform)}
               selectedId={comparisonFindingFocus?.finding.id}
               onSelect={selectAiFinding}
             />
-            <PointDataDialog>
-              <PointDataDownload
-                project={displayProject}
-                roadCandidateCaptures={roadCandidateCaptures}
-                suggestionPins={suggestionPins}
-                hasPendingSuggestion={Boolean(editingSuggestion)}
-                controlPoints={controlPoints}
-                analysis={analysis}
-                issueNumber={activeIssueNumber}
-                localReviewActive={localReviewActive}
-                disabled={mapLoadState === "loading" || mapLoadState === "error"}
-                hasPendingPoint={Boolean(pendingHistoricPoint)}
-                isMovePending={Boolean(movingPoint)}
-              />
-            </PointDataDialog>
           </aside>
         </section>
-      ) : (
-        <section className="review-workbench" aria-label="Overlay review">
-          <ModernMapPane
-            controlPoints={controlPoints}
-            mapId={activeProject.id}
-            roadCaptureContext={roadCaptureContext}
-            onRoadCandidateCapture={handleRoadCandidateCapture}
-            allowMapPick={false}
-            suggestionPins={suggestionPins}
-            editingSuggestion={editingSuggestion}
-            onEditingSuggestionChange={setEditingSuggestion}
-            suggestionEditingEnabled={
-              mapLoadState !== "loading" &&
-              mapLoadState !== "error" &&
-              hydratedSuggestionKey === suggestionIdentity
-            }
-            onSaveSuggestion={(pin) =>
-              setSuggestionPins((pins) =>
-                pins.some((item) => item.id === pin.id)
-                  ? pins.map((item) => (item.id === pin.id ? pin : item))
-                  : [...pins, pin]
-              )
-            }
-            onDeleteSuggestion={(id) =>
-              setSuggestionPins((pins) => pins.filter((pin) => pin.id !== id))
-            }
-            historicHeight={activeProject.historicMap.heightPx}
-            historicImageUrl={displayProject.historicMap.rawImageUrl}
-            historicTransform={analysis.transform}
-            historicWidth={activeProject.historicMap.widthPx}
-            initialView={activeProject.modernMapView}
-            onPick={handleModernPick}
-            overlayCorners={overlayCorners}
-            overlayOpacity={overlayOpacity}
-            overlayStyle={overlayStyle}
-            showOverlay={true}
-            viewportAspectRatio={historicViewportAspectRatio}
-          />
-          <aside className="review-sidebar">
-            <section className="panel overlay-panel">
-              <p className="eyebrow">Provisional overlay</p>
-              <h2>Visual validation only</h2>
-              <label className="field-label" htmlFor="overlay-style">
-                Historic map display
-              </label>
-              <select
-                id="overlay-style"
-                onChange={(event) => setOverlayStyle(event.target.value as HistoricOverlayStyle)}
-                value={overlayStyle}
-              >
-                <option value="ink">Transparent light background</option>
-                <option value="original">Original translucent scan</option>
-              </select>
-              <p className="panel-note">
-                {overlayStyle === "ink"
-                  ? "Light areas, including pale colors, become transparent. Switch to the original scan to inspect all source details."
-                  : "The complete historic image is shown with adjustable transparency."}
-              </p>
-              <label className="field-label" htmlFor="overlay-opacity">
-                Historic layer opacity: {Math.round(overlayOpacity * 100)}%
-              </label>
-              <input
-                id="overlay-opacity"
-                max="1"
-                min="0"
-                onChange={(event) => setOverlayOpacity(Number(event.target.value))}
-                step="0.05"
-                type="range"
-                value={overlayOpacity}
-              />
-              <p className="panel-note">
-                {isDemoProject ? "Fictional demonstration. " : "Draft preview. "}Check the landmark
-                pairs, independent check residuals, and fit coverage before accepting the alignment.
-                Select Side-by-side edit to revise points. This does not approve points or close the
-                Issue.
-              </p>
-              {!canReviewOverlay ? (
-                <p className="overlay-unavailable" role="alert">
-                  No overlay is available for the current points. Enable or add at least three
-                  non-collinear fit points with valid modern locations.
-                </p>
-              ) : null}
-              <button
-                className="text-button edit-points-button"
-                onClick={() => setMode("edit")}
-                type="button"
-              >
-                Edit landmark pairs
-              </button>
-            </section>
-            <QaPanel analysis={analysis} />
-            <PointDataDialog>
-              <PointDataDownload
-                project={displayProject}
-                roadCandidateCaptures={roadCandidateCaptures}
-                suggestionPins={suggestionPins}
-                hasPendingSuggestion={Boolean(editingSuggestion)}
-                controlPoints={controlPoints}
-                analysis={analysis}
-                issueNumber={activeIssueNumber}
-                localReviewActive={localReviewActive}
-                disabled={mapLoadState === "loading" || mapLoadState === "error"}
-                hasPendingPoint={Boolean(pendingHistoricPoint)}
-                isMovePending={Boolean(movingPoint)}
-              />
-            </PointDataDialog>
-          </aside>
-        </section>
-      )}
+      </section>
 
       <section className="lower-panels edit-lower-panels">
         <ResearchFinding

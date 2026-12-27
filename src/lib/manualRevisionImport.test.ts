@@ -61,6 +61,63 @@ function fixture() {
 }
 
 describe("manual revision preview", () => {
+  it("previews an opted-in AI point set as a separate unapproved replacement", () => {
+    const { input, points, source, revision } = fixture();
+    const proposed = [
+      {
+        id: "ai-fit",
+        label: "Street crossing",
+        role: "fit",
+        historicPixel: { x: 50, y: 100 },
+        modernLocation: { longitude: -85.6, latitude: 42.9, crs: "EPSG:4326" },
+        aiNote: "Confirm the roads"
+      },
+      {
+        id: "ai-check",
+        label: "Independent bridge",
+        role: "check",
+        historicPixel: { x: 100, y: 200 },
+        modernLocation: { longitude: -85.5, latitude: 42.8, crs: "EPSG:4326" }
+      }
+    ];
+    const proposal = {
+      ...revision,
+      points: [],
+      proposedPointSet: { mode: "replace", points: proposed },
+      findings: [{ id: "finding", text: "Confirm", target: { kind: "point", pointId: "ai-fit" } }]
+    };
+    expect(() => previewManualRevision({ ...input, revision: proposal })).toThrow(/unrequested/);
+    const preview = previewManualRevision({
+      ...input,
+      source: { ...source, requestAiControlPoints: true },
+      revision: proposal
+    });
+    expect(preview.pointSetReplacesSource).toBe(true);
+    expect(preview.proposedPointCount).toBe(2);
+    expect(preview.baselinePoints).toEqual(points);
+    expect(input.currentPoints).toEqual(points);
+    expect(
+      preview.candidatePoints.map(({ id, role, confidence, kind, enabled }) => ({
+        id,
+        role,
+        confidence,
+        kind,
+        enabled
+      }))
+    ).toEqual([
+      { id: "ai-fit", role: "fit", confidence: "low", kind: "other", enabled: true },
+      { id: "ai-check", role: "check", confidence: "low", kind: "other", enabled: true }
+    ]);
+    expect(preview.candidatePoints[0]).not.toHaveProperty("reviewerNote");
+    expect(preview.notes).toEqual([{ id: "ai-fit", text: "Confirm the roads" }]);
+    expect(preview.analysis).toEqual(
+      analyzeGeoreference(
+        preview.candidatePoints,
+        demoProject.historicMap.widthPx,
+        demoProject.historicMap.heightPx
+      )
+    );
+  });
   it("rejects a preview after its image, dimensions, Issue, or points change", () => {
     const context = {
       projectId: "test-map",

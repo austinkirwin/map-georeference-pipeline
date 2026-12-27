@@ -58,6 +58,22 @@ describe("review submission handoff", () => {
     );
   });
 
+  it("records the optional AI control-point request only when explicitly selected", () => {
+    expect(buildReviewSubmission(input)).not.toHaveProperty("requestAiControlPoints");
+    expect(buildReviewSubmission({ ...input, requestAiControlPoints: false })).not.toHaveProperty(
+      "requestAiControlPoints"
+    );
+    expect(buildReviewSubmission({ ...input, requestAiControlPoints: true })).toMatchObject({
+      requestAiControlPoints: true
+    });
+    expect(() =>
+      buildReviewSubmission({
+        ...input,
+        requestAiControlPoints: "true" as unknown as boolean
+      })
+    ).toThrow("true or false");
+  });
+
   it("retains directed review suggestions as redacted plain text", () => {
     const result = buildReviewSubmission({
       ...input,

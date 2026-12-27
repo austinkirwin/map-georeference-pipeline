@@ -53,6 +53,22 @@ describe("Issue review section", () => {
     expect(updated.split(SECTION_START)).toHaveLength(2);
     expect(updated).toContain("Draft review round 2");
   });
+  it("makes the optional AI control-point request visible and preserves it in the exact JSON", () => {
+    const requested = { ...submission, requestAiControlPoints: true as const };
+    const body = buildReviewIssueBody("Human context", requested, token);
+    expect(body).toContain("**AI control point request:**");
+    expect(body).toContain("independent check points separate");
+    const encoded = body.split(JSON_START + "\n")[1].split("\n" + JSON_END)[0];
+    const decoded = JSON.parse(
+      new TextDecoder().decode(
+        Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
+      )
+    );
+    expect(decoded.requestAiControlPoints).toBe(true);
+    expect(buildReviewIssueBody("", submission, token)).not.toContain(
+      "**AI control point request:**"
+    );
+  });
   it("rejects malformed markers and recognizable credentials", () => {
     expect(() => buildReviewIssueBody(JSON_START, submission, token)).toThrow("malformed");
     expect(() =>

@@ -19,6 +19,7 @@ interface ReviewSubmissionInput {
   round: number;
   image: { kind: "repository-review-copy" | "local-review-copy"; sha256?: string };
   reviewerGuidance?: string;
+  requestAiControlPoints?: boolean;
   suggestionPins?: SuggestionPin[];
   roadCandidateCaptures?: RoadCandidateCapture[];
   createdAt?: string;
@@ -33,6 +34,7 @@ export function buildReviewSubmission({
   round,
   image,
   reviewerGuidance,
+  requestAiControlPoints,
   suggestionPins = [],
   roadCandidateCaptures,
   createdAt = new Date().toISOString()
@@ -57,6 +59,9 @@ export function buildReviewSubmission({
   ) {
     throw new Error(`Review suggestions must be at most ${MAX_REVIEW_GUIDANCE_LENGTH} characters.`);
   }
+  if (requestAiControlPoints !== undefined && typeof requestAiControlPoints !== "boolean") {
+    throw new Error("The AI control point request must be true or false.");
+  }
   const guidance = reviewerGuidance?.trim();
   const pointData = buildPointDataExport(project, points, analysis, createdAt, suggestionPins);
   const submission = {
@@ -68,6 +73,7 @@ export function buildReviewSubmission({
     round,
     createdAt,
     ...(guidance ? { reviewerGuidance: redactExportText(guidance) } : {}),
+    ...(requestAiControlPoints === true ? { requestAiControlPoints: true as const } : {}),
     suggestionPins: pointData.suggestionPins,
     image: {
       kind: image.kind,

@@ -5,6 +5,7 @@ import { validateSuggestionPins, type SuggestionPin } from "./suggestionPins";
 export interface ReviewerFinding extends RevisionFinding {
   origin: "reviewer";
   reviewerPinNumber: number;
+  linkedPinNumbers?: number[];
 }
 
 export interface SeparatedReviewerFindings {
@@ -26,7 +27,8 @@ function samePins(first: SuggestionPin[], second: SuggestionPin[]): boolean {
         pin.id === other.id &&
         pin.comment === other.comment &&
         pin.historicPixel.x === other.historicPixel.x &&
-        pin.historicPixel.y === other.historicPixel.y
+        pin.historicPixel.y === other.historicPixel.y &&
+        JSON.stringify(pin.linkedPinIds ?? []) === JSON.stringify(other.linkedPinIds ?? [])
       );
     })
   );
@@ -75,6 +77,7 @@ export function separateReviewerFindings(
 
   // UI-only IDs remain distinct from AI IDs, including malicious collisions.
   const occupied = new Set(findings.map((finding) => finding.id));
+  const pinNumbers = new Map(pins.map((pin, index) => [pin.id, index + 1]));
   const reviewerFindings = pins.map((pin, index): ReviewerFinding => {
     let id = `source-reviewer-pin:${pin.id}`;
     while (occupied.has(id)) id += "_";
@@ -84,7 +87,10 @@ export function separateReviewerFindings(
       origin: "reviewer",
       text: pin.comment,
       target: { kind: "pixel", historicPixel: { ...pin.historicPixel } },
-      reviewerPinNumber: index + 1
+      reviewerPinNumber: index + 1,
+      ...(pin.linkedPinIds?.length
+        ? { linkedPinNumbers: pin.linkedPinIds.map((id) => pinNumbers.get(id)!) }
+        : {})
     };
   });
   return { aiFindings, reviewerFindings };

@@ -10,6 +10,7 @@ import { inspectReviewSubmission } from "./inspect-review-submission.mjs";
 import { prepareReviewIssue } from "./prepare-review-issue.mjs";
 import { inspectIssue } from "./review-queue.mjs";
 import { intakeReviewBaseUrl, intakeReviewUrl } from "./intake-review-url.mjs";
+import { reviewQueueState } from "./review-queue-labels.mjs";
 
 const START = "<!-- georef-ai-drafts:start -->";
 const END = "<!-- georef-ai-drafts:end -->";
@@ -294,10 +295,28 @@ export function prepareSameIssueReview({
   if (!Number.isSafeInteger(issueNumber) || issueNumber < 1 || info.issueNumber !== issueNumber)
     throw new Error("The review submission identifies a different Issue.");
   const originalBody = issue.body;
+  if (typeof originalBody !== "string") throw new Error("The Issue body is missing.");
+  const source = JSON.parse(submissionBytes.toString("utf8"));
+  let bodyWithSource = originalBody;
+  if (
+    source.origin === "codex-initial-context" &&
+    !/<!--\s*georef-review-submission(?:-json-base64)?\s*:/i.test(originalBody)
+  ) {
+    if (reviewQueueState(issue.labels) !== "queued" || /<!--\s*georef-ai-/i.test(originalBody))
+      throw new Error(
+        "An initial AI context can only be added to a queued Issue with no existing AI draft."
+      );
+    bodyWithSource += `\n\n<!-- georef-review-submission:start -->\n### Initial AI context\n\nThis context was created for Codex's first draft; it is not a human submission.\n\n<!-- georef-review-submission-json-base64:start -->\n${encoded(submissionBytes)}\n<!-- georef-review-submission-json-base64:end -->\n<!-- georef-review-submission:end -->`;
+  }
   const hasOuter = /<!--\s*georef-ai-drafts\s*:/i.test(originalBody);
   const body = hasOuter
-    ? originalBody
-    : removeLegacyGeneratedReview(originalBody, info.mapId, submissionBytes, legacySubmissionBytes);
+    ? bodyWithSource
+    : removeLegacyGeneratedReview(
+        bodyWithSource,
+        info.mapId,
+        submissionBytes,
+        legacySubmissionBytes
+      );
   let outside = body;
   if (hasOuter) {
     const section = oneSection(body, START, END, /<!--\s*georef-ai-drafts\s*:/gi);

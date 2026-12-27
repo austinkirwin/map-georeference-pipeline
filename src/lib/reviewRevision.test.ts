@@ -33,6 +33,75 @@ const draft = {
 };
 
 describe("untrusted AI revision validation", () => {
+  it("accepts an explicitly requested replacement proposal without changing fit/check roles", () => {
+    const fitProposal = { ...fit, id: "ai-fit", label: "Proposed crossing", role: "fit" };
+    const checkProposal = { ...fitProposal, id: "ai-check", role: "check" };
+    const proposal = {
+      ...draft,
+      points: [],
+      proposedPointSet: { mode: "replace", points: [fitProposal, checkProposal] },
+      findings: [{ id: "f", text: "Verify", target: { kind: "point", pointId: "ai-check" } }]
+    };
+    expect(() => validateReviewRevision(proposal, context)).toThrow(/unrequested/);
+    const checked = validateReviewRevision(proposal, { ...context, allowProposedPointSet: true });
+    expect(checked.proposedPointSet?.points.map((point) => point.role)).toEqual(["fit", "check"]);
+    expect(checked.omittedPointIds).toEqual([]);
+    expect(() =>
+      validateReviewRevision(
+        {
+          ...proposal,
+          findings: [{ id: "f", text: "Verify", target: { kind: "point", pointId: "fit-1" } }]
+        },
+        { ...context, allowProposedPointSet: true }
+      )
+    ).toThrow(/finding target/);
+  });
+
+  it("rejects ambiguous, colliding, malformed or invalid replacement proposals", () => {
+    const proposed = { ...fit, id: "ai-fit", label: "Crossing", role: "fit" };
+    const allowed = { ...context, allowProposedPointSet: true };
+    for (const point of [
+      { ...proposed, id: "fit-1" },
+      { ...proposed, id: "bad id" },
+      { ...proposed, label: " " },
+      { ...proposed, label: "bad\u0001text" },
+      { ...proposed, role: "other" },
+      { ...proposed, historicPixel: { x: -1, y: 0 } },
+      { ...proposed, modernLocation: { ...proposed.modernLocation, latitude: 90 } },
+      { ...proposed, enabled: true }
+    ])
+      expect(() =>
+        validateReviewRevision(
+          { ...draft, points: [], proposedPointSet: { mode: "replace", points: [point] } },
+          allowed
+        )
+      ).toThrow();
+    for (const set of [
+      { mode: "replace", points: [] },
+      { mode: "replace", points: [proposed, proposed] },
+      { mode: "append", points: [proposed] }
+    ])
+      expect(() =>
+        validateReviewRevision({ ...draft, points: [], proposedPointSet: set }, allowed)
+      ).toThrow();
+    expect(() =>
+      validateReviewRevision(
+        { ...draft, proposedPointSet: { mode: "replace", points: [proposed] } },
+        allowed
+      )
+    ).toThrow();
+    expect(() =>
+      validateReviewRevision(
+        {
+          ...draft,
+          points: [],
+          omittedPointIds: ["fit-1"],
+          proposedPointSet: { mode: "replace", points: [proposed] }
+        },
+        allowed
+      )
+    ).toThrow();
+  });
   it("retains trusted identity and explicitly reports missing independent checks", () => {
     expect(validateReviewRevision(draft, context)).toEqual({
       ...draft,

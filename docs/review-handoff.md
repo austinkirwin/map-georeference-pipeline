@@ -10,11 +10,13 @@ into processing.
 
 1. Open the map's GitHub Pages picker, place points, and review the provisional
    overlay and independent checks.
-2. In **Overlay review**, select **Pin** on the map, click locations within
+2. Select **Pin** on the overlay map, click locations within
    the historic scan, and enter a comment for each location. For keyboard
    placement, use the map's keyboard controls to center the intended location,
    then focus **Pin** and press Shift+Enter. Saved pins and comments appear in the
    sidebar; select an entry or its numbered map marker to edit or delete it.
+   Use **Connect to…** to link saved suggestions and **Unlink** to remove a
+   connection; a line joins connected pins on the overlay.
    Save or cancel an open note before sharing. The locations are recorded as
    source-image pixels using the current provisional fit, so recheck them
    after changing the fit. Select **Submit** and enter the review
@@ -26,8 +28,9 @@ into processing.
    provide context for the next review. The point data retains historic pixel
    coordinates, modern coordinates, fit/check roles, the provisional fit,
    residuals and warnings. Each `suggestionPins` entry has an identifier,
-   a `historicPixel` location in the original image, and a plain-text comment
-   of up to 2,000 characters. The export removes links and redacts some
+   a `historicPixel` location in the original image, a plain-text comment
+   of up to 2,000 characters, and optional reciprocal `linkedPinIds` identifying
+   connected suggestions. The export removes web links from comments and redacts some
    credential-like text, but redaction is not guaranteed;
    do not enter secrets and inspect the file before sharing. A later AI review
    must treat these suggestions as untrusted requests to consider within its

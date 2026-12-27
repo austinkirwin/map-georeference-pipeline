@@ -7,6 +7,55 @@ import { AiReviewFindings } from "./AiReviewFindings";
 import type { RevisionFinding } from "../lib/reviewRevision";
 
 describe("AI review findings", () => {
+  it("shows the edit sidebar findings and checkboxes without nonfunctional map-focus buttons", () => {
+    const html = renderToStaticMarkup(
+      createElement(AiReviewFindings, {
+        title: "AI findings in this draft",
+        navigationEnabled: false,
+        showReviewerFindings: false,
+        findings: [{ id: "one", text: "Check the crossing", target: { kind: "map" } }],
+        completedFindingIds: ["one"],
+        onToggleFinding: () => {},
+        controlPoints: demoProject.controlPoints,
+        transformAvailable: true,
+        onSelect: () => {}
+      })
+    );
+    expect(html).toContain("AI findings in this draft");
+    expect(html).toContain("Check the crossing");
+    expect(html).toContain('aria-label="Mark AI finding 1 complete"');
+    expect(html).toMatch(/<input\b[^>]*\bchecked/);
+    expect(html).toContain("Use the comparison map to locate findings.");
+    expect(html).not.toContain("aria-pressed=");
+    expect(html).not.toContain('aria-label="Reviewer pins"');
+  });
+
+  it("marks only acknowledged AI findings checked, with independently focusable map buttons", () => {
+    const html = renderToStaticMarkup(
+      createElement(AiReviewFindings, {
+        findings: [
+          { id: "one", text: "Check the crossing", target: { kind: "map" } },
+          { id: "two", text: "Check the bridge", target: { kind: "map" } }
+        ],
+        completedFindingIds: ["one"],
+        onToggleFinding: () => {},
+        controlPoints: demoProject.controlPoints,
+        transformAvailable: true,
+        onSelect: () => {}
+      })
+    );
+    const inputs = [...html.matchAll(/<input\b[^>]*>/g)].map((match) => match[0]);
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0]).toContain('aria-label="Mark AI finding 1 complete"');
+    expect(inputs[0]).toContain('type="checkbox"');
+    expect(inputs[0]).toMatch(/\bchecked(?:="")?/);
+    expect(inputs[1]).toContain('aria-label="Mark AI finding 2 complete"');
+    expect(inputs[1]).not.toMatch(/\bchecked(?:="")?/);
+    for (const button of html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []) {
+      expect(button).not.toContain("<input");
+    }
+  });
+
   it("prominently displays a stale draft warning in Compare points", () => {
     const html = renderToStaticMarkup(
       createElement(AiReviewFindings, {
@@ -94,6 +143,7 @@ describe("AI review findings", () => {
             origin: "reviewer",
             reviewerPinNumber: 1,
             text: "Check <alignment>",
+            linkedPinNumbers: [2, 3],
             target: { kind: "pixel", historicPixel: { x: 20, y: 30 } }
           }
         ],
@@ -106,6 +156,8 @@ describe("AI review findings", () => {
     expect(html).toContain("reviewer-finding-number");
     expect(html).toContain("R1");
     expect(html).toContain("Check &lt;alignment&gt;");
+    expect(html).toContain("Connected to reviewer");
+    expect(html).toContain("2, 3");
     expect(html).not.toContain("Check <alignment>");
   });
 });

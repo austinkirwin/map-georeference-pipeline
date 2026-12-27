@@ -1,9 +1,16 @@
 # Update the review Issue
 
 After a manual Codex review produces a compatible revision JSON, publish it to
-the **same open Issue** that contains the reviewer's submission. The updater
+the **same open Issue**. For the first draft, use the explicitly AI-created
+initial context from the [manual review guide](manual-codex-review.md); later
+drafts use the current human submission. The updater
 validates the Issue, map, submission and revision; it does not assess the
 accuracy of the proposed alignment or approve it.
+
+When a reviewer has requested AI-proposed landmark pairs, a revision can carry
+an alternative point set for explicit preview and application in the Page;
+see the [manual review guide](manual-codex-review.md). The exact submission
+must include that request.
 
 On a trusted computer, authenticate the GitHub CLI with access to the
 repository. Extract the exact Issue-body submission as described in the
@@ -56,7 +63,7 @@ AI review section normally.
 
 The command leaves the Issue open and does not change labels, approve points,
 or start processing. After confirming the update, an operator should change
-the Issue's state label from `changes-requested` to `needs-review` so it no
+the Issue's state label from `queued` (first draft) or `changes-requested` to `needs-review` so it no
 longer appears in the pending AI-review queue. The reviewer can open the
 existing Issue's picker link, inspect the proposed revision and findings, and
 explicitly apply the revision as a draft. Their next submission can mark the

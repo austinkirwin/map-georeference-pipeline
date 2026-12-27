@@ -51,6 +51,14 @@ describe("local manual review inspection", () => {
     expect(result.status).toBe("draft-for-human-review");
   });
 
+  it("reports the explicit request for AI-proposed control points", () => {
+    expect(inspectReviewSubmission(bytes(draft())).requestAiControlPoints).toBe(false);
+    expect(
+      inspectReviewSubmission(bytes({ ...draft(), requestAiControlPoints: true }))
+        .requestAiControlPoints
+    ).toBe(true);
+  });
+
   it("rejects a different image and reports missing image provenance without claiming a match", () => {
     const submission = draft();
     expect(() => inspectReviewSubmission(bytes(submission), "0".repeat(64))).toThrow(

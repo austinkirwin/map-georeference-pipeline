@@ -70,4 +70,22 @@ describe("sharing a review with an open pin editor", () => {
     expect(html).toContain("mark it changes requested");
     expect(html).toContain("A Codex operator must still process the queue");
   });
+
+  it("offers an unchecked opt-in for AI-proposed landmark pairs", () => {
+    const controlPoints = demoProject.controlPoints;
+    const html = renderToStaticMarkup(
+      createElement(PointDataDownload, {
+        project: demoProject,
+        controlPoints,
+        analysis: analyzeGeoreference(controlPoints, 4000, 3000),
+        suggestionPins: []
+      })
+    );
+    const checkbox = html.match(/<input\b[^>]*type="checkbox"[^>]*>/)?.[0];
+    expect(checkbox).toBeDefined();
+    expect(checkbox).not.toMatch(/\bchecked(?:="")?/);
+    expect(html).toContain("Ask AI to suggest its own landmark pairs");
+    expect(html).toContain("fit and independent check points");
+    expect(html).toContain("require your review and explicit");
+  });
 });

@@ -26,6 +26,42 @@ const draft = {
 const bytes = (value = draft) => Buffer.from(JSON.stringify(value));
 
 describe("Dropbox review submission", () => {
+  it("validates reciprocal pin links and requires the two copies to agree", () => {
+    const plain = [
+      { id: "one", historicPixel: { x: 1, y: 2 }, comment: "First" },
+      { id: "two", historicPixel: { x: 3, y: 4 }, comment: "Second" }
+    ];
+    const linked = [
+      { ...plain[0], linkedPinIds: ["two"] },
+      { ...plain[1], linkedPinIds: ["one"] }
+    ];
+    const review = {
+      ...draft,
+      suggestionPins: linked,
+      pointData: {
+        ...draft.pointData,
+        map: { id: "sample-map", widthPx: 100, heightPx: 100 },
+        suggestionPins: linked
+      }
+    };
+    expect(() => validateReviewSubmission(bytes(review))).not.toThrow();
+    expect(() =>
+      validateReviewSubmission(
+        bytes({ ...review, pointData: { ...review.pointData, suggestionPins: plain } })
+      )
+    ).toThrow();
+    expect(() =>
+      validateReviewSubmission(bytes({ ...review, suggestionPins: [linked[0], plain[1]] }))
+    ).toThrow();
+    expect(() =>
+      validateReviewSubmission(
+        bytes({
+          ...review,
+          suggestionPins: [{ ...linked[0], linkedPinIds: ["missing"] }, linked[1]]
+        })
+      )
+    ).toThrow();
+  });
   it("validates a draft with an optional image checksum and preserves the original bytes", async () => {
     const fetchImplementation = vi.fn();
     const result = await submitReviewToDropbox({
@@ -35,6 +71,22 @@ describe("Dropbox review submission", () => {
     });
     expect(result.path).toMatch(/^\/review-submissions\/sample-map\/round-2-[a-f0-9]{64}\.json$/);
     expect(fetchImplementation).not.toHaveBeenCalled();
+  });
+
+  it("accepts only a boolean AI point request and defaults older drafts to false", () => {
+    expect(validateReviewSubmission(bytes()).requestAiControlPoints).toBe(false);
+    expect(
+      validateReviewSubmission(bytes({ ...draft, requestAiControlPoints: false }))
+        .requestAiControlPoints
+    ).toBe(false);
+    expect(
+      validateReviewSubmission(bytes({ ...draft, requestAiControlPoints: true }))
+        .requestAiControlPoints
+    ).toBe(true);
+    for (const value of ["true", 1, null, {}])
+      expect(() =>
+        validateReviewSubmission(bytes({ ...draft, requestAiControlPoints: value }))
+      ).toThrow();
   });
 
   it("rejects malformed, oversized, wrong-status and mismatched drafts before network calls", async () => {

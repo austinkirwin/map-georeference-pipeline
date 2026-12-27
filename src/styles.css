@@ -172,15 +172,57 @@ h2 {
   min-width: 0;
 }
 
+.unified-map-column {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.unified-overlay-controls,
+.unified-draft-selector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+}
+
+.unified-draft-selector {
+  margin-bottom: 1rem;
+}
+
+.unified-overlay-controls input[type="range"] {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+}
+
+.unified-overlay-controls .overlay-unavailable,
+.unified-draft-selector .panel-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.unified-historic-scan,
+.unified-comparison-controls {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .edit-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
 }
 
-.edit-workspace.has-suggestions {
-  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+.edit-preliminary-suggestions {
+  margin-bottom: 1rem;
+}
+
+.edit-findings-sidebar {
+  min-width: 0;
 }
 
 .editor-main {
@@ -492,7 +534,7 @@ h2 {
   padding: 0;
   border: 2px solid white;
   border-radius: 50%;
-  background: #b83234;
+  background: #165ca8;
   color: white;
   font-size: 0.75rem;
   font-weight: 700;
@@ -586,6 +628,31 @@ h2 {
 }
 .suggestion-editor-actions button {
   cursor: pointer;
+}
+
+.suggestion-link-controls {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.35rem 0.2rem 0;
+  color: #405c59;
+  font-size: 0.78rem;
+}
+
+.suggestion-link-controls select {
+  max-width: 100%;
+  padding: 0.25rem;
+}
+
+.suggestion-link-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+
+.suggestion-link-entry button {
+  cursor: pointer;
+  font-size: 0.75rem;
 }
 
 .historic-map-toolbar {
@@ -914,7 +981,7 @@ h2 {
   align-items: center;
   height: 1.5rem;
   border-radius: 50%;
-  background: #bb3d39;
+  background: #165ca8;
   color: white;
   font-weight: 700;
 }
@@ -938,6 +1005,43 @@ h2 {
 
 .ai-findings-list {
   max-height: min(70vh, 52rem);
+}
+
+.ai-findings-progress {
+  margin-bottom: 0.6rem;
+}
+
+.ai-findings-clear {
+  margin-top: 0.35rem;
+}
+
+.ai-finding-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.ai-finding-row > .ai-finding-item {
+  min-width: 0;
+}
+
+.ai-finding-static {
+  cursor: default;
+}
+
+.ai-finding-check {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding-top: 0.55rem;
+  color: #315555;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.ai-finding-check input {
+  margin: 0;
 }
 
 .ai-finding-item[aria-pressed="true"] {
@@ -1560,7 +1664,7 @@ td small {
 }
 
 @media (max-width: 1220px) {
-  .edit-workspace.has-suggestions {
+  .edit-workspace {
     grid-template-columns: 1fr;
   }
 

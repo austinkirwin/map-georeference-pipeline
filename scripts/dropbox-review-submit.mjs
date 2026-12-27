@@ -38,10 +38,23 @@ function validSuggestionPins(pins, map) {
       pin.historicPixel.y > map.heightPx ||
       typeof pin.comment !== "string" ||
       !pin.comment.trim() ||
-      pin.comment.length > 2000
+      pin.comment.length > 2000 ||
+      (pin.linkedPinIds !== undefined &&
+        (!Array.isArray(pin.linkedPinIds) ||
+          pin.linkedPinIds.length >= 100 ||
+          pin.linkedPinIds.some(
+            (id) => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)
+          ) ||
+          new Set(pin.linkedPinIds).size !== pin.linkedPinIds.length))
     )
       return false;
     ids.add(pin.id);
+  }
+  const byId = new Map(pins.map((pin) => [pin.id, pin]));
+  for (const pin of pins) {
+    for (const id of pin.linkedPinIds ?? []) {
+      if (id === pin.id || !byId.get(id)?.linkedPinIds?.includes(pin.id)) return false;
+    }
   }
   return true;
 }
@@ -56,7 +69,9 @@ function matchingPinCopies(first, second) {
         pin.id === other.id &&
         pin.historicPixel.x === other.historicPixel.x &&
         pin.historicPixel.y === other.historicPixel.y &&
-        pin.comment === other.comment
+        pin.comment === other.comment &&
+        JSON.stringify([...(pin.linkedPinIds ?? [])].sort()) ===
+          JSON.stringify([...(other.linkedPinIds ?? [])].sort())
       );
     })
   );
@@ -85,6 +100,9 @@ export function validateReviewSubmission(bytes) {
     !(draft.issueNumber === null || positiveInteger(draft.issueNumber)) ||
     typeof draft.createdAt !== "string" ||
     !Number.isFinite(Date.parse(draft.createdAt)) ||
+    (draft.requestAiControlPoints !== undefined &&
+      typeof draft.requestAiControlPoints !== "boolean") ||
+    (draft.origin !== undefined && draft.origin !== "codex-initial-context") ||
     !record(draft.pointData) ||
     draft.pointData.format !== "map-georeference-point-data" ||
     draft.pointData.status !== "draft" ||
@@ -100,7 +118,24 @@ export function validateReviewSubmission(bytes) {
   ) {
     throw new Error("The review submission has invalid or inconsistent draft metadata.");
   }
-  return { mapId: draft.mapId, round: draft.round, issueNumber: draft.issueNumber };
+  if (
+    draft.origin === "codex-initial-context" &&
+    (draft.requestAiControlPoints !== true ||
+      draft.pointData.controlPoints.length !== 0 ||
+      !positiveInteger(draft.issueNumber) ||
+      !/^[a-f0-9]{64}$/.test(draft.image.sha256 ?? "") ||
+      (draft.suggestionPins?.length ?? 0) !== 0 ||
+      (draft.pointData.suggestionPins?.length ?? 0) !== 0)
+  )
+    throw new Error(
+      "The initial AI context must have an image checksum and no human points or pins."
+    );
+  return {
+    mapId: draft.mapId,
+    round: draft.round,
+    issueNumber: draft.issueNumber,
+    requestAiControlPoints: draft.requestAiControlPoints === true
+  };
 }
 
 function normalizeFolder(path, name) {

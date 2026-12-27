@@ -125,6 +125,7 @@ export function PointDataDownload({
   const [issueRequestMessage, setIssueRequestMessage] = useState("");
   const [submissionIssue, setSubmissionIssue] = useState(issueNumber ? String(issueNumber) : "");
   const [round, setRound] = useState("1");
+  const [requestAiControlPoints, setRequestAiControlPoints] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [posting, setPosting] = useState(false);
   const [postMessage, setPostMessage] = useState("");
@@ -143,9 +144,16 @@ export function PointDataDownload({
     mapId: project.id,
     issueNumber,
     controlPoints,
-    suggestionPins
+    suggestionPins,
+    requestAiControlPoints
   });
-  currentContextRef.current = { mapId: project.id, issueNumber, controlPoints, suggestionPins };
+  currentContextRef.current = {
+    mapId: project.id,
+    issueNumber,
+    controlPoints,
+    suggestionPins,
+    requestAiControlPoints
+  };
   const repository = import.meta.env.VITE_GITHUB_REPOSITORY;
   const issueFieldId = useId();
   const roundFieldId = useId();
@@ -153,6 +161,7 @@ export function PointDataDownload({
 
   useEffect(() => {
     setSubmissionIssue(issueNumber ? String(issueNumber) : "");
+    setRequestAiControlPoints(false);
   }, [issueNumber, project.id]);
 
   useEffect(() => {
@@ -236,6 +245,7 @@ export function PointDataDownload({
         analysis,
         issueNumber: issueInput ? Number(issueInput) : undefined,
         round: Number(round),
+        requestAiControlPoints,
         suggestionPins,
         roadCandidateCaptures,
         image: { kind: localReviewActive ? "local-review-copy" : "repository-review-copy", sha256 }
@@ -296,6 +306,7 @@ export function PointDataDownload({
         analysis,
         issueNumber: Number(issueInput),
         reviewRound: Number(round),
+        requestAiControlPoints,
         suggestionPins
       });
     } catch (error) {
@@ -404,6 +415,7 @@ export function PointDataDownload({
         analysis,
         issueNumber: Number(issueInput),
         round: Number(round),
+        requestAiControlPoints,
         suggestionPins,
         roadCandidateCaptures,
         image: { kind: localReviewActive ? "local-review-copy" : "repository-review-copy", sha256 }
@@ -424,11 +436,12 @@ export function PointDataDownload({
       if (
         result.status === "submitted" &&
         (currentContextRef.current.controlPoints !== controlPoints ||
-          currentContextRef.current.suggestionPins !== suggestionPins)
+          currentContextRef.current.suggestionPins !== suggestionPins ||
+          currentContextRef.current.requestAiControlPoints !== requestAiControlPoints)
       ) {
         setPostKind("warning");
         setPostMessage(
-          `Review submitted to Issue #${issueInput} using an earlier snapshot. Current point or suggestion changes are not included. Share the authorized map image separately.`
+          `Review submitted to Issue #${issueInput} using an earlier snapshot. Current point, suggestion, or AI request changes are not included. Share the authorized map image separately.`
         );
       } else {
         setPostKind(feedback.kind);
@@ -534,6 +547,24 @@ export function PointDataDownload({
         type="text"
         value={round}
       />
+      <label className="field-label">
+        <input
+          type="checkbox"
+          checked={requestAiControlPoints}
+          disabled={preparing || posting}
+          onChange={(event) => {
+            setRequestAiControlPoints(event.target.checked);
+            setPostMessage("");
+            setPostKind("neutral");
+          }}
+        />{" "}
+        Ask AI to suggest its own landmark pairs
+      </label>
+      <p className="panel-note">
+        The AI can propose new fit and independent check points for you to inspect. Your current
+        points stay in the review, and any proposed changes require your review and explicit
+        application. A Codex operator must still initiate the AI review.
+      </p>
       <p className="panel-note">
         {suggestionPins.length} saved map{" "}
         {suggestionPins.length === 1 ? "suggestion" : "suggestions"} will be included with

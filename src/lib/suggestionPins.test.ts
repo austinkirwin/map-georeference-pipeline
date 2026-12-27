@@ -1,15 +1,76 @@
 import { describe, expect, it } from "vitest";
-import { validateSuggestionPins, MAX_SUGGESTION_PINS } from "./suggestionPins";
+import {
+  validateSuggestionPins,
+  MAX_SUGGESTION_PINS,
+  setSuggestionPinLink,
+  removeSuggestionPin
+} from "./suggestionPins";
 import { demoProject } from "../data/demoProject";
 import { analyzeGeoreference } from "./georeference";
 import { buildReviewSubmission } from "./reviewSubmission";
 import { buildIssueReviewRequest } from "./issueReviewRequest";
+import { buildReviewIssueBody } from "./issueReviewSection";
 
 const pin = { id: "pin-1", historicPixel: { x: 150, y: 250 }, comment: " Check this street. " };
 const points = demoProject.controlPoints;
 const analysis = analyzeGeoreference(points, 4000, 3000);
 
 describe("suggestion pins", () => {
+  it("links and unlinks both ways, rejects broken links, and removes backlinks with a deleted pin", () => {
+    const first = { ...pin, comment: "First" };
+    const second = { id: "pin-2", historicPixel: { x: 200, y: 300 }, comment: "Second" };
+    const base = [first, second];
+    const linked = setSuggestionPinLink(base, first.id, second.id, true);
+    expect(linked[0].linkedPinIds).toEqual([second.id]);
+    expect(linked[1].linkedPinIds).toEqual([first.id]);
+    expect(base[0]).not.toHaveProperty("linkedPinIds");
+    expect(validateSuggestionPins(linked, 4000, 3000)).toEqual(linked);
+    expect(setSuggestionPinLink(linked, first.id, second.id, false)).toEqual(base);
+    expect(removeSuggestionPin(linked, second.id)).toEqual([first]);
+    for (const bad of [
+      [{ ...first, linkedPinIds: [first.id] }],
+      [{ ...first, linkedPinIds: ["missing"] }],
+      [{ ...first, linkedPinIds: [second.id] }, second],
+      [
+        { ...first, linkedPinIds: [second.id, second.id] },
+        { ...second, linkedPinIds: [first.id] }
+      ]
+    ])
+      expect(() => validateSuggestionPins(bad, 4000, 3000)).toThrow();
+    expect(() => setSuggestionPinLink(base, first.id, first.id, true)).toThrow();
+  });
+
+  it("preserves and describes linked pins in the review submission and Issue", () => {
+    const linked = setSuggestionPinLink(
+      [pin, { id: "pin-2", historicPixel: { x: 300, y: 350 }, comment: "Other location" }],
+      "pin-1",
+      "pin-2",
+      true
+    );
+    const submission = buildReviewSubmission({
+      project: demoProject,
+      points,
+      analysis,
+      issueNumber: 42,
+      round: 1,
+      image: { kind: "repository-review-copy" },
+      suggestionPins: linked
+    });
+    expect(submission.suggestionPins).toEqual(submission.pointData.suggestionPins);
+    expect(submission.suggestionPins[0].linkedPinIds).toEqual(["pin-2"]);
+    const issue = buildReviewIssueBody("Human notes", submission, "T".repeat(24));
+    expect(issue).toContain("linked to Pin 2");
+    expect(issue).toContain("linked to Pin 1");
+    expect(
+      buildIssueReviewRequest({
+        project: demoProject,
+        points,
+        analysis,
+        issueNumber: 42,
+        suggestionPins: linked
+      })
+    ).toContain("linked to Pin 2");
+  });
   it("validates map pixel bounds, identity and nonempty comments", () => {
     expect(validateSuggestionPins([pin], 4000, 3000)).toEqual([
       { ...pin, comment: "Check this street." }

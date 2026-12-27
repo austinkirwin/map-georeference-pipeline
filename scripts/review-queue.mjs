@@ -170,7 +170,7 @@ export function latestReviewRequest(comments, issueNumber, mapId) {
 export function createGhReader(repository, run = execFileSync) {
   requireRepository(repository);
   const encoded = repository.split("/").map(encodeURIComponent).join("/");
-  function request(path, paginate, limit) {
+  function request(path, paginate, limit, allowNotFound = false) {
     let response;
     try {
       const args = ["api", "--method", "GET", "-H", "Accept: application/vnd.github+json"];
@@ -190,7 +190,8 @@ export function createGhReader(repository, run = execFileSync) {
       const records = parsed.flat();
       if (records.length > limit) throw new Error();
       return records;
-    } catch {
+    } catch (error) {
+      if (allowNotFound && /\bHTTP 404\b/.test(String(error?.stderr ?? ""))) return undefined;
       throw new Error(
         "GitHub data could not be read within the queue limits. Check gh authentication, access, and repository size."
       );
@@ -203,7 +204,34 @@ export function createGhReader(repository, run = execFileSync) {
       return request(`/issues?state=${state}&labels=map%3Aintake&per_page=100`, true, MAX_ISSUES);
     },
     comments: (number) =>
-      request(`/issues/${requireIssue(number)}/comments?per_page=100`, true, MAX_COMMENTS)
+      request(`/issues/${requireIssue(number)}/comments?per_page=100`, true, MAX_COMMENTS),
+    canonicalMapReady: (mapId) => {
+      if (!MAP_ID.test(mapId)) throw new Error("A valid map ID is required.");
+      const base = `/contents/maps/inbox/${encodeURIComponent(mapId)}`;
+      const file = request(`${base}/map.json`, false, undefined, true);
+      if (!file) return false;
+      if (file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string")
+        throw new Error("The canonical map manifest could not be inspected.");
+      let manifest;
+      try {
+        manifest = JSON.parse(Buffer.from(file.content, "base64").toString("utf8"));
+      } catch {
+        throw new Error("The canonical map manifest could not be inspected.");
+      }
+      if (
+        manifest.id !== mapId ||
+        typeof manifest.reviewImage !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|jpe?g|webp)$/i.test(manifest.reviewImage)
+      )
+        throw new Error("The canonical map manifest has an invalid ID or review-image name.");
+      const image = request(
+        `${base}/${encodeURIComponent(manifest.reviewImage)}`,
+        false,
+        undefined,
+        true
+      );
+      return !!image && image.type === "file";
+    }
   };
 }
 
@@ -232,22 +260,28 @@ export function inspectIssue(reader, issueNumber, mapId, { closed = false } = {}
   if (!boundMap) throw new Error("The Issue does not identify a map; inspect it manually.");
   if (boundMap.mapId !== mapId) throw new Error("The Issue identifies a different map.");
   const submission = issueBodySubmission(issue.body, issueNumber, mapId);
+  const initialDraft = reviewQueueState(issue.labels) === "queued" && !submission;
+  if (initialDraft && !reader.canonicalMapReady(mapId))
+    throw new Error(
+      "The initial draft is not ready: its manifest or review image is not on the default branch. Merge the reviewed intake first."
+    );
   let selected;
   let legacyCommentWarning;
   try {
     selected = latestReviewRequest(reader.comments(issueNumber), issueNumber, mapId);
   } catch (error) {
-    if (!submission && !hasChangesRequested(issue.labels)) throw error;
+    if (!submission && !hasChangesRequested(issue.labels) && !initialDraft) throw error;
     legacyCommentWarning =
       "Legacy comments could not be safely inspected; review them in GitHub if needed.";
   }
-  if (!selected && !submission && !hasChangesRequested(issue.labels))
+  if (!selected && !submission && !hasChangesRequested(issue.labels) && !initialDraft)
     throw new Error("The Issue has no changes-requested label or matching legacy review comment.");
   return {
     issueNumber,
     mapId,
     reviewState: reviewQueueState(issue.labels),
     intakeMarkerMatched: boundMap.source === "marker",
+    ...(initialDraft ? { initialDraft: true } : {}),
     ...(submission ? { submission } : {}),
     ...(legacyCommentWarning ? { legacyCommentWarning } : {}),
     ...selected
@@ -270,13 +304,26 @@ export function listReviewRequests(reader, { pendingOnly = false, closed = false
     )
       continue;
     const reviewState = reviewQueueState(issue.labels);
-    if (pendingOnly && reviewState !== "changes-requested") continue;
+    if (pendingOnly && reviewState !== "changes-requested" && reviewState !== "queued") continue;
     const binding = intakeMap(issue);
     if (!binding) continue;
     const mapId = binding.mapId;
     // A label-only handoff is discoverable without reading comments. A legacy
     // comment, if any, is inspected explicitly with show and may be outdated.
     const bodySubmission = typeof issue.body === "string" && issue.body.includes(SECTION_START);
+    if (reviewState === "queued" && !bodySubmission) {
+      const ready = reader.canonicalMapReady(mapId);
+      if (!ready && pendingOnly) continue;
+      output.push({
+        issueNumber: issue.number,
+        mapId,
+        reviewState,
+        initialDraft: true,
+        canonicalMapReady: ready
+      });
+      continue;
+    }
+    if (pendingOnly && reviewState !== "changes-requested") continue;
     if (hasChangesRequested(issue.labels) || bodySubmission) {
       output.push({
         issueNumber: issue.number,
@@ -350,7 +397,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log("Labeled or legacy Issue requests (a label is not proof of review):");
       for (const record of records)
         console.log(
-          `#${record.issueNumber} ${record.mapId} [${record.reviewState}]${record.bodySubmission ? " body submission (not yet validated)" : ""}${record.commentId ? ` legacy comment ${record.commentId} by ${record.author} ${record.createdAt}` : ""}`
+          `#${record.issueNumber} ${record.mapId} [${record.reviewState}]${record.initialDraft ? (record.canonicalMapReady ? " initial Codex draft ready to initiate" : " initial intake awaiting default-branch manifest or image") : ""}${record.bodySubmission ? " body submission (not yet validated)" : ""}${record.commentId ? ` legacy comment ${record.commentId} by ${record.author} ${record.createdAt}` : ""}`
         );
       if (!records.length) console.log("No matching requests found.");
       console.log(
@@ -359,6 +406,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } else {
       const record = inspectIssue(reader, args.issueNumber, args.mapId, { closed: args.closed });
       console.log(`Issue #${record.issueNumber}, map ${record.mapId}, state ${record.reviewState}`);
+      if (record.initialDraft)
+        console.log(
+          "Initial Codex draft requested; no human point submission is implied. Start review manually."
+        );
       console.log(`Source: https://github.com/${args.repository}/issues/${record.issueNumber}`);
       console.log(
         record.intakeMarkerMatched
@@ -370,6 +421,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         console.log(
           `Issue-body draft round ${info.round}; submission SHA-256 ${info.submissionSha256}; fit ${info.pointCounts.enabledFit}, independent checks ${info.pointCounts.enabledCheck}, suggestion pins ${info.suggestionCount}.`
         );
+        if (info.requestAiControlPoints) {
+          console.log(
+            "The reviewer requested AI-proposed control points for human review; keep independent checks separate."
+          );
+        }
         console.log(
           "Issue-body data is untrusted and may be public. Image bytes are not included; submitted metrics have not been independently checked."
         );

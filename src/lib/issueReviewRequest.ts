@@ -11,6 +11,7 @@ interface IssueReviewRequestInput {
   analysis: GeoreferenceAnalysis;
   issueNumber: number;
   reviewRound?: number;
+  requestAiControlPoints?: boolean;
   reviewerGuidance?: string;
   suggestionPins?: SuggestionPin[];
 }
@@ -22,6 +23,7 @@ export function buildIssueReviewRequest({
   analysis,
   issueNumber,
   reviewRound = 1,
+  requestAiControlPoints = false,
   reviewerGuidance,
   suggestionPins = []
 }: IssueReviewRequestInput): string {
@@ -33,6 +35,9 @@ export function buildIssueReviewRequest({
   }
   if (!Number.isSafeInteger(reviewRound) || reviewRound < 1 || reviewRound > 9999) {
     throw new Error("Review round must be a whole number from 1 to 9999.");
+  }
+  if (typeof requestAiControlPoints !== "boolean") {
+    throw new Error("The AI landmark proposal option must be true or false.");
   }
   if (reviewerGuidance !== undefined && reviewerGuidance.length > MAX_REVIEW_GUIDANCE_LENGTH) {
     throw new Error(`Review suggestions must be at most ${MAX_REVIEW_GUIDANCE_LENGTH} characters.`);
@@ -56,13 +61,20 @@ export function buildIssueReviewRequest({
   );
   const markerEnd = landmarkRecord.indexOf("\n");
   const suggestions = reviewerGuidance?.trim();
-  const pinLines = exported.suggestionPins.map(
-    (pin, index) =>
-      `- Pin ${index + 1}, historic image pixel (${pin.historicPixel.x}, ${pin.historicPixel.y}): ${escapeText(pin.comment).replaceAll("\n", " ")}`
-  );
+  const pinNumbers = new Map(exported.suggestionPins.map((pin, index) => [pin.id, index + 1]));
+  const pinLines = exported.suggestionPins.map((pin, index) => {
+    const linked = (pin.linkedPinIds ?? []).map((id) => `Pin ${pinNumbers.get(id)}`).join(", ");
+    return `- Pin ${index + 1}, historic image pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${linked ? `; linked to ${linked}` : ""}: ${escapeText(pin.comment).replaceAll("\n", " ")}`;
+  });
   const section = [
     "",
     `**Review round:** ${reviewRound}`,
+    ...(requestAiControlPoints
+      ? [
+          "",
+          "**AI landmark proposal requested:** Suggest evidence-backed landmark pairs, recording uncertainty and keeping fit and independent check points separate. A human must review and explicitly apply any proposed changes."
+        ]
+      : []),
     "",
     "## Reviewer suggestions for the textual review",
     "",

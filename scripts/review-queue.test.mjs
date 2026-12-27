@@ -26,6 +26,25 @@ const comment = (id, body) => ({
 });
 
 describe("manual read-only review queue", () => {
+  it("queues a first Codex draft only after its canonical review image and manifest are ready", () => {
+    const queued = { ...issue, labels: [{ name: "queued" }] };
+    const reader = {
+      issues: () => [queued],
+      issue: () => queued,
+      comments: () => [],
+      canonicalMapReady: () => false
+    };
+    expect(listReviewRequests(reader, { pendingOnly: true })).toEqual([]);
+    expect(listReviewRequests(reader)).toMatchObject([
+      { initialDraft: true, canonicalMapReady: false }
+    ]);
+    expect(() => inspectIssue(reader, 42, "kentwood-map")).toThrow(/not ready/);
+    const ready = { ...reader, canonicalMapReady: () => true };
+    expect(listReviewRequests(ready, { pendingOnly: true })).toMatchObject([
+      { initialDraft: true, canonicalMapReady: true }
+    ]);
+    expect(inspectIssue(ready, 42, "kentwood-map").initialDraft).toBe(true);
+  });
   it("extracts exact submitted modern-reference data and rejects mismatched point identifiers", () => {
     const points = demoProject.controlPoints;
     const point = points[0];
@@ -59,6 +78,7 @@ describe("manual read-only review queue", () => {
       analysis: analyzeGeoreference(points, 4000, 3000),
       issueNumber: 12,
       round: 1,
+      requestAiControlPoints: true,
       image: { kind: "repository-review-copy", sha256: "a".repeat(64) },
       roadCandidateCaptures: [captured],
       createdAt: "2026-01-01T00:00:00Z"
@@ -66,6 +86,7 @@ describe("manual read-only review queue", () => {
     const body = buildReviewIssueBody("Existing notes", draft, "T".repeat(24));
     const decoded = issueBodySubmission(body, 12, demoProject.id);
     expect(decoded.bytes.toString("utf8")).toBe(JSON.stringify(draft, null, 2));
+    expect(decoded.inspection.requestAiControlPoints).toBe(true);
     expect(decoded.inspection.referenceContext).toMatchObject({
       availablePoints: 1,
       unavailablePoints: points.length - 1,

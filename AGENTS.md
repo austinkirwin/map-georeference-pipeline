@@ -42,6 +42,16 @@ legal, surveying, or authoritative zoning-determination system.
 
 ## Development and review
 
+- For a new queued map, first attempt a provisional georeference using the
+  authorized historic image and appropriate modern evidence. Identify and
+  document defensible matching landmarks, compute the fit when supported, and
+  keep independent check points separate. Publish the resulting structured AI
+  draft for human review on the original Issue. If the available evidence does
+  not support a fit, explain what is missing instead of inventing matches.
+- For subsequent rounds, inspect the current human submission and its
+  suggestions, investigate the referenced map locations, and propose supported
+  point adjustments, further findings, or both. Recalculate the provisional fit
+  and report its fit/check results and uncertainty when points change.
 - For AI reviews, update the original map Issue using the same-Issue workflow
   in `docs/manual-codex-review.md` and `docs/revision-issue-draft.md`. Keep the
   `Open Review Page` link at the top of the Issue, including when returning a

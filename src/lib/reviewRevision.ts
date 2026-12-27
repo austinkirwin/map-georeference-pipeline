@@ -17,6 +17,7 @@ export interface RevisionContext {
   widthPx: number;
   heightPx: number;
   sourcePoints: ReadonlyArray<{ id: string; role: ControlPointRole }>;
+  allowProposedPointSet?: boolean;
 }
 
 export interface RevisionPoint {
@@ -25,6 +26,10 @@ export interface RevisionPoint {
   historicPixel: HistoricPixel;
   modernLocation: MapCoordinate;
   aiNote?: string;
+}
+
+export interface ProposedRevisionPoint extends RevisionPoint {
+  label: string;
 }
 
 /** A model suggestion for human review, not a verified spatial finding. */
@@ -48,6 +53,7 @@ export interface ReviewRevision {
   round: number;
   points: RevisionPoint[];
   omittedPointIds: string[];
+  proposedPointSet?: { mode: "replace"; points: ProposedRevisionPoint[] };
   aiNote?: string;
   findings?: RevisionFinding[];
 }
@@ -157,6 +163,78 @@ export function validateReviewRevision(value: unknown, context: RevisionContext)
       ...(aiNote ? { aiNote } : {})
     };
   });
+  let proposedPointSet: ReviewRevision["proposedPointSet"];
+  if (value.proposedPointSet !== undefined) {
+    const set = value.proposedPointSet;
+    if (
+      context.allowProposedPointSet !== true ||
+      points.length !== 0 ||
+      (value.omittedPointIds !== undefined &&
+        (!Array.isArray(value.omittedPointIds) || value.omittedPointIds.length !== 0)) ||
+      !record(set) ||
+      Object.keys(set).sort().join(",") !== "mode,points" ||
+      set.mode !== "replace" ||
+      !Array.isArray(set.points) ||
+      set.points.length === 0 ||
+      set.points.length > MAX_POINTS
+    )
+      throw new Error("Invalid or unrequested proposed point set.");
+    const ids = new Set<string>();
+    const proposedPoints: ProposedRevisionPoint[] = set.points.map((point: unknown) => {
+      if (
+        !record(point) ||
+        Object.keys(point).some(
+          (key) =>
+            !["id", "label", "role", "historicPixel", "modernLocation", "aiNote"].includes(key)
+        ) ||
+        typeof point.id !== "string" ||
+        !FINDING_ID.test(point.id) ||
+        ids.has(point.id) ||
+        source.has(point.id) ||
+        typeof point.label !== "string" ||
+        !point.label.trim() ||
+        point.label.length > 500 ||
+        // eslint-disable-next-line no-control-regex -- reject controls in untrusted labels.
+        /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(point.label) ||
+        (point.role !== "fit" && point.role !== "check") ||
+        !record(point.historicPixel) ||
+        Object.keys(point.historicPixel).sort().join(",") !== "x,y" ||
+        typeof point.historicPixel.x !== "number" ||
+        !Number.isFinite(point.historicPixel.x) ||
+        point.historicPixel.x < 0 ||
+        point.historicPixel.x > context.widthPx ||
+        typeof point.historicPixel.y !== "number" ||
+        !Number.isFinite(point.historicPixel.y) ||
+        point.historicPixel.y < 0 ||
+        point.historicPixel.y > context.heightPx ||
+        !record(point.modernLocation) ||
+        Object.keys(point.modernLocation).sort().join(",") !== "crs,latitude,longitude" ||
+        point.modernLocation.crs !== "EPSG:4326" ||
+        typeof point.modernLocation.longitude !== "number" ||
+        !Number.isFinite(point.modernLocation.longitude) ||
+        Math.abs(point.modernLocation.longitude) > 180 ||
+        typeof point.modernLocation.latitude !== "number" ||
+        !Number.isFinite(point.modernLocation.latitude) ||
+        Math.abs(point.modernLocation.latitude) > MAX_MERCATOR_LATITUDE
+      )
+        throw new Error("Invalid proposed AI landmark pair.");
+      ids.add(point.id);
+      const aiNote = note(point.aiNote);
+      return {
+        id: point.id,
+        label: point.label.trim(),
+        role: point.role,
+        historicPixel: { x: point.historicPixel.x, y: point.historicPixel.y },
+        modernLocation: {
+          longitude: point.modernLocation.longitude,
+          latitude: point.modernLocation.latitude,
+          crs: "EPSG:4326"
+        },
+        ...(aiNote ? { aiNote } : {})
+      };
+    });
+    proposedPointSet = { mode: "replace", points: proposedPoints };
+  }
   const aiNote = note(value.aiNote);
   let findings: RevisionFinding[] | undefined;
   if (value.findings !== undefined) {
@@ -186,7 +264,9 @@ export function validateReviewRevision(value: unknown, context: RevisionContext)
         target.kind === "point" &&
         keys.length === 2 &&
         typeof target.pointId === "string" &&
-        source.has(target.pointId)
+        (proposedPointSet
+          ? proposedPointSet.points.some((point) => point.id === target.pointId)
+          : source.has(target.pointId))
       )
         return {
           id: item.id,
@@ -226,7 +306,8 @@ export function validateReviewRevision(value: unknown, context: RevisionContext)
     sourceSubmissionId: context.sourceSubmissionId,
     round: context.round,
     points,
-    omittedPointIds: [...source.keys()].filter((id) => !seen.has(id)),
+    omittedPointIds: proposedPointSet ? [] : [...source.keys()].filter((id) => !seen.has(id)),
+    ...(proposedPointSet ? { proposedPointSet } : {}),
     ...(aiNote ? { aiNote } : {}),
     ...(findings ? { findings } : {})
   };

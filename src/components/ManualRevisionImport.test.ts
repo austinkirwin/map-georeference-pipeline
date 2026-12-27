@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { canDisplayMatchingFindings, findingsAtDraftPositions } from "./ManualRevisionImport";
+import {
+  canDisplayCandidatePreview,
+  canDisplayMatchingFindings,
+  findingsAtDraftPositions
+} from "./ManualRevisionImport";
 import { demoProject } from "../data/demoProject";
 
 describe("matching review findings", () => {
@@ -29,6 +33,22 @@ describe("matching review findings", () => {
     expect(
       canDisplayMatchingFindings(preview, { ...context, imageUrl: "/another.png" }, false, false)
     ).toBe(false);
+  });
+
+  it("shows candidate overlays only in the same idle map, Issue, image and point context", () => {
+    expect(canDisplayCandidatePreview(context, context, false)).toBe(true);
+    expect(canDisplayCandidatePreview(context, context, true)).toBe(false);
+    expect(
+      canDisplayCandidatePreview(context, { ...context, pointSnapshot: "new-points" }, false)
+    ).toBe(false);
+    expect(canDisplayCandidatePreview(context, { ...context, issueNumber: 9 }, false)).toBe(false);
+    expect(canDisplayCandidatePreview(context, { ...context, imageUrl: "/other.png" }, false)).toBe(
+      false
+    );
+    expect(canDisplayCandidatePreview(context, { ...context, projectId: "other-map" }, false)).toBe(
+      false
+    );
+    expect(canDisplayCandidatePreview(context, { ...context, widthPx: 4000 }, false)).toBe(false);
   });
 });
 

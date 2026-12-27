@@ -14,6 +14,27 @@ const finding: RevisionFinding = {
 };
 
 describe("reviewer findings from the verified source", () => {
+  it("preserves reciprocal links in reviewer snapshots and rejects conflicting copies", () => {
+    const linked = [
+      { ...pins[0], linkedPinIds: [pins[1].id] },
+      { ...pins[1], linkedPinIds: [pins[0].id] }
+    ];
+    const result = separateReviewerFindings(
+      { suggestionPins: linked, pointData: { suggestionPins: linked } },
+      [],
+      100,
+      100
+    );
+    expect(result.reviewerFindings.map((item) => item.linkedPinNumbers)).toEqual([[2], [1]]);
+    const mismatch = separateReviewerFindings(
+      { suggestionPins: linked, pointData: { suggestionPins: pins } },
+      [],
+      100,
+      100
+    );
+    expect(mismatch.reviewerFindings).toEqual([]);
+    expect(mismatch.warning).toContain("could not be verified");
+  });
   it("separates source pins and deduplicates the exact legacy copy", () => {
     const ai: RevisionFinding = { id: "ai", text: "Check", target: { kind: "map" } };
     const result = separateReviewerFindings(source, [finding, ai], 100, 100);

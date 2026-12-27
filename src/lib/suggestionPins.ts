@@ -3,6 +3,8 @@ export interface SuggestionPin {
   id: string;
   historicPixel: { x: number; y: number };
   comment: string;
+  /** Linked pin IDs are reciprocal and identify relationships within this map review. */
+  linkedPinIds?: string[];
 }
 
 export const MAX_SUGGESTION_PINS = 100;
@@ -25,7 +27,7 @@ export function validateSuggestionPins(
     throw new Error("Invalid suggestion pins or map dimensions.");
   }
   const ids = new Set<string>();
-  return value.map((pin: unknown) => {
+  const pins = value.map((pin: unknown) => {
     if (!pin || typeof pin !== "object" || Array.isArray(pin)) {
       throw new Error("Invalid suggestion pin.");
     }
@@ -49,11 +51,74 @@ export function validateSuggestionPins(
       y > height ||
       typeof entry.comment !== "string" ||
       entry.comment.length > MAX_SUGGESTION_COMMENT_LENGTH ||
-      !entry.comment.trim()
+      !entry.comment.trim() ||
+      (entry.linkedPinIds !== undefined &&
+        (!Array.isArray(entry.linkedPinIds) ||
+          entry.linkedPinIds.length >= MAX_SUGGESTION_PINS ||
+          entry.linkedPinIds.some(
+            (id: unknown) => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)
+          ) ||
+          new Set(entry.linkedPinIds).size !== entry.linkedPinIds.length))
     ) {
       throw new Error("Invalid suggestion pin.");
     }
     ids.add(entry.id);
-    return { id: entry.id, historicPixel: { x, y }, comment: entry.comment.trim() };
+    const linkedPinIds = entry.linkedPinIds as string[] | undefined;
+    return {
+      id: entry.id,
+      historicPixel: { x, y },
+      comment: entry.comment.trim(),
+      ...(linkedPinIds?.length ? { linkedPinIds: [...linkedPinIds].sort() } : {})
+    };
   });
+  const byId = new Map(pins.map((pin) => [pin.id, pin]));
+  for (const pin of pins) {
+    for (const linkedId of pin.linkedPinIds ?? []) {
+      if (linkedId === pin.id || !byId.get(linkedId)?.linkedPinIds?.includes(pin.id)) {
+        throw new Error("Invalid suggestion pin connection.");
+      }
+    }
+  }
+  return pins;
+}
+
+/** Link or unlink two existing pins as a single reciprocal operation. */
+export function setSuggestionPinLink(
+  pins: SuggestionPin[],
+  firstId: string,
+  secondId: string,
+  linked: boolean
+): SuggestionPin[] {
+  if (
+    firstId === secondId ||
+    !pins.some((pin) => pin.id === firstId) ||
+    !pins.some((pin) => pin.id === secondId)
+  ) {
+    throw new Error("Select two different existing suggestion pins.");
+  }
+  return pins.map((pin) => {
+    const other = pin.id === firstId ? secondId : pin.id === secondId ? firstId : undefined;
+    if (!other) return pin;
+    const links = new Set(pin.linkedPinIds ?? []);
+    if (linked) links.add(other);
+    else links.delete(other);
+    const result = { ...pin };
+    if (links.size) result.linkedPinIds = [...links].sort();
+    else delete result.linkedPinIds;
+    return result;
+  });
+}
+
+/** Remove a pin and all references to it. */
+export function removeSuggestionPin(pins: SuggestionPin[], pinId: string): SuggestionPin[] {
+  return pins
+    .filter((pin) => pin.id !== pinId)
+    .map((pin) => {
+      if (!pin.linkedPinIds?.includes(pinId)) return pin;
+      const links = pin.linkedPinIds.filter((id) => id !== pinId);
+      const result = { ...pin };
+      if (links.length) result.linkedPinIds = links;
+      else delete result.linkedPinIds;
+      return result;
+    });
 }

@@ -1,6 +1,10 @@
 /** Shared Issue labels. A state label is workflow metadata, not an approval. */
 export const REVIEW_STATE_LABELS = Object.freeze([
-  { name: "queued", color: "D4C5F9", description: "Waiting for an initial landmark review draft." },
+  {
+    name: "queued",
+    color: "D4C5F9",
+    description: "Waiting for an initial Codex georeference draft."
+  },
   { name: "tracing", color: "1D76DB", description: "An operator is working on a draft alignment." },
   { name: "needs-review", color: "FBCA04", description: "A draft is ready for human inspection." },
   {

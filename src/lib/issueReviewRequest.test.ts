@@ -45,6 +45,14 @@ describe("manual Issue review request", () => {
     expect(result.match(/<!-- georef-control-points:/g)).toHaveLength(1);
   });
 
+  it("includes the optional landmark proposal request only when selected", () => {
+    expect(buildIssueReviewRequest(input)).not.toContain("AI landmark proposal requested");
+    const requested = buildIssueReviewRequest({ ...input, requestAiControlPoints: true });
+    expect(requested).toContain("AI landmark proposal requested");
+    expect(requested).toContain("keeping fit and independent check points separate");
+    expect(requested).toContain("A human must review and explicitly apply");
+  });
+
   it("rejects invalid identifiers and oversized requests instead of letting the workflow truncate them", () => {
     expect(() => buildIssueReviewRequest({ ...input, issueNumber: 0 })).toThrow();
     expect(() => buildIssueReviewRequest({ ...input, reviewRound: 0 })).toThrow();

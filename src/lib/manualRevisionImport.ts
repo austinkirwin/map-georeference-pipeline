@@ -35,8 +35,13 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 /** Reconstruct only validated, whitelisted fields from an untrusted submission. */
-function readSourcePoints(value: unknown, width: number, height: number): GroundControlPoint[] {
-  if (!Array.isArray(value) || !value.length || value.length > MAX_POINTS)
+function readSourcePoints(
+  value: unknown,
+  width: number,
+  height: number,
+  allowEmpty = false
+): GroundControlPoint[] {
+  if (!Array.isArray(value) || (!allowEmpty && !value.length) || value.length > MAX_POINTS)
     throw new Error("The original submission has no usable point pairs.");
   const seen = new Set<string>();
   const text = (v: unknown, max: number): v is string =>
@@ -179,6 +184,8 @@ export function previewManualRevision(input: ManualRevisionInput) {
     source.version !== "1.0" ||
     source.status !== "draft" ||
     source.mapId !== project.id ||
+    (source.requestAiControlPoints !== undefined &&
+      typeof source.requestAiControlPoints !== "boolean") ||
     (!input.freshSession && source.issueNumber !== issueNumber) ||
     !Number.isSafeInteger(source.issueNumber) ||
     (source.issueNumber as number) < 1 ||
@@ -205,11 +212,23 @@ export function previewManualRevision(input: ManualRevisionInput) {
       "The submitted draft, review image, Issue, or current points do not match. No changes were applied."
     );
 
+  const initialContext = source.origin === "codex-initial-context";
+  if (
+    initialContext &&
+    (source.requestAiControlPoints !== true ||
+      !Array.isArray(source.pointData.controlPoints) ||
+      source.pointData.controlPoints.length !== 0)
+  )
+    throw new Error(
+      "The initial AI context must contain no submitted points and request an AI point set."
+    );
+
   const baselinePoints = input.freshSession
     ? readSourcePoints(
         source.pointData.controlPoints,
         project.historicMap.widthPx,
-        project.historicMap.heightPx
+        project.historicMap.heightPx,
+        initialContext
       )
     : currentPoints;
   const validated = validateReviewRevision(revision, {
@@ -219,8 +238,11 @@ export function previewManualRevision(input: ManualRevisionInput) {
     round: source.round as number,
     widthPx: project.historicMap.widthPx,
     heightPx: project.historicMap.heightPx,
+    allowProposedPointSet: source.requestAiControlPoints === true,
     sourcePoints: baselinePoints.map(({ id, role }) => ({ id, role }))
   });
+  if (initialContext && !validated.proposedPointSet)
+    throw new Error("The initial AI draft must include proposed point pairs.");
   const separated = separateReviewerFindings(
     source,
     validated.findings ?? [],
@@ -228,36 +250,52 @@ export function previewManualRevision(input: ManualRevisionInput) {
     project.historicMap.heightPx
   );
   const replacements = new Map(validated.points.map((point) => [point.id, point]));
-  const candidatePoints = baselinePoints.map((point) => {
-    const changed = replacements.get(point.id);
-    return changed
-      ? {
-          ...point,
-          historicPixel: { ...changed.historicPixel },
-          modernLocation: { ...changed.modernLocation }
-        }
-      : {
-          ...point,
-          historicPixel: { ...point.historicPixel },
-          modernLocation: { ...point.modernLocation }
-        };
-  });
-  const changedCount = candidatePoints.filter((point, index) => {
-    const prior = baselinePoints[index];
-    return (
-      point.historicPixel.x !== prior.historicPixel.x ||
-      point.historicPixel.y !== prior.historicPixel.y ||
-      point.modernLocation.longitude !== prior.modernLocation.longitude ||
-      point.modernLocation.latitude !== prior.modernLocation.latitude
-    );
-  }).length;
+  const candidatePoints: GroundControlPoint[] = validated.proposedPointSet
+    ? validated.proposedPointSet.points.map((point) => ({
+        id: point.id,
+        label: point.label,
+        kind: "other",
+        role: point.role,
+        confidence: "low",
+        enabled: true,
+        historicPixel: { ...point.historicPixel },
+        modernLocation: { ...point.modernLocation }
+      }))
+    : baselinePoints.map((point) => {
+        const changed = replacements.get(point.id);
+        return changed
+          ? {
+              ...point,
+              historicPixel: { ...changed.historicPixel },
+              modernLocation: { ...changed.modernLocation }
+            }
+          : {
+              ...point,
+              historicPixel: { ...point.historicPixel },
+              modernLocation: { ...point.modernLocation }
+            };
+      });
+  const changedCount = validated.proposedPointSet
+    ? validated.proposedPointSet.points.length
+    : candidatePoints.filter((point, index) => {
+        const prior = baselinePoints[index];
+        return (
+          point.historicPixel.x !== prior.historicPixel.x ||
+          point.historicPixel.y !== prior.historicPixel.y ||
+          point.modernLocation.longitude !== prior.modernLocation.longitude ||
+          point.modernLocation.latitude !== prior.modernLocation.latitude
+        );
+      }).length;
   return {
     candidatePoints,
     baselinePoints,
+    sourceOrigin: initialContext ? "codex-initial-context" : "reviewer-submission",
     sourceIssueNumber: source.issueNumber as number,
     changedCount,
+    pointSetReplacesSource: Boolean(validated.proposedPointSet),
+    proposedPointCount: validated.proposedPointSet?.points.length ?? 0,
     omittedPointIds: validated.omittedPointIds,
-    notes: validated.points
+    notes: (validated.proposedPointSet?.points ?? validated.points)
       .filter((point) => point.aiNote)
       .map((point) => ({ id: point.id, text: point.aiNote! })),
     note: validated.aiNote,

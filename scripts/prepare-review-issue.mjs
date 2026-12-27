@@ -207,6 +207,7 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
       "sourceSubmissionId",
       "round",
       "points",
+      "proposedPointSet",
       "omittedPointIds",
       "aiNote",
       "findings"
@@ -224,6 +225,66 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
     throw new Error("The revision does not match the original submission and image checksum.");
 
   const originals = new Map(source.pointData.controlPoints.map((p) => [p.id, p]));
+  let proposedPointSet;
+  if (revision.proposedPointSet !== undefined) {
+    const proposal = revision.proposedPointSet;
+    if (
+      source.requestAiControlPoints !== true ||
+      !onlyKeys(proposal, ["mode", "points"]) ||
+      proposal.mode !== "replace" ||
+      !Array.isArray(proposal.points) ||
+      proposal.points.length < 1 ||
+      proposal.points.length > 2000 ||
+      revision.points.length !== 0
+    )
+      throw new Error(
+        "An alternative point set requires an explicit request and cannot be combined with point edits."
+      );
+    const ids = new Set();
+    const points = proposal.points.map((point) => {
+      if (
+        !onlyKeys(point, ["id", "label", "role", "historicPixel", "modernLocation", "aiNote"]) ||
+        typeof point.id !== "string" ||
+        !FINDING_ID.test(point.id) ||
+        ids.has(point.id) ||
+        originals.has(point.id) ||
+        typeof point.label !== "string" ||
+        !point.label.trim() ||
+        point.label.length > 500 ||
+        // eslint-disable-next-line no-control-regex -- reject controls and bidi overrides in untrusted point labels.
+        /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(point.label) ||
+        !["fit", "check"].includes(point.role) ||
+        !onlyKeys(point.historicPixel, ["x", "y"]) ||
+        !Number.isFinite(point.historicPixel.x) ||
+        point.historicPixel.x < 0 ||
+        point.historicPixel.x > source.pointData.map.widthPx ||
+        !Number.isFinite(point.historicPixel.y) ||
+        point.historicPixel.y < 0 ||
+        point.historicPixel.y > source.pointData.map.heightPx ||
+        !onlyKeys(point.modernLocation, ["longitude", "latitude", "crs"]) ||
+        point.modernLocation.crs !== "EPSG:4326" ||
+        !Number.isFinite(point.modernLocation.longitude) ||
+        Math.abs(point.modernLocation.longitude) > 180 ||
+        !Number.isFinite(point.modernLocation.latitude) ||
+        Math.abs(point.modernLocation.latitude) > MAX_LATITUDE
+      )
+        throw new Error("Invalid AI-proposed point pair.");
+      ids.add(point.id);
+      const label = note(point.label);
+      const aiNote = note(point.aiNote);
+      return {
+        id: point.id,
+        label,
+        role: point.role,
+        historicPixel: point.historicPixel,
+        modernLocation: point.modernLocation,
+        ...(aiNote ? { aiNote } : {})
+      };
+    });
+    proposedPointSet = { mode: "replace", points };
+  }
+  if (source.origin === "codex-initial-context" && !proposedPointSet)
+    throw new Error("The initial AI draft must include proposed point pairs.");
   const seen = new Set();
   const changes = revision.points.map((point) => {
     const original = object(point) ? originals.get(point.id) : undefined;
@@ -274,7 +335,9 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
     };
   });
   if (revision.omittedPointIds !== undefined) {
-    const expectedOmitted = [...originals.keys()].filter((id) => !seen.has(id));
+    const expectedOmitted = proposedPointSet
+      ? []
+      : [...originals.keys()].filter((id) => !seen.has(id));
     if (
       !Array.isArray(revision.omittedPointIds) ||
       revision.omittedPointIds.length !== expectedOmitted.length ||
@@ -283,11 +346,15 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
       throw new Error("The revision contains invalid omitted point identifiers.");
   }
   const overview = note(revision.aiNote);
-  const findings = reviewFindings(revision.findings, originals, source.pointData.map);
+  const findingPoints = proposedPointSet
+    ? new Map(proposedPointSet.points.map((point) => [point.id, point]))
+    : originals;
+  const findings = reviewFindings(revision.findings, findingPoints, source.pointData.map);
   const details = JSON.stringify(
     {
       ...(overview ? { aiNote: overview } : {}),
       points: changes,
+      ...(proposedPointSet ? { proposedPointSet } : {}),
       ...(findings.length ? { findings } : {})
     },
     null,
@@ -330,7 +397,9 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
           ""
         ]
       : []),
-    `Revision entries: ${changes.length}; source points omitted and unchanged: ${originals.size - seen.size}. Fit and check roles and enabled states are preserved.`,
+    proposedPointSet
+      ? `Alternative point set: ${proposedPointSet.points.length} proposed pairs. Explicit application replaces the current working points; fit and check roles remain separate. The submitted originals remain in the source record.`
+      : `Revision entries: ${changes.length}; source points omitted and unchanged: ${originals.size - seen.size}. Fit and check roles and enabled states are preserved.`,
     "",
     "The following is proposed point data, not an independently recomputed fit. A reviewer must inspect the overlay and calculate QA in the picker.",
     "",

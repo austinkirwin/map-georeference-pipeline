@@ -115,8 +115,9 @@ jobs:
                 'A draft intake manifest and review image are waiting in [pull request #' + pull.number + '](' + pull.html_url + ').',
                 'Verify the metadata and sharing permission, then mark the pull request ready and merge it. The picker link works after the pull request is merged and Pages deploys.', '',
                 '- [ ] Verify map date, place, source, and sharing permission.',
-                '- [ ] Pair well-distributed fit points and independent check points.',
-                '- [ ] Review the overlay and uncertainty before drawing conclusions.', '',
+                'After the pull request is merged, an operator can initiate a Codex review of this Issue. Codex should identify candidate landmarks, propose separate fit and independent check points, and return a draft transformation and findings to this Issue. Uploading the map does not start Codex automatically.', '',
+                '- [ ] Review the Codex draft, verify the landmarks, overlay, and uncertainty.',
+                '- [ ] Submit suggestions on this same Issue for another Codex review if needed.', '',
                 'Any supplied modern-map center is approximate and is not a georeference. This is a research tool, not a legal zoning determination.'
               ].join('\n');
               const { data: issue } = await github.rest.issues.create({ owner, repo, title: 'Map intake: ' + id, body, labels: [...INTAKE_LABELS.map((label) => label.name), 'queued'] });

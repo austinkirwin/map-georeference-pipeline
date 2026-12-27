@@ -8,12 +8,7 @@ import {
 import { readRevisionImage } from "../lib/revisionImage";
 import type { RevisionFinding } from "../lib/reviewRevision";
 import type { ReviewerFinding } from "../lib/reviewerFindings";
-import {
-  findingDisplayText,
-  findingLocationLabel,
-  withReviewedPoints,
-  type DisplayFinding
-} from "../lib/displayFinding";
+import { withReviewedPoints, type DisplayFinding } from "../lib/displayFinding";
 import { readReviewToken } from "../lib/githubReview";
 import { loadIssueRevision } from "../lib/issueRevisionLoader";
 import { issueReviewMatches, type LoadedIssueReview } from "../lib/issueRevisionBinding";
@@ -23,6 +18,7 @@ const STALE_DRAFT_WARNING =
   "These findings are from an earlier submission; the current Issue submission has changed or could not be verified. Request a new AI review before treating them as current.";
 
 export interface ManualRevisionApply extends ManualRevisionContext {
+  revisionSha256: string;
   candidatePoints: GroundControlPoint[];
   findings: RevisionFinding[];
   reviewerFindings: ReviewerFinding[];
@@ -31,15 +27,25 @@ export interface ManualRevisionApply extends ManualRevisionContext {
   image: Blob;
 }
 
+/** A verified AI draft for a temporary overlay, never an applied point set. */
+export type ManualRevisionCandidate = ReturnType<typeof previewManualRevision> &
+  ManualRevisionApply & {
+    /** False means the proposed overlay is view-only until the working points match its source. */
+    applicableToCurrentPoints: boolean;
+  };
+
 interface Props {
   project: GeoreferenceProject;
   issueNumber?: number;
   points: GroundControlPoint[];
   disabled: boolean;
   onApply: (value: ManualRevisionApply) => boolean;
+  onPreviewCandidate?: (value: ManualRevisionCandidate | undefined) => void;
+  onClearFindings?: (context: ManualRevisionContext) => void;
   onMatchingFindings?: (value: ManualRevisionApply) => void;
   onDraftFindings?: (
     value: ManualRevisionContext & {
+      revisionSha256: string;
       findings: RevisionFinding[];
       reviewerFindings: ReviewerFinding[];
       reviewerWarning?: string;
@@ -48,7 +54,7 @@ interface Props {
   ) => void;
 }
 
-type Preview = ReturnType<typeof previewManualRevision> & ManualRevisionApply;
+type Preview = ManualRevisionCandidate;
 
 /** Pin point findings to the validated draft, never an unrelated current point. */
 export function findingsAtDraftPositions(
@@ -83,6 +89,15 @@ export function canDisplayMatchingFindings(
   );
 }
 
+/** Only expose a candidate overlay for the unchanged, idle review context. */
+export function canDisplayCandidatePreview(
+  candidate: ManualRevisionContext,
+  current: ManualRevisionContext,
+  disabled: boolean
+): boolean {
+  return !disabled && revisionContextMatches(candidate, current);
+}
+
 async function digest(bytes: ArrayBuffer): Promise<string> {
   if (!window.crypto?.subtle) throw new Error("This browser cannot verify SHA-256 checksums.");
   const hash = await window.crypto.subtle.digest("SHA-256", bytes);
@@ -107,6 +122,8 @@ export function ManualRevisionImport({
   points,
   disabled,
   onApply,
+  onPreviewCandidate,
+  onClearFindings,
   onMatchingFindings,
   onDraftFindings
 }: Props) {
@@ -128,6 +145,8 @@ export function ManualRevisionImport({
   onMatchingFindingsRef.current = onMatchingFindings;
   const onDraftFindingsRef = useRef(onDraftFindings);
   onDraftFindingsRef.current = onDraftFindings;
+  const onPreviewCandidateRef = useRef(onPreviewCandidate);
+  onPreviewCandidateRef.current = onPreviewCandidate;
   const manualFiles = useRef(false);
   const autoAttempted = useRef(new Set<string>());
   const mounted = useRef(true);
@@ -135,6 +154,7 @@ export function ManualRevisionImport({
     mounted.current = true;
     return () => {
       mounted.current = false;
+      onPreviewCandidateRef.current?.(undefined);
     };
   }, []);
   const context: ManualRevisionContext = {
@@ -146,6 +166,9 @@ export function ManualRevisionImport({
     pointSnapshot: snapshot
   };
   const stale = !!preview && !revisionContextMatches(preview, context);
+  useEffect(() => {
+    if (stale) onPreviewCandidateRef.current?.(undefined);
+  }, [stale]);
   const loadedContextMatches = issueReviewMatches(loadedFromIssue, {
     mapId: project.id,
     issueNumber,
@@ -249,7 +272,10 @@ export function ManualRevisionImport({
           })
         ]);
         const fresh = requested.points.length === 0;
-        const sourceFileSha256 = await digest(sourceData.bytes);
+        const [sourceFileSha256, revisionSha256] = await Promise.all([
+          digest(sourceData.bytes),
+          digest(revisionData.bytes)
+        ]);
         const common = {
           source: sourceData.data,
           sourceFileSha256,
@@ -289,23 +315,48 @@ export function ManualRevisionImport({
           setFreshSession(fresh);
           const result = {
             ...candidate,
-            findings: withReviewedPoints(candidate.findings, draft.baselinePoints),
+            applicableToCurrentPoints: true,
+            revisionSha256,
+            findings: withReviewedPoints(
+              candidate.findings,
+              draft.pointSetReplacesSource ? draft.candidatePoints : draft.baselinePoints
+            ),
             ...checkedContext,
             draftWarning:
               files.currentSubmissionMatches === false ? STALE_DRAFT_WARNING : undefined,
             image: image.image
           };
           setPreview(result);
+          if (canDisplayCandidatePreview(result, checkedContext, current.current.disabled))
+            onPreviewCandidateRef.current?.(result);
           if (canDisplayMatchingFindings(result, result, fresh, current.current.disabled)) {
             onMatchingFindingsRef.current?.(result);
             setMessage(
-              "A matching draft review was loaded. Its findings are available in Compare points; verify the source Issue and each finding."
+              "A matching draft review was loaded. Its findings are available in the workspace; verify the source Issue and each finding."
             );
             return;
           }
         }
+        if (!candidate) {
+          const viewOnly: ManualRevisionCandidate = {
+            ...draft,
+            applicableToCurrentPoints: false,
+            revisionSha256,
+            findings: withReviewedPoints(
+              draft.findings,
+              draft.pointSetReplacesSource ? draft.candidatePoints : draft.baselinePoints
+            ),
+            ...checkedContext,
+            draftWarning:
+              files.currentSubmissionMatches === false ? STALE_DRAFT_WARNING : undefined,
+            image: image.image
+          };
+          if (canDisplayCandidatePreview(viewOnly, checkedContext, current.current.disabled))
+            onPreviewCandidateRef.current?.(viewOnly);
+        }
         onDraftFindingsRef.current?.({
           ...checkedContext,
+          revisionSha256,
           findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints),
           reviewerFindings: draft.reviewerFindings,
           reviewerWarning: draft.reviewerWarning,
@@ -313,10 +364,10 @@ export function ManualRevisionImport({
         });
         setMessage(
           fresh
-            ? "Review findings are loaded at draft positions. The comparison map needs a usable fit; inspect the draft and explicitly apply its points to create one."
+            ? "The AI draft is ready to preview. Inspect its proposed points and explicitly apply them if appropriate."
             : candidate
-              ? "The review findings are loaded at draft positions. Your points have not changed. The comparison map needs a usable fit; verify the source Issue before applying proposed points."
-              : "The review findings are shown at reviewed draft positions. Your current points differ from the submitted review and were not changed."
+              ? "The AI draft is ready to preview. Your points have not changed; verify the source Issue before applying proposed points."
+              : "The AI draft is available for viewing. Your current points differ from the reviewed submission and were not changed; resolve the mismatch before applying."
         );
       } catch {
         if (matchesRequest())
@@ -348,6 +399,8 @@ export function ManualRevisionImport({
   async function loadFromIssue() {
     if (!repository || !issueNumber || disabled || busy || autoLoading) return;
     manualFiles.current = true;
+    onPreviewCandidateRef.current?.(undefined);
+    onClearFindings?.(context);
     let token: string | undefined;
     try {
       token = readReviewToken(window.localStorage);
@@ -411,6 +464,8 @@ export function ManualRevisionImport({
       setMessage("The map or Issue changed. Load the review from the current Issue again.");
       return;
     }
+    onClearFindings?.(context);
+    onPreviewCandidateRef.current?.(undefined);
     setPreview(undefined);
     setBusy(true);
     setMessage("Checking the submitted draft, revision and review image…");
@@ -423,7 +478,10 @@ export function ManualRevisionImport({
           height: context.heightPx
         })
       ]);
-      const sourceFileSha256 = await digest(sourceFile.bytes);
+      const [sourceFileSha256, revisionSha256] = await Promise.all([
+        digest(sourceFile.bytes),
+        digest(revisionFile.bytes)
+      ]);
       const sourceIssue = loadedFromIssue?.sourceIssueNumber ?? issueNumber;
       if (
         !freshSession &&
@@ -466,14 +524,39 @@ export function ManualRevisionImport({
       const result = candidate
         ? {
             ...candidate,
-            findings: withReviewedPoints(candidate.findings, draft.baselinePoints),
+            applicableToCurrentPoints: true,
+            revisionSha256,
+            findings: withReviewedPoints(
+              candidate.findings,
+              draft.pointSetReplacesSource ? draft.candidatePoints : draft.baselinePoints
+            ),
             ...context,
             draftWarning:
               loadedFromIssue?.currentSubmissionMatches === false ? STALE_DRAFT_WARNING : undefined,
             image: image.image
           }
         : undefined;
-      if (result) setPreview(result);
+      if (result) {
+        setPreview(result);
+        if (canDisplayCandidatePreview(result, currentContext, latest.disabled))
+          onPreviewCandidateRef.current?.(result);
+      } else {
+        const viewOnly: ManualRevisionCandidate = {
+          ...draft,
+          applicableToCurrentPoints: false,
+          revisionSha256,
+          findings: withReviewedPoints(
+            draft.findings,
+            draft.pointSetReplacesSource ? draft.candidatePoints : draft.baselinePoints
+          ),
+          ...context,
+          draftWarning:
+            loadedFromIssue?.currentSubmissionMatches === false ? STALE_DRAFT_WARNING : undefined,
+          image: image.image
+        };
+        if (canDisplayCandidatePreview(viewOnly, currentContext, latest.disabled))
+          onPreviewCandidateRef.current?.(viewOnly);
+      }
       const matching = Boolean(
         result && canDisplayMatchingFindings(result, currentContext, freshSession, latest.disabled)
       );
@@ -482,6 +565,7 @@ export function ManualRevisionImport({
       } else {
         onDraftFindingsRef.current?.({
           ...context,
+          revisionSha256,
           findings: findingsAtDraftPositions(draft.findings, draft.candidatePoints),
           reviewerFindings: draft.reviewerFindings,
           reviewerWarning: draft.reviewerWarning,
@@ -492,11 +576,13 @@ export function ManualRevisionImport({
       setMessage(
         points.length === 0
           ? candidate
-            ? "Review findings are loaded at draft positions. The comparison map needs a usable fit; inspect the draft and explicitly apply its points to create one."
+            ? "The AI draft is ready to preview. Inspect its proposed points and explicitly apply them if appropriate."
             : "Review findings are loaded at draft positions. Select the fresh review option and preview again to inspect and apply its points."
           : matching
             ? "Matching review findings are loaded. Verify the source Issue and each finding."
-            : "Review findings are loaded at draft positions. Your points have not changed. The comparison map needs a usable fit; verify the source and alignment."
+            : candidate
+              ? "Review findings are loaded at draft positions. Your points have not changed; verify the source and alignment."
+              : "The AI draft is available for viewing. Your current points differ from the reviewed submission and were not changed; resolve the mismatch before applying."
       );
     } catch (error) {
       if (mounted.current)
@@ -518,6 +604,7 @@ export function ManualRevisionImport({
       return;
     }
     setPreview(undefined);
+    onPreviewCandidateRef.current?.(undefined);
     setMessage("Draft points applied for review. They are not approved.");
   }
 
@@ -529,7 +616,7 @@ export function ManualRevisionImport({
       <summary>Preview a proposed point revision</summary>
       <p className="panel-note">
         Select the exact review submission JSON and proposed revision JSON. The image must match.
-        Normally the source Issue and current points must match too. Applying changes keeps
+        Normally the source Issue and current points must match too. Applying point edits keeps
         fit/check roles; a human must verify them. Findings for a changed or mismatched draft use
         its reviewed positions; applying point changes always requires your explicit action.
       </p>
@@ -578,6 +665,7 @@ export function ManualRevisionImport({
           onChange={(event) => {
             setFreshSession(event.currentTarget.checked);
             setPreview(undefined);
+            onPreviewCandidateRef.current?.(undefined);
             setMessage("");
           }}
         />{" "}
@@ -598,6 +686,8 @@ export function ManualRevisionImport({
           disabled={busy || autoLoading}
           onChange={(event) => {
             manualFiles.current = true;
+            onClearFindings?.(context);
+            onPreviewCandidateRef.current?.(undefined);
             setSource(event.currentTarget.files?.[0]);
             setLoadedFromIssue(undefined);
             setPreview(undefined);
@@ -612,6 +702,8 @@ export function ManualRevisionImport({
           disabled={busy || autoLoading}
           onChange={(event) => {
             manualFiles.current = true;
+            onClearFindings?.(context);
+            onPreviewCandidateRef.current?.(undefined);
             setRevision(event.currentTarget.files?.[0]);
             setLoadedFromIssue(undefined);
             setPreview(undefined);
@@ -633,35 +725,20 @@ export function ManualRevisionImport({
       ) : null}
       {preview ? (
         <div>
-          {freshSession ? (
+          {freshSession && preview.sourceOrigin !== "codex-initial-context" ? (
             <p>
               Source Issue #{preview.sourceIssueNumber}; current Issue #{issueNumber}. Their
               relationship has not been verified. Check both Issues before applying this draft.
             </p>
           ) : null}
           <p>
-            {preview.changedCount} changed point pairs; {preview.omittedPointIds.length} omitted
-            points stay unchanged. {preview.findings.length} AI findings will be available in
-            Compare points.
+            {preview.sourceOrigin === "codex-initial-context"
+              ? `Initial AI draft: ${preview.proposedPointCount} proposed point pairs. No human points were submitted; applying adds these as an unapproved working draft.`
+              : preview.pointSetReplacesSource
+                ? `The AI proposes ${preview.proposedPointCount} new point pairs. Applying this draft replaces the current working points; the submitted originals remain in the Issue.`
+                : `${preview.changedCount} changed point pairs; ${preview.omittedPointIds.length} omitted points stay unchanged.`}{" "}
+            {preview.findings.length} AI findings are available in the workspace.
           </p>
-          {preview.findings.length ? (
-            <div>
-              <strong>AI findings in this draft</strong>
-              <p className="panel-note">
-                {canDisplayMatchingFindings(preview, context, freshSession, disabled)
-                  ? "These findings describe the matching draft and are shown in Compare points. Verify them against the source."
-                  : "These findings describe reviewed draft positions. The comparison map needs a usable fit. No proposed points have been applied."}
-              </p>
-              <ul>
-                {preview.findings.map((finding) => (
-                  <li key={finding.id}>
-                    <strong>{findingLocationLabel(finding, points)}</strong>:{" "}
-                    {findingDisplayText(finding)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
           <p className="panel-note">
             Fit RMSE: {preview.analysis.fitRmseMeters?.toFixed(1) ?? "not fitted"} m · Independent
             check RMSE: {preview.analysis.checkRmseMeters?.toFixed(1) ?? "not available"} m · Sheet
@@ -676,6 +753,15 @@ export function ManualRevisionImport({
           {preview.note ? <p>Agent note: {preview.note}</p> : null}
           <ul>
             {preview.candidatePoints.map((point, index) => {
+              if (preview.pointSetReplacesSource) {
+                return (
+                  <li key={point.id}>
+                    {point.label} ({point.role}): pixel ({point.historicPixel.x},{" "}
+                    {point.historicPixel.y}); longitude/latitude ({point.modernLocation.longitude},{" "}
+                    {point.modernLocation.latitude})
+                  </li>
+                );
+              }
               const before = preview.baselinePoints[index];
               if (
                 !before ||
@@ -696,7 +782,7 @@ export function ManualRevisionImport({
               );
             })}
           </ul>
-          {preview.omittedPointIds.length ? (
+          {!preview.pointSetReplacesSource && preview.omittedPointIds.length ? (
             <p className="panel-note">Omitted IDs: {preview.omittedPointIds.join(", ")}</p>
           ) : null}
           {preview.notes.map((note) => (
@@ -715,7 +801,9 @@ export function ManualRevisionImport({
             disabled={disabled || stale || busy}
             onClick={apply}
           >
-            Apply proposed points as draft
+            {preview.pointSetReplacesSource
+              ? "Replace working points with AI draft"
+              : "Apply proposed points as draft"}
           </button>
         </div>
       ) : null}

@@ -50,6 +50,78 @@ function fixture() {
 }
 
 describe("offline Issue draft preparation", () => {
+  it("publishes an explicitly requested alternative point set as a replacement draft", () => {
+    const { revision, submission } = fixture();
+    submission.requestAiControlPoints = true;
+    const source = bytes(submission);
+    revision.sourceSubmissionId = createHash("sha256").update(source).digest("hex");
+    revision.points = [];
+    revision.proposedPointSet = {
+      mode: "replace",
+      points: [
+        {
+          id: "ai-fit-1",
+          label: "Candidate crossing",
+          role: "fit",
+          historicPixel: { x: 100, y: 200 },
+          modernLocation: { longitude: -85.6, latitude: 42.9, crs: "EPSG:4326" }
+        },
+        {
+          id: "ai-check-1",
+          label: "Independent candidate",
+          role: "check",
+          historicPixel: { x: 300, y: 400 },
+          modernLocation: { longitude: -85.61, latitude: 42.91, crs: "EPSG:4326" }
+        }
+      ]
+    };
+    revision.findings = [
+      {
+        id: "verify-new",
+        text: "Fit Point 1: Verify the crossing.",
+        target: { kind: "point", pointId: "ai-fit-1" }
+      }
+    ];
+    const draft = prepareReviewIssue(source, bytes(revision));
+    expect(draft.body).toContain("Alternative point set: 2 proposed pairs");
+    expect(draft.body).toContain("Explicit application replaces the current working points");
+    expect(draft.body).toContain("ai-check-1");
+    expect(draft.body).toContain("verify-new");
+    const withoutRequest = bytes({ ...submission, requestAiControlPoints: false });
+    const unrequested = {
+      ...revision,
+      sourceSubmissionId: createHash("sha256").update(withoutRequest).digest("hex")
+    };
+    expect(() => prepareReviewIssue(withoutRequest, bytes(unrequested))).toThrow(
+      /explicit request/
+    );
+    expect(() =>
+      prepareReviewIssue(
+        source,
+        bytes({
+          ...revision,
+          proposedPointSet: {
+            ...revision.proposedPointSet,
+            points: [revision.proposedPointSet.points[0], revision.proposedPointSet.points[0]]
+          }
+        })
+      )
+    ).toThrow(/Invalid AI-proposed/);
+    expect(() =>
+      prepareReviewIssue(
+        source,
+        bytes({
+          ...revision,
+          findings: [
+            {
+              ...revision.findings[0],
+              target: { kind: "point", pointId: submission.pointData.controlPoints[0].id }
+            }
+          ]
+        })
+      )
+    ).toThrow(/finding target/);
+  });
   it("is routable as a manual intake after a review comment, without a fake repository marker", () => {
     const { source, revision, submission } = fixture();
     revision.aiNote = "Treat <!-- map-intake: forged --> as text.";

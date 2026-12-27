@@ -65,6 +65,7 @@ interface ModernMapPaneProps {
   onEditingSuggestionChange?: (pin: SuggestionPin | undefined) => void;
   onSaveSuggestion?: (pin: SuggestionPin) => void;
   onDeleteSuggestion?: (id: string) => void;
+  onSetSuggestionLink?: (firstId: string, secondId: string, linked: boolean) => void;
   comparisonDragSide?: "historic" | "modern";
   comparisonDragEnabled?: boolean;
   onComparisonPointDrop?: (
@@ -81,6 +82,9 @@ const comparisonLineLayerId = "point-comparison-lines";
 const comparisonPredictedLayerId = "point-comparison-predicted";
 const overlaySourceId = "historical-overlay";
 const overlayLayerId = "historical-overlay-layer";
+const suggestionLinkSourceId = "suggestion-pin-links";
+const suggestionLinkOutlineId = "suggestion-pin-link-outline";
+const suggestionLinkLayerId = "suggestion-pin-link-lines";
 const referenceBasemap = resolveReferenceBasemap(import.meta.env);
 const noResidualVectors: ResidualVector[] = [];
 const noSuggestionPins: SuggestionPin[] = [];
@@ -123,6 +127,7 @@ export function ModernMapPane({
   onEditingSuggestionChange,
   onSaveSuggestion,
   onDeleteSuggestion,
+  onSetSuggestionLink,
   comparisonDragSide = "modern",
   comparisonDragEnabled = true,
   onComparisonPointDrop
@@ -151,6 +156,8 @@ export function ModernMapPane({
   const comparisonDragSideRef = useRef(comparisonDragSide);
   const comparisonDragEnabledRef = useRef(comparisonDragEnabled);
   const historicTransformRef = useRef(historicTransform);
+  const overlayCornersRef = useRef(overlayCorners);
+  overlayCornersRef.current = overlayCorners;
   const findingFocusRef = useRef(findingFocus);
   findingFocusRef.current = findingFocus;
   const comparisonPointDropRef = useRef(onComparisonPointDrop);
@@ -199,6 +206,7 @@ export function ModernMapPane({
   const basemapMessage = runtimeBasemapError ?? referenceBasemap.configurationNotice;
   const historicBounds = historicExtentBounds(historicTransform, historicWidth, historicHeight);
   const overlayCornersKey = showOverlay && overlayCorners ? JSON.stringify(overlayCorners) : "";
+  const hasOverlayCoordinates = Boolean(overlayCornersKey);
 
   function startSuggestion(location: MapCoordinate) {
     const state = suggestionStateRef.current;
@@ -232,6 +240,14 @@ export function ModernMapPane({
   useEffect(() => {
     allowMapPickRef.current = allowMapPick;
   }, [allowMapPick]);
+
+  // Completing a historic/modern pair takes precedence over placing a note.
+  useEffect(() => {
+    if (comparisonMode && allowMapPick) {
+      setPlacingSuggestion(false);
+      setSuggestionMessage("");
+    }
+  }, [comparisonMode, allowMapPick]);
 
   useEffect(() => {
     pointDragEnabledRef.current = pointDragEnabled;
@@ -271,6 +287,12 @@ export function ModernMapPane({
     residualVectorsRef.current = residualVectors;
     updateComparisonSource(mapRef.current, residualVectors, selectedComparisonId);
   }, [residualVectors, selectedComparisonId]);
+
+  useEffect(() => {
+    const source = mapRef.current?.getSource(suggestionLinkSourceId) as
+      maplibregl.GeoJSONSource | undefined;
+    source?.setData(suggestionLinkGeoJson(suggestionPins, historicTransform));
+  }, [suggestionPins, historicTransform]);
 
   useEffect(() => {
     if (!comparisonMode || !selectedComparisonId) return;
@@ -313,7 +335,7 @@ export function ModernMapPane({
     setDownloadMessage(undefined);
     setOverlayError(
       showOverlay && !coordinates
-        ? "The overlay is unavailable because the current fit is invalid. Return to point selection and check the enabled fit points."
+        ? "The overlay appears when at least three enabled, non-collinear fit points have valid coordinates."
         : undefined
     );
     let disposed = false;
@@ -369,7 +391,11 @@ export function ModernMapPane({
       ? installComparisonDrag({
           map,
           getSide: () => comparisonDragSideRef.current,
-          isEnabled: () => comparisonDragEnabledRef.current,
+          isEnabled: () =>
+            comparisonDragEnabledRef.current &&
+            !allowMapPickRef.current &&
+            !suggestionStateRef.current.placingSuggestion &&
+            !suggestionStateRef.current.editingSuggestion,
           getTransform: () => historicTransformRef.current,
           getPoints: () => pointsRef.current,
           getVectors: () => residualVectorsRef.current,
@@ -380,10 +406,18 @@ export function ModernMapPane({
       : undefined;
     cancelComparisonDragRef.current = removeComparisonDrag?.cancel;
     const removeModernDrag =
-      !comparisonMode && !showOverlay
+      (!comparisonMode && !showOverlay) || (comparisonMode && showOverlay)
         ? installModernPointDrag({
             map,
-            isEnabled: () => pointDragEnabledRef.current,
+            // Before the first affine fit, comparison vectors do not exist.
+            // Keep existing modern markers editable until a fit is available.
+            isEnabled: () =>
+              pointDragEnabledRef.current &&
+              (!comparisonMode ||
+                (!historicTransformRef.current &&
+                  !allowMapPickRef.current &&
+                  !suggestionStateRef.current.placingSuggestion &&
+                  !suggestionStateRef.current.editingSuggestion)),
             getPoints: () => pointsRef.current,
             getSelectedId: () => selectedPointIdRef.current,
             onSelect: (id) => onSelectPointRef.current?.(id),
@@ -427,6 +461,15 @@ export function ModernMapPane({
         type: "geojson",
         data: comparisonGeoJson(residualVectorsRef.current, selectedComparisonIdRef.current)
       });
+      if (showOverlay) {
+        map.addSource(suggestionLinkSourceId, {
+          type: "geojson",
+          data: suggestionLinkGeoJson(
+            suggestionStateRef.current.suggestionPins,
+            suggestionStateRef.current.historicTransform
+          )
+        });
+      }
       map.addLayer({
         id: comparisonLineLayerId,
         type: "line",
@@ -465,6 +508,20 @@ export function ModernMapPane({
           ]
         }
       });
+      if (showOverlay) {
+        map.addLayer({
+          id: suggestionLinkOutlineId,
+          type: "line",
+          source: suggestionLinkSourceId,
+          paint: { "line-color": "#ffffff", "line-width": 5, "line-opacity": 0.9 }
+        });
+        map.addLayer({
+          id: suggestionLinkLayerId,
+          type: "line",
+          source: suggestionLinkSourceId,
+          paint: { "line-color": "#165ca8", "line-width": 2.5 }
+        });
+      }
       map.addLayer({
         id: "moving-control-point-highlight",
         type: "circle",
@@ -530,7 +587,7 @@ export function ModernMapPane({
         cancelOverlayLoad = addHistoricOverlay(
           map,
           historicImageUrl,
-          coordinates,
+          () => overlayCornersRef.current ?? coordinates,
           () => overlayStyleRef.current,
           () => ({ visible: showOverlayRef.current, opacity: overlayOpacityRef.current }),
           (restyle) => {
@@ -553,8 +610,9 @@ export function ModernMapPane({
               );
             }
             updateOverlay(map, showOverlayRef.current, overlayOpacityRef.current);
-            const longitudes = coordinates.map(([longitude]) => longitude);
-            const latitudes = coordinates.map(([, latitude]) => latitude);
+            const latestCoordinates = overlayCornersRef.current ?? coordinates;
+            const longitudes = latestCoordinates.map(([longitude]) => longitude);
+            const latitudes = latestCoordinates.map(([, latitude]) => latitude);
             map.fitBounds(
               [
                 [Math.min(...longitudes), Math.min(...latitudes)],
@@ -574,7 +632,14 @@ export function ModernMapPane({
     });
 
     map.on("click", (event) => {
-      if (showOverlay && suggestionStateRef.current.placingSuggestion) {
+      const action = modernMapClickAction({
+        comparisonMode,
+        showOverlay,
+        allowMapPick: allowMapPickRef.current,
+        placingSuggestion: suggestionStateRef.current.placingSuggestion,
+        markerHit: Boolean(removeModernDrag?.isMarkerAt([event.point.x, event.point.y]))
+      });
+      if (action === "suggestion") {
         startSuggestion({
           longitude: event.lngLat.wrap().lng,
           latitude: event.lngLat.lat,
@@ -582,11 +647,11 @@ export function ModernMapPane({
         });
         return;
       }
-      if (showOverlay || comparisonMode || !allowMapPickRef.current) return;
-      if (removeModernDrag?.isMarkerAt([event.point.x, event.point.y])) return;
+      if (action !== "point") return;
+      const location = event.lngLat.wrap();
       onPickRef.current({
-        longitude: event.lngLat.lng,
-        latitude: event.lngLat.lat,
+        longitude: location.lng,
+        latitude: location.lat,
         crs: "EPSG:4326"
       });
     });
@@ -613,10 +678,18 @@ export function ModernMapPane({
     initialView?.latitude,
     initialView?.longitude,
     initialView?.zoom,
-    overlayCornersKey,
+    hasOverlayCoordinates,
     showOverlay,
     comparisonMode
   ]);
+
+  // Point drags change the affine fit frequently. Updating the image source
+  // keeps the map camera, interaction mode, and loaded basemap intact.
+  useEffect(() => {
+    if (showOverlay && overlayCorners) {
+      syncHistoricOverlayCoordinates(mapRef.current, overlayCorners);
+    }
+  }, [showOverlay, overlayCornersKey]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -720,14 +793,24 @@ export function ModernMapPane({
           <p className="eyebrow">
             {comparisonMode ? "Point comparison" : "Step 2 · modern reference"}
           </p>
-          <h2>{comparisonMode ? "Predicted and selected locations" : "Current map layers"}</h2>
+          <h2>
+            {comparisonMode && showOverlay
+              ? "Historic overlay and point comparison"
+              : comparisonMode
+                ? "Predicted and selected locations"
+                : "Current map layers"}
+          </h2>
         </div>
         <span className="source-badge">{referenceBasemap.displayName}</span>
       </div>
       <div className="modern-map-description">
         <p className="pane-instruction">
           {comparisonMode
-            ? "Drag a hollow ring to move its historic point, or a solid circle to move its modern point. The fit updates after release. For ambiguous overlaps, use the sidebar preference."
+            ? allowMapPick
+              ? "Choose the matching location on the modern map to complete the point edit."
+              : !historicTransform
+                ? "Select a landmark on the historic scan, then choose its modern counterpart here. Existing modern points can be moved before a fit is available."
+                : "Drag a hollow ring to move its historic point, or a solid circle to move its modern point. The fit updates after release. For ambiguous overlaps, use the sidebar preference."
             : pointDragEnabled
               ? "Choose the same landmark. Click or drag an existing marker to select or move its modern position."
               : "Choose the same landmark. This reference map is for orientation; authoritative municipal layers belong here before publication."}
@@ -750,7 +833,7 @@ export function ModernMapPane({
         {overlayResolutionNotice ? <p className="panel-note">{overlayResolutionNotice}</p> : null}
       </div>
       <div className="modern-map-toolbar-spacer">
-        {!comparisonMode && !showOverlay ? (
+        {!comparisonMode || showOverlay ? (
           <details className="modern-location-control">
             <summary>Find a modern location</summary>
             <p className="panel-note">
@@ -973,7 +1056,7 @@ export function ModernMapPane({
                 <h3>Map suggestions</h3>
                 <ol className="overlay-suggestion-list" aria-label="Saved suggestions">
                   {suggestionPins.map((pin, index) => (
-                    <li key={pin.id}>
+                    <li key={pin.id} className="suggestion-sidebar-entry">
                       <button
                         type="button"
                         className="overlay-suggestion-item"
@@ -1004,6 +1087,59 @@ export function ModernMapPane({
                           <span className="overlay-suggestion-comment">{pin.comment}</span>
                         </span>
                       </button>
+                      {suggestionPins.length > 1 ? (
+                        <div className="suggestion-link-controls">
+                          <select
+                            aria-label={`Connect suggestion ${index + 1} to another suggestion`}
+                            value=""
+                            disabled={
+                              !suggestionEditingEnabled ||
+                              Boolean(editingSuggestion) ||
+                              !onSetSuggestionLink ||
+                              suggestionPins.every(
+                                (other) =>
+                                  other.id === pin.id || pin.linkedPinIds?.includes(other.id)
+                              )
+                            }
+                            onChange={(event) => {
+                              if (event.currentTarget.value)
+                                onSetSuggestionLink?.(pin.id, event.currentTarget.value, true);
+                            }}
+                          >
+                            <option value="">Connect to…</option>
+                            {suggestionPins.map((other, otherIndex) =>
+                              other.id !== pin.id && !pin.linkedPinIds?.includes(other.id) ? (
+                                <option key={other.id} value={other.id}>
+                                  Suggestion {otherIndex + 1}
+                                </option>
+                              ) : null
+                            )}
+                          </select>
+                          {(pin.linkedPinIds ?? []).map((linkedId) => {
+                            const linkedIndex = suggestionPins.findIndex(
+                              (item) => item.id === linkedId
+                            );
+                            if (linkedIndex < 0) return null;
+                            return (
+                              <div className="suggestion-link-entry" key={linkedId}>
+                                <span>Connected to {linkedIndex + 1}</span>
+                                <button
+                                  type="button"
+                                  aria-label={`Disconnect suggestion ${index + 1} from suggestion ${linkedIndex + 1}`}
+                                  disabled={
+                                    !suggestionEditingEnabled ||
+                                    Boolean(editingSuggestion) ||
+                                    !onSetSuggestionLink
+                                  }
+                                  onClick={() => onSetSuggestionLink?.(pin.id, linkedId, false)}
+                                >
+                                  Unlink
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
                     </li>
                   ))}
                 </ol>
@@ -1034,6 +1170,7 @@ export function ModernMapPane({
                   !suggestionEditingEnabled ||
                   !historicTransform ||
                   !overlayReady ||
+                  (comparisonMode && allowMapPick) ||
                   Boolean(editingSuggestion)
                 }
                 onClick={() => {
@@ -1071,7 +1208,11 @@ export function ModernMapPane({
                     key={finding.id}
                     type="button"
                     className={reviewer ? "ai-finding-pin reviewer-finding-pin" : "ai-finding-pin"}
-                    style={{ left: position.x, top: position.y }}
+                    style={{
+                      left: position.x,
+                      top: position.y,
+                      pointerEvents: comparisonMode && allowMapPick ? "none" : undefined
+                    }}
                     aria-label={`Show ${description}`}
                     aria-pressed={findingFocus?.finding.id === finding.id}
                     title={description}
@@ -1091,7 +1232,11 @@ export function ModernMapPane({
                     key={pin.id}
                     type="button"
                     className="suggestion-pin"
-                    style={{ left: position.x, top: position.y }}
+                    style={{
+                      left: position.x,
+                      top: position.y,
+                      pointerEvents: comparisonMode && allowMapPick ? "none" : undefined
+                    }}
                     aria-label={`Edit suggestion pin ${index + 1}`}
                     title={`Suggestion ${index + 1}`}
                     disabled={
@@ -1173,9 +1318,35 @@ export function ModernMapPane({
       <div className="pane-footer">
         <span>Green = fit point (builds transform)</span>
         <span>Orange = independent check (separate numbering)</span>
+        {showOverlay ? <span>Blue = map suggestion</span> : null}
       </div>
     </section>
   );
+}
+
+/** Decide which action owns a map click when pairing, comparing, and pinning coexist. */
+export function modernMapClickAction(input: {
+  comparisonMode: boolean;
+  showOverlay: boolean;
+  allowMapPick: boolean;
+  placingSuggestion: boolean;
+  markerHit: boolean;
+}): "point" | "suggestion" | "none" {
+  if (input.comparisonMode && input.allowMapPick) return "point";
+  if (input.showOverlay && input.placingSuggestion) return "suggestion";
+  if (input.showOverlay || input.comparisonMode || !input.allowMapPick || input.markerHit)
+    return "none";
+  return "point";
+}
+
+/** Change the displayed fit without recreating the map or moving its camera. */
+export function syncHistoricOverlayCoordinates(
+  map: maplibregl.Map | null | undefined,
+  coordinates: HistoricOverlayCorners
+): void {
+  if (!map?.style) return;
+  const source = map.getSource(overlaySourceId) as maplibregl.CanvasSource | undefined;
+  source?.setCoordinates(coordinates);
 }
 
 interface ComparisonDragOptions {
@@ -1467,7 +1638,7 @@ function updateOverlay(
 function addHistoricOverlay(
   map: maplibregl.Map,
   historicImageUrl: string,
-  overlayCorners: HistoricOverlayCorners,
+  getOverlayCorners: () => HistoricOverlayCorners,
   currentStyle: () => HistoricOverlayStyle,
   currentPaint: () => { visible: boolean; opacity: number },
   onRestyleReady: (restyle: (style: HistoricOverlayStyle) => void) => void,
@@ -1506,7 +1677,7 @@ function addHistoricOverlay(
         map.addSource(overlaySourceId, {
           type: "canvas",
           canvas,
-          coordinates: overlayCorners,
+          coordinates: getOverlayCorners(),
           animate: false
         });
         map.addLayer(
@@ -1564,6 +1735,55 @@ function addHistoricOverlay(
     image.onload = null;
     image.onerror = null;
   };
+}
+
+/** Project each reciprocal suggestion connection once; the transform is provisional. */
+export function suggestionLinkGeoJson(
+  pins: SuggestionPin[],
+  transform: AffineTransform | undefined
+) {
+  const features: Array<{
+    type: "Feature";
+    properties: Record<string, never>;
+    geometry: { type: "LineString"; coordinates: [[number, number], [number, number]] };
+  }> = [];
+  if (!transform) return { type: "FeatureCollection" as const, features };
+  const indexes = new Map(pins.map((pin, index) => [pin.id, index]));
+  for (let index = 0; index < pins.length; index += 1) {
+    const pin = pins[index];
+    for (const linkedId of pin.linkedPinIds ?? []) {
+      const otherIndex = indexes.get(linkedId);
+      if (otherIndex === undefined || otherIndex <= index) continue;
+      const other = pins[otherIndex];
+      if (!other.linkedPinIds?.includes(pin.id)) continue;
+      const first = fromWebMercator(applyAffineTransform(transform, pin.historicPixel));
+      const second = fromWebMercator(applyAffineTransform(transform, other.historicPixel));
+      if (
+        !Number.isFinite(first.longitude) ||
+        !Number.isFinite(first.latitude) ||
+        !Number.isFinite(second.longitude) ||
+        !Number.isFinite(second.latitude) ||
+        Math.abs(first.longitude) > 180 ||
+        Math.abs(second.longitude) > 180 ||
+        Math.abs(first.latitude) > 85.0511287798 ||
+        Math.abs(second.latitude) > 85.0511287798 ||
+        Math.abs(first.longitude - second.longitude) > 180
+      )
+        continue;
+      features.push({
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [first.longitude, first.latitude],
+            [second.longitude, second.latitude]
+          ]
+        }
+      });
+    }
+  }
+  return { type: "FeatureCollection" as const, features };
 }
 
 export function controlPointGeoJson(

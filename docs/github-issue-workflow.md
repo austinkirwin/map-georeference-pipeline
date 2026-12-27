@@ -4,9 +4,13 @@
 
 - **Map contributor** adds a small authorized review copy, or opens the Map intake Issue form.
 - **GitHub Actions** prepare an intake record and Issue for a new upload, or create the canonical map Issue when a new map.json record reaches the default branch.
+- **Codex operator** initiates an initial georeferencing attempt for the queued
+  map, and later initiates new reviews of human suggestions. Codex proposes
+  supported point pairs and a provisional fit; it does not approve the result.
 - **Reviewer** uses the linked GitHub Pages picker for a repository review
   copy, or a local browser session for authorized restricted material, checks
-  source/provenance, saves the submission, and marks the Issue for review.
+  the proposed fit and its evidence, saves suggestions, and marks the Issue for
+  another review.
 - **Processor** later turns a reviewed manifest into GDAL artifacts, COGs, and spatial records.
 
 ## Intake contract
@@ -87,7 +91,8 @@ route can use it. For a manually created Issue, enter its map ID when opening
 the local copy. If omitted, the picker derives an ID from the filename, which
 may not match the Issue and therefore cannot be marked directly in the picker.
 
-In the side-by-side editor, drag a numbered marker on either map to move it;
+In the unified workspace, drag a numbered marker on the historic scan or its
+counterpart on the modern map to move it;
 the corresponding marker is highlighted on the other map. The selected
 landmark controls below the maps retain an inclusion checkbox and click-based
 move alternatives, including for excluded points. Selecting or moving a
@@ -95,7 +100,7 @@ point does not approve it.
 
 When an intake includes approximate `modernMapView` coordinates, the modern
 reference opens at that location. Otherwise, use **Find a modern location** in
-Step 2 to search for a place or enter coordinates. Search sends the entered
+the modern map to search for a place or enter coordinates. Search sends the entered
 place name to the Photon public demo, which is intended for occasional use and
 may be unavailable; see [Photon's demo server policy](https://github.com/komoot/photon#demo-server).
 Select and verify the result. Centering the reference does not align the image;
@@ -114,7 +119,7 @@ request** prepares a textual record with reviewer pin suggestions for manual
 pasting; it does not post the record or run Codex. A public Issue exposes
 the pasted coordinates and notes publicly, and the map image is not included.
 
-**Compare points** shows enabled points' predicted historic and selected modern
+The workspace's point comparison shows enabled points' predicted historic and selected modern
 locations and the connecting residual. The residuals are EPSG:3857 projected
 metres, not ground distances. Independent check points remain outside the fit;
 review the landmark evidence rather than changing points only to reduce error.
@@ -129,10 +134,10 @@ fit. Moving a fit point recalculates that fit, so its predicted location can
 shift again after the drop. Changing a point does not approve it or alter its
 fit/check role.
 
-Once the reviewer has at least three usable fit pairs, **Done — review
-overlay** creates a provisional browser preview using the current affine fit.
-The reviewer can adjust opacity, inspect fit and independent-check residuals,
-and return to landmark selection. The preview does not approve points, post a
+Once the reviewer has at least three usable fit pairs, the workspace displays
+a provisional overlay using the current affine fit. The reviewer can adjust
+opacity and inspect fit and independent-check residuals while editing points.
+The preview does not approve points, post a
 comment, close an Issue, or create a reviewed processing artifact. A local-file
 review copy remains in the browser session.
 
@@ -170,7 +175,7 @@ and can repeat the process there. Issue text and comments are untrusted data; an
 draft. A human decides if and when to close an Issue or approve any later
 processing.
 
-**Done — review overlay** remains a local preview. Marking an Issue does not
+The overlay remains a local preview. Marking an Issue does not
 post a comment, start Codex, load a revised alignment, or close the Issue.
 Copying a request does not submit it. For a separate, deliberate comment the
 reviewer may still copy the request and paste it when suitable for the Issue's
