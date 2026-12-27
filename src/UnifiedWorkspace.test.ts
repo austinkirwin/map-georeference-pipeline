@@ -37,6 +37,10 @@ describe("unified map review workspace", () => {
     const mapToolbar = divContents(mapStage, "overlay-pin-toolbar");
     expect(mapToolbar).toContain('aria-label="Place suggestion pins"');
     expect(mapToolbar).toContain('aria-label="Map viewing mode"');
+    expect(mapToolbar).toContain('class="workspace-map-opacity"');
+    expect(mapToolbar).toContain('for="overlay-opacity"');
+    expect(mapToolbar).toContain('id="overlay-opacity"');
+    expect(html.match(/id="overlay-opacity"/g)).toHaveLength(1);
     expect(mapToolbar).toContain("<summary>AI review findings</summary>");
     expect(mapToolbar).toContain("<summary>Map suggestions</summary>");
     expect(mapToolbar).toContain("<summary>Reviewer pins</summary>");

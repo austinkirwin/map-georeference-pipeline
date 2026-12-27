@@ -10,6 +10,7 @@ import {
 import { ModernMapPane } from "./components/ModernMapPane";
 import { PointDataDownload } from "./components/PointDataDownload";
 import { PointDataDialog } from "./components/PointDataDialog";
+import { DisplayedAlignmentControl } from "./components/DisplayedAlignmentControl";
 import { PrivateReviewLauncher } from "./components/PrivateReviewLauncher";
 import { QaPanel } from "./components/QaPanel";
 import { ResearchFinding } from "./components/ResearchFinding";
@@ -879,6 +880,32 @@ export default function App() {
           Overlay
         </button>
       </div>
+      {candidateIsCurrent && candidatePreview ? (
+        <DisplayedAlignmentControl
+          showCandidate={showCandidate}
+          candidateVisible={candidateVisible}
+          applicableToCurrentPoints={candidatePreview.applicableToCurrentPoints}
+          draftWarning={candidatePreview.draftWarning}
+          disabled={Boolean(editingSuggestion || movingPoint || pendingHistoricPoint)}
+          onShowCandidate={() => setShowCandidate(true)}
+          onShowWorking={() => setShowCandidate(false)}
+        />
+      ) : null}
+      {workspaceView === "overlay" ? (
+        <div className="workspace-map-opacity">
+          <label htmlFor="overlay-opacity">Opacity: {Math.round(overlayOpacity * 100)}%</label>
+          <input
+            id="overlay-opacity"
+            max="1"
+            min="0"
+            onChange={(event) => setOverlayOpacity(Number(event.target.value))}
+            step="0.05"
+            type="range"
+            value={overlayOpacity}
+            aria-valuetext={`${Math.round(overlayOpacity * 100)}%`}
+          />
+        </div>
+      ) : null}
       <div
         className="workspace-map-review-dropdowns"
         aria-label="Map review tools"
@@ -1060,44 +1087,6 @@ export default function App() {
           </div>
         ) : null}
 
-        {candidateIsCurrent && candidatePreview ? (
-          <div
-            className="panel unified-draft-selector"
-            role="group"
-            aria-label="Displayed alignment"
-          >
-            <strong>Displayed alignment</strong>
-            <button
-              type="button"
-              aria-pressed={showCandidate}
-              disabled={Boolean(editingSuggestion || movingPoint || pendingHistoricPoint)}
-              onClick={() => setShowCandidate(true)}
-            >
-              AI draft preview
-            </button>
-            <button
-              type="button"
-              aria-pressed={!showCandidate}
-              disabled={Boolean(editingSuggestion || movingPoint || pendingHistoricPoint)}
-              onClick={() => setShowCandidate(false)}
-            >
-              Your working points
-            </button>
-            <p className="panel-note">
-              {candidateVisible
-                ? candidatePreview.applicableToCurrentPoints
-                  ? "This unapproved AI attempt is a read-only preview. Apply it above to edit its points."
-                  : "This unapproved AI attempt is a read-only preview. Your working points differ; restore the submitted points before applying."
-                : "Your working points are unchanged. Select AI draft preview to inspect the proposed alignment."}
-            </p>
-            {candidatePreview.draftWarning ? (
-              <p className="review-submit-feedback is-warning" role="status">
-                {candidatePreview.draftWarning}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
         <section className="review-workbench comparison-workbench" aria-label="Unified map editor">
           <div className="unified-map-column">
             <section
@@ -1114,16 +1103,6 @@ export default function App() {
                 <option value="ink">Transparent light background</option>
                 <option value="original">Original translucent scan</option>
               </select>
-              <label htmlFor="overlay-opacity">Opacity: {Math.round(overlayOpacity * 100)}%</label>
-              <input
-                id="overlay-opacity"
-                max="1"
-                min="0"
-                onChange={(event) => setOverlayOpacity(Number(event.target.value))}
-                step="0.05"
-                type="range"
-                value={overlayOpacity}
-              />
               {!canReviewOverlay ? (
                 <p className="overlay-unavailable" role="status">
                   Add at least three enabled, non-collinear fit points to display the overlay.

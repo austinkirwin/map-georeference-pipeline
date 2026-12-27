@@ -262,13 +262,14 @@ audience when the review is submitted.
 
 Use **Side-by-side** to place or move corresponding points on the historic and
 modern maps. Switch to **Overlay** in the same workspace to see the current
-provisional fit when available; its opacity can be adjusted without approving
+provisional fit when available; use the slider on the map to adjust its opacity without approving
 landmarks, closing the Issue, or creating a reviewed processing artifact. The
-map toolbar contains separately collapsible AI review findings, map suggestions
-and reviewer pins. Local review images remain in the browser session.
+map's left edge contains separately collapsible AI review findings, map
+suggestions and reviewer pins. Local review images remain in the browser session.
 
-When a verified AI revision is loaded, **AI draft preview** can show its
-proposed overlay, points and QA in the same workspace. **Your working points**
+When a verified AI revision is loaded, the map's **Displayed alignment**
+controls let **AI draft preview** show its proposed overlay, points and QA in
+the same workspace. **Your working points**
 switches back to the current alignment. The preview is read-only: explicitly
 apply an eligible draft before editing its points. If the current points differ
 from the submitted review, the draft remains view-only until the mismatch is
