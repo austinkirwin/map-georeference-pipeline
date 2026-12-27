@@ -892,19 +892,32 @@ export default function App() {
         />
       ) : null}
       {workspaceView === "overlay" ? (
-        <div className="workspace-map-opacity">
-          <label htmlFor="overlay-opacity">Opacity: {Math.round(overlayOpacity * 100)}%</label>
-          <input
-            id="overlay-opacity"
-            max="1"
-            min="0"
-            onChange={(event) => setOverlayOpacity(Number(event.target.value))}
-            step="0.05"
-            type="range"
-            value={overlayOpacity}
-            aria-valuetext={`${Math.round(overlayOpacity * 100)}%`}
-          />
-        </div>
+        <>
+          <div className="workspace-map-opacity">
+            <label htmlFor="overlay-opacity">Opacity: {Math.round(overlayOpacity * 100)}%</label>
+            <input
+              id="overlay-opacity"
+              max="1"
+              min="0"
+              onChange={(event) => setOverlayOpacity(Number(event.target.value))}
+              step="0.05"
+              type="range"
+              value={overlayOpacity}
+              aria-valuetext={`${Math.round(overlayOpacity * 100)}%`}
+            />
+          </div>
+          <div className="workspace-map-display">
+            <label htmlFor="overlay-style">Historic map display</label>
+            <select
+              id="overlay-style"
+              onChange={(event) => setOverlayStyle(event.target.value as HistoricOverlayStyle)}
+              value={overlayStyle}
+            >
+              <option value="ink">Transparent light background</option>
+              <option value="original">Original translucent scan</option>
+            </select>
+          </div>
+        </>
       ) : null}
       <div
         className="workspace-map-review-dropdowns"
@@ -1089,26 +1102,11 @@ export default function App() {
 
         <section className="review-workbench comparison-workbench" aria-label="Unified map editor">
           <div className="unified-map-column">
-            <section
-              className="panel unified-overlay-controls"
-              aria-label="Historic overlay controls"
-              hidden={workspaceView !== "overlay"}
-            >
-              <label htmlFor="overlay-style">Historic map display</label>
-              <select
-                id="overlay-style"
-                onChange={(event) => setOverlayStyle(event.target.value as HistoricOverlayStyle)}
-                value={overlayStyle}
-              >
-                <option value="ink">Transparent light background</option>
-                <option value="original">Original translucent scan</option>
-              </select>
-              {!canReviewOverlay ? (
-                <p className="overlay-unavailable" role="status">
-                  Add at least three enabled, non-collinear fit points to display the overlay.
-                </p>
-              ) : null}
-            </section>
+            {workspaceView === "overlay" && !canReviewOverlay ? (
+              <p className="overlay-unavailable" role="status">
+                Add at least three enabled, non-collinear fit points to display the overlay.
+              </p>
+            ) : null}
 
             {workspaceView === "overlay" ? (
               <fieldset

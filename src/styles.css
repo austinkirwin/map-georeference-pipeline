@@ -178,24 +178,6 @@ h2 {
   min-width: 0;
 }
 
-.unified-overlay-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.8rem 1rem;
-}
-
-.unified-overlay-controls input[type="range"] {
-  flex: 1 1 8rem;
-  min-width: 6rem;
-}
-
-.unified-overlay-controls .overlay-unavailable {
-  flex-basis: 100%;
-  margin: 0;
-}
-
 .unified-historic-scan,
 .unified-comparison-controls {
   min-width: 0;
@@ -1861,7 +1843,8 @@ td small {
   color: #fff;
 }
 
-.workspace-map-opacity {
+.workspace-map-opacity,
+.workspace-map-display {
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -1876,13 +1859,22 @@ td small {
   font-size: 0.85rem;
 }
 
-.workspace-map-opacity label {
+.workspace-map-opacity label,
+.workspace-map-display label {
   white-space: nowrap;
 }
 
 .workspace-map-opacity input[type="range"] {
   width: 7rem;
   min-width: 3rem;
+}
+
+.workspace-map-display select {
+  width: auto;
+  min-width: 0;
+  max-width: min(17rem, 100%);
+  padding: 0.25rem 0.4rem;
+  font-size: inherit;
 }
 
 .workspace-draft-selector {
@@ -1974,8 +1966,7 @@ td small {
   width: min(100%, 42rem);
 }
 
-.workspace-historic-pane[hidden],
-.unified-overlay-controls[hidden] {
+.workspace-historic-pane[hidden] {
   display: none;
 }
 

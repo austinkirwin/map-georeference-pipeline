@@ -41,6 +41,15 @@ describe("unified map review workspace", () => {
     expect(mapToolbar).toContain('for="overlay-opacity"');
     expect(mapToolbar).toContain('id="overlay-opacity"');
     expect(html.match(/id="overlay-opacity"/g)).toHaveLength(1);
+    expect(mapToolbar).toContain('class="workspace-map-display"');
+    expect(mapToolbar).toContain('for="overlay-style"');
+    expect(mapToolbar).toContain('id="overlay-style"');
+    expect(mapToolbar.indexOf('id="overlay-style"')).toBeGreaterThan(
+      mapToolbar.indexOf('id="overlay-opacity"')
+    );
+    expect(html.match(/id="overlay-style"/g)).toHaveLength(1);
+    expect(mapToolbar).toContain("Transparent light background");
+    expect(mapToolbar).toContain("Original translucent scan");
     expect(mapToolbar).toContain("<summary>AI review findings</summary>");
     expect(mapToolbar).toContain("<summary>Map suggestions</summary>");
     expect(mapToolbar).toContain("<summary>Reviewer pins</summary>");

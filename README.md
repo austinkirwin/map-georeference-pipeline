@@ -12,7 +12,8 @@ direct GitHub Pages picker link for that map and Issue number.
 To mark an Issue for review, a reviewer may enter a personal GitHub token, which
 the picker keeps in this browser profile's local storage for the picker origin
 and sends to GitHub's API only. It persists across tabs and browser restarts
-until forgotten or site data is cleared. No Dropbox or OpenAI credential
+until forgotten or site data is cleared, and scripts running on that origin
+can access it. No Dropbox or OpenAI credential
 belongs in the browser. The picker saves the submission to the Issue
 description and changes its label only after the reviewer explicitly selects
 the review button.
@@ -88,8 +89,9 @@ appropriate checks explicitly where supported.
    structured initial draft to the same Issue. If evidence is insufficient,
    it reports what is missing instead of inventing a fit. See the
    [manual review guide](docs/manual-codex-review.md).
-3. Select **Open Review Page** in the Issue. The unified workspace previews the
-   latest AI draft as an overlay when its image and source match. Inspect its
+3. Select **Open Review Page** in the Issue. The unified workspace can preview
+   the latest AI draft when its image and source match, and displays an overlay
+   when the draft has a usable fit. Inspect its
    proposed landmarks, fit/check results and uncertainty, then explicitly apply
    the points as an unapproved draft if appropriate. Adjust points or place
    suggestion pins on the overlay to explain what needs attention. A local
@@ -104,9 +106,9 @@ appropriate checks explicitly where supported.
    comment and does not upload the image. Point coordinates and
    suggestions in an Issue are visible to its audience; check them before
    submitting. Optionally select **Ask AI to suggest its own landmark pairs**
-   to request an alternative set for the manually initiated review. The AI
-   draft may include a provisional transform; a person must inspect and explicitly
-   apply any replacement points. If the image checksum is unavailable, the picker reports it;
+   to request an alternative set for the manually initiated review. The Page
+   calculates a provisional transform and QA from usable proposed points; a
+   person must inspect and explicitly apply any replacement points. If the image checksum is unavailable, the picker reports it;
    revision import requires a verified matching checksum. Submitting another
    round replaces the previous review section; extract or retain the exact
    earlier submission first if it is needed later.
@@ -116,10 +118,13 @@ appropriate checks explicitly where supported.
    and report remaining questions. Submitting or closing an Issue does not send
    files to a chat or start Codex.
 6. Codex prepares proposed point changes and notes for human review and
-   update the original Issue with a numbered AI draft. The Issue stores the
+   updates the original Issue with a numbered AI draft. The Issue stores the
    latest findings, exact source submission and revision, but not the historic
    image. The Page can preview a verified draft as an overlay. Publishing
    another AI draft replaces the previous AI draft in the Issue description.
+   After confirming publication, an operator changes the Issue's state label
+   from `queued` or `changes-requested` to `needs-review`; the publisher does
+   not change the label itself.
 7. Open the original Issue's picker link, or reload the Page if it is already
    open. The picker tries to load and preview the latest structured review
    automatically. Public Issues need no token; private
@@ -134,11 +139,9 @@ appropriate checks explicitly where supported.
    geoprocessing; the picker does not approve or publish it.
 
 ```text
-Dropbox or repository intake
+Dropbox or repository intake and human-reviewed intake PR, when required
         ->
-human-reviewed intake PR / default branch
-        ->
-GitHub Action creates a map Issue
+review copy and intake record on the default branch, with a queued map Issue
         ->
 operator starts Codex for the first provisional fit
         ->
@@ -158,6 +161,9 @@ changing GitHub data:
 
 ```powershell
 node scripts/review-queue.mjs list --repo OWNER/REPOSITORY
+node scripts/review-queue.mjs list --repo OWNER/REPOSITORY --pending
+node scripts/review-queue.mjs show --repo OWNER/REPOSITORY --issue 123 --map map-id
+node scripts/review-queue.mjs show --repo OWNER/REPOSITORY --issue 123 --map map-id --out submission.json
 node scripts/review-queue.mjs list --repo OWNER/REPOSITORY --closed
 node scripts/review-queue.mjs show --repo OWNER/REPOSITORY --issue 123 --map map-id --closed
 node scripts/review-queue.mjs show --repo OWNER/REPOSITORY --issue 123 --map map-id --closed --out submission.json
@@ -171,6 +177,11 @@ exact saved submission for the revision handoff to a new file; it does not
 overwrite an existing file. See the
 [manual review guide](docs/manual-codex-review.md) for the complete process and
 optional `--pending` filter.
+
+Image-upload intake can create the queued Issue before its intake PR is merged.
+The `--pending` list excludes a new map until its review image and manifest are
+available on the default branch. Dropbox intake can create its Issue after the
+reviewed PR is merged. An operator still starts every Codex review manually.
 
 ### Control-point roles
 
@@ -359,9 +370,8 @@ not deployed or required for this token-based workflow; see
 [Experimental review submission service](docs/review-service-integration.md).
 
 Review continues on the existing map Issue. A human decides whether and when
-to close an Issue. **Done — review
-overlay** only opens the local preview: it does not post to GitHub, start
-Codex, close the Issue, or load an AI revision into the picker. Earlier
+to close an Issue. Selecting **Overlay** changes the local map view; it does
+not post to GitHub, start Codex, close the Issue, or load an AI revision. Earlier
 follow-up Issues remain supported; if their source submission is no longer
 available, provide both JSON files separately.
 
@@ -377,8 +387,8 @@ as an inactive experiment; it is not required.
 
 The overlay defaults to a transparent light background so darker historic
 features can be compared with the modern map. This display can also hide pale
-colors or details; switch **Historic map display** to **Original translucent
-scan** to examine the complete source image. Adjust **Historic layer opacity**
+colors or details; use **Historic map display** on the map to switch to **Original translucent
+scan** and examine the complete source image. Adjust **Opacity**
 from 0% (modern map only) to 100% to compare the layers.
 
 ## GitHub Pages deployment
