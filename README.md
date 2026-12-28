@@ -272,7 +272,8 @@ candidates. Coordinates and nearby road names are shared with the Issue's
 audience when the review is submitted.
 
 Use **Side-by-side** to place or move corresponding points on the historic and
-modern maps. Switch to **Overlay** in the same workspace to see the current
+modern maps in one divided frame. Each map can be panned and zoomed separately.
+Switch to **Overlay** in the same workspace to see the current
 provisional fit when available; use the slider on the map to adjust its opacity without approving
 landmarks, closing the Issue, or creating a reviewed processing artifact. The
 map's left edge contains separately collapsible AI review findings, map

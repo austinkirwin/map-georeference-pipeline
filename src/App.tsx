@@ -1139,6 +1139,12 @@ export default function App() {
             ) : null}
             <div
               className={`workspace-maps ${workspaceView === "overlay" ? "is-overlay" : "is-side-by-side"}`}
+              role="group"
+              aria-label={
+                workspaceView === "side-by-side"
+                  ? "Historic and modern maps side by side"
+                  : "Historic overlay map"
+              }
             >
               <ModernMapPane
                 controlPoints={visiblePoints}

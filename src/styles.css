@@ -488,6 +488,19 @@ h2 {
   outline-offset: 2px;
 }
 
+.historic-cursor-readout {
+  position: fixed;
+  z-index: 20;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid #a7bab5;
+  border-radius: 0.25rem;
+  background: #fff;
+  color: #173535;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
 .historic-map-canvas {
   position: relative;
   min-width: 100%;
@@ -1948,11 +1961,48 @@ td small {
 
 .workspace-maps.is-side-by-side {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
+  grid-template-rows: repeat(5, auto);
+  align-items: stretch;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid rgba(23, 53, 53, 0.14);
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 252, 0.88);
+  box-shadow: 0 0.35rem 1.5rem rgba(25, 55, 53, 0.05);
 }
 
-.workspace-maps.is-side-by-side .workspace-historic-pane {
-  order: -1;
+.workspace-maps.is-side-by-side .workspace-historic-pane,
+.workspace-maps.is-side-by-side .unified-historic-scan {
+  display: contents;
+}
+
+.workspace-maps.is-side-by-side .historic-pane,
+.workspace-maps.is-side-by-side .modern-pane {
+  display: grid;
+  grid-row: 1 / span 5;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace-maps.is-side-by-side .historic-pane {
+  grid-column: 1;
+}
+
+.workspace-maps.is-side-by-side .modern-pane {
+  grid-column: 2;
+  border-left: 1px solid #a7bab5;
+}
+
+.workspace-maps.is-side-by-side .historic-map-frame {
+  margin-right: 0;
+}
+
+.workspace-maps.is-side-by-side .modern-map-stage {
+  margin: 0 1rem 0 0;
 }
 
 .workspace-review-actions {
@@ -2001,6 +2051,31 @@ td small {
   .comparison-workbench,
   .workspace-maps.is-side-by-side {
     grid-template-columns: 1fr;
+  }
+
+  .workspace-maps.is-side-by-side {
+    grid-template-rows: none;
+  }
+
+  .workspace-maps.is-side-by-side .historic-pane,
+  .workspace-maps.is-side-by-side .modern-pane {
+    display: block;
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .workspace-maps.is-side-by-side .historic-pane {
+    order: -1;
+  }
+
+  .workspace-maps.is-side-by-side .modern-pane {
+    border-top: 1px solid #a7bab5;
+    border-left: 0;
+  }
+
+  .workspace-maps.is-side-by-side .historic-map-frame,
+  .workspace-maps.is-side-by-side .modern-map-stage {
+    margin: 0 1rem;
   }
 
   .workspace-maps.is-overlay .modern-map-stage {
