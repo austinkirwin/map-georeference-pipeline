@@ -2,12 +2,51 @@ import { describe, expect, it, vi } from "vitest";
 import type maplibregl from "maplibre-gl";
 import {
   cameraForMap,
+  findRemovalPoint,
   modernMapClickAction,
   syncHistoricOverlayCoordinates
 } from "./ModernMapPane";
 import type { HistoricOverlayCorners } from "../lib/historicOverlay";
 
 describe("combined map interactions", () => {
+  it("chooses a unique nearest pair for removal, including either comparison symbol", () => {
+    expect(findRemovalPoint([])).toEqual({ status: "none" });
+    expect(findRemovalPoint([{ id: "fit-1", distance: 2 }])).toEqual({
+      status: "found",
+      id: "fit-1"
+    });
+    // Historic and modern hits can belong to the same paired record.
+    expect(
+      findRemovalPoint([
+        { id: "fit-1", distance: 2 },
+        { id: "fit-1", distance: 3 },
+        { id: "check-1", distance: 8 }
+      ])
+    ).toEqual({ status: "found", id: "fit-1" });
+  });
+
+  it("does not delete a pair when overlapping markers make the target ambiguous", () => {
+    expect(
+      findRemovalPoint([
+        { id: "fit-1", distance: 3 },
+        { id: "check-1", distance: 5 }
+      ])
+    ).toEqual({ status: "ambiguous" });
+    expect(
+      findRemovalPoint([
+        { id: "fit-1", distance: 3 },
+        { id: "check-1", distance: 5.1 }
+      ])
+    ).toEqual({ status: "found", id: "fit-1" });
+    expect(
+      findRemovalPoint([
+        { id: "", distance: 1 },
+        { id: "bad", distance: Number.NaN },
+        { id: "negative", distance: -1 }
+      ])
+    ).toEqual({ status: "none" });
+  });
+
   it("restores the saved map viewport only when the map identity matches", () => {
     const camera = {
       mapId: "map-one",

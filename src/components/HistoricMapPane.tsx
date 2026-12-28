@@ -40,6 +40,10 @@ interface HistoricMapPaneProps {
   movingPointId?: string;
   selectedPointId?: string;
   pointDragEnabled?: boolean;
+  removePointMode?: boolean;
+  removePointAvailable?: boolean;
+  onRemovePointModeChange?: (enabled: boolean) => void;
+  onRemovePoint?: (id: string) => void;
   onSelectPoint?: (id: string) => void;
   onMovePoint?: (id: string, point: HistoricPixel) => void;
   onPick: (point: HistoricPixel) => void;
@@ -91,6 +95,10 @@ export function HistoricMapPane({
   movingPointId,
   selectedPointId,
   pointDragEnabled = true,
+  removePointMode = false,
+  removePointAvailable = false,
+  onRemovePointModeChange,
+  onRemovePoint,
   onSelectPoint,
   onMovePoint,
   onPick
@@ -320,6 +328,11 @@ export function HistoricMapPane({
 
   function handleMarkerKeyDown(event: KeyboardEvent<HTMLButtonElement>, point: GroundControlPoint) {
     event.stopPropagation();
+    if (event.key === "Escape" && removePointMode) {
+      event.preventDefault();
+      onRemovePointModeChange?.(false);
+      return;
+    }
     if (event.key === "Escape" && markerDragRef.current?.id === point.id) {
       const drag = markerDragRef.current;
       markerDragRef.current = undefined;
@@ -553,9 +566,11 @@ export function HistoricMapPane({
         <span className="source-badge">Unwarped source</span>
       </div>
       <p className="pane-instruction" id="historic-map-interaction-help">
-        {interactionMode === "place"
-          ? "Place mode: scroll to zoom, then click a durable landmark and choose its counterpart on the modern map. Drag an existing marker to move it."
-          : "Move mode: scroll to zoom and drag the map to pan. Drag an existing marker to move it. Switch to Place to add a landmark."}
+        {removePointMode
+          ? "Remove mode: click a numbered landmark to remove both its historic and modern points."
+          : interactionMode === "place"
+            ? "Place mode: scroll to zoom, then click a durable landmark and choose its counterpart on the modern map. Drag an existing marker to move it."
+            : "Move mode: scroll to zoom and drag the map to pan. Drag an existing marker to move it. Switch to Place to add a landmark."}
         {" Hover over the scan to see its original pixel coordinates (x, y)."}
       </p>
       <div className="historic-toolbar-spacer" aria-hidden="true" />
@@ -565,7 +580,7 @@ export function HistoricMapPane({
             <button
               type="button"
               aria-label="Place points"
-              aria-pressed={interactionMode === "place"}
+              aria-pressed={!removePointMode && interactionMode === "place"}
               onClick={() => onInteractionModeChange("place")}
             >
               Place
@@ -573,12 +588,22 @@ export function HistoricMapPane({
             <button
               type="button"
               aria-label="Move around"
-              aria-pressed={interactionMode === "navigate"}
+              aria-pressed={!removePointMode && interactionMode === "navigate"}
               onClick={() => onInteractionModeChange("navigate")}
             >
               Move
             </button>
           </div>
+          <button
+            type="button"
+            className="historic-remove-toggle"
+            aria-label="Remove a point pair"
+            aria-pressed={removePointMode}
+            disabled={!removePointAvailable && !removePointMode}
+            onClick={() => onRemovePointModeChange?.(!removePointMode)}
+          >
+            {removePointMode ? "Cancel remove" : "Remove"}
+          </button>
           <div className="historic-toolbar-group" role="group" aria-label="Next point type">
             <button
               type="button"
@@ -744,12 +769,13 @@ export function HistoricMapPane({
                         100 +
                       "%"
                   }}
-                  aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. Select or use arrow keys to move.`}
+                  aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. ${removePointMode ? "Select to remove both points." : "Select or use arrow keys to move."}`}
                   aria-pressed={controlPoint.id === selectedPointId}
-                  aria-disabled={!pointDragEnabled}
+                  aria-disabled={!pointDragEnabled && !removePointMode}
                   onClick={(event) => {
                     event.stopPropagation();
-                    if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
+                    if (removePointMode) onRemovePoint?.(controlPoint.id);
+                    else if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
                   }}
                   onPointerDown={(event) => startMarkerDrag(event, controlPoint)}
                   onPointerMove={moveMarkerDrag}

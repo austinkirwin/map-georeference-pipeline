@@ -29,6 +29,11 @@ import type { AffineTransform } from "./lib/georeference";
 import { historicOverlayCorners } from "./lib/historicOverlay";
 import { resolveComparisonPointDrop } from "./lib/comparisonPointDrop";
 import { moveControlPoint } from "./lib/controlPointMoves";
+import {
+  removeControlPoint,
+  restoreControlPoint,
+  type RemovedControlPoint
+} from "./lib/controlPointRemoval";
 import { calculateResidualVectors } from "./lib/residualVectors";
 import {
   removeSuggestionPin,
@@ -90,6 +95,9 @@ export default function App() {
   const [pendingHistoricPoint, setPendingHistoricPoint] = useState<HistoricPixel>();
   const [movingPoint, setMovingPoint] = useState<PointMove>();
   const [selectedEditId, setSelectedEditId] = useState<string>();
+  const [removePointMode, setRemovePointMode] = useState(false);
+  const removePointModeRef = useRef(false);
+  const [removedPoint, setRemovedPoint] = useState<RemovedControlPoint>();
   const [suggestionPins, setSuggestionPins] = useState<SuggestionPin[]>([]);
   const [roadCaptureState, setRoadCaptureState] = useState<{
     context: string;
@@ -266,7 +274,7 @@ export default function App() {
     disabled:
       mapLoadState !== "ready" ||
       hydratedProjectId !== activeProject.id ||
-      Boolean(pendingHistoricPoint || movingPoint || editingSuggestion)
+      Boolean(pendingHistoricPoint || movingPoint || editingSuggestion || removePointMode)
   };
   const revisionCurrent = useRef(revisionContextNow);
   revisionCurrent.current = revisionContextNow;
@@ -374,6 +382,22 @@ export default function App() {
     activeProject.historicMap.heightPx +
     (localReviewActive ? ":local:" + activeProject.historicMap.rawImageUrl : ":repository");
   useEffect(() => {
+    removePointModeRef.current = false;
+    setRemovePointMode(false);
+    setRemovedPoint(undefined);
+  }, [suggestionIdentity]);
+  useEffect(() => {
+    if (!removePointMode) return;
+    const cancel = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      removePointModeRef.current = false;
+      setRemovePointMode(false);
+      setNotice("Point removal cancelled. No points were removed.");
+    };
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [removePointMode]);
+  useEffect(() => {
     if (!editingSuggestion) return;
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -444,6 +468,16 @@ export default function App() {
     candidateVisible && candidatePreview ? candidatePreview.candidatePoints : controlPoints;
   const visibleAnalysis =
     candidateVisible && candidatePreview ? candidatePreview.analysis : analysis;
+  const removePointAvailable = Boolean(
+    controlPoints.length &&
+    !candidateVisible &&
+    !pendingHistoricPoint &&
+    !movingPoint &&
+    !editingSuggestion &&
+    hydratedProjectId === activeProject.id &&
+    mapLoadState !== "loading" &&
+    mapLoadState !== "error"
+  );
   useEffect(() => {
     if (candidatePreview && !candidateIsCurrent) {
       setShowCandidate(false);
@@ -489,6 +523,12 @@ export default function App() {
   }, [activeProject.id, controlPoints, hydratedProjectId, localReviewActive]);
 
   function handleHistoricPick(point: HistoricPixel) {
+    if (removePointModeRef.current) {
+      setNotice(
+        "Click a numbered landmark to remove its historic and modern points, or cancel removal."
+      );
+      return;
+    }
     if (editingSuggestion) {
       setNotice("Save or cancel the current suggestion before placing a point.");
       return;
@@ -521,6 +561,8 @@ export default function App() {
   }
 
   function setHistoricMapInteractionMode(nextMode: HistoricMapInteractionMode) {
+    removePointModeRef.current = false;
+    setRemovePointMode(false);
     setHistoricInteractionMode(nextMode);
     setNotice(
       movingPoint?.side === "modern"
@@ -536,6 +578,7 @@ export default function App() {
   }
 
   function startPointMove(id: string, side: PointMove["side"]) {
+    if (removePointModeRef.current) return;
     if (editingSuggestion) {
       setNotice("Save or cancel the current suggestion before moving a point.");
       return;
@@ -576,6 +619,7 @@ export default function App() {
 
   function handleDirectHistoricMove(id: string, position: HistoricPixel) {
     if (
+      removePointModeRef.current ||
       pendingHistoricPoint ||
       movingPoint ||
       mapLoadState === "loading" ||
@@ -597,6 +641,7 @@ export default function App() {
 
   function handleDirectModernMove(id: string, position: MapCoordinate) {
     if (
+      removePointModeRef.current ||
       pendingHistoricPoint ||
       movingPoint ||
       mapLoadState === "loading" ||
@@ -630,7 +675,7 @@ export default function App() {
       transformAtStart,
       width: activeProject.historicMap.widthPx,
       height: activeProject.historicMap.heightPx,
-      blocked: Boolean(comparisonDragDisabledReason)
+      blocked: Boolean(comparisonDragDisabledReason || removePointModeRef.current)
     });
     if (!result.ok) {
       const explanation: Record<typeof result.reason, string> = {
@@ -658,6 +703,7 @@ export default function App() {
   }
 
   function handleModernPick(location: MapCoordinate) {
+    if (removePointModeRef.current) return;
     if (movingPoint) {
       if (movingPoint.side !== "modern") {
         setNotice("Click the historic map to move this point, or cancel the move.");
@@ -680,7 +726,10 @@ export default function App() {
       return;
     }
 
-    const nextNumber = controlPoints.length + 1;
+    let nextNumber = controlPoints.length + 1;
+    const labels = new Set(controlPoints.map((point) => point.label));
+    if (removedPoint) labels.add(removedPoint.point.label);
+    while (labels.has("Candidate landmark " + nextNumber)) nextNumber += 1;
     const newPoint: GroundControlPoint = {
       id: "browser-gcp-" + Date.now(),
       label: "Candidate landmark " + nextNumber,
@@ -705,12 +754,64 @@ export default function App() {
   }
 
   function toggleControlPoint(id: string) {
+    if (removePointModeRef.current) return;
     setControlPoints((existing) =>
       existing.map((point) => (point.id === id ? { ...point, enabled: !point.enabled } : point))
     );
   }
 
+  function changeRemovePointMode(enabled: boolean) {
+    if (enabled && !removePointAvailable) return;
+    removePointModeRef.current = enabled;
+    setRemovePointMode(enabled);
+    setNotice(
+      enabled
+        ? "Remove mode: click a numbered point on either map to remove its complete pair. Press Escape to cancel."
+        : "Point removal cancelled. No points were removed."
+    );
+  }
+
+  function removePointPair(id: string) {
+    if (!removePointModeRef.current || !removePointAvailable) return;
+    const result = removeControlPoint(controlPoints, id);
+    if (!result.removed) return;
+    removePointModeRef.current = false;
+    setRemovePointMode(false);
+    setRemovedPoint(result.removed);
+    setControlPoints(result.points);
+    setSelectedEditId(undefined);
+    setNotice(
+      "Removed the historic and modern point pair. The fit and QA have been recalculated. Use Undo removal to restore it."
+    );
+  }
+
+  function undoPointRemoval() {
+    if (
+      !removedPoint ||
+      removePointMode ||
+      pendingHistoricPoint ||
+      movingPoint ||
+      editingSuggestion ||
+      candidateVisible ||
+      mapLoadState === "loading" ||
+      mapLoadState === "error"
+    )
+      return;
+    if (controlPoints.some((point) => point.id === removedPoint.point.id)) {
+      setRemovedPoint(undefined);
+      setNotice("The point pair is already present; no duplicate was added.");
+      return;
+    }
+    setControlPoints((existing) => restoreControlPoint(existing, removedPoint));
+    setSelectedEditId(removedPoint.point.id);
+    setRemovedPoint(undefined);
+    setNotice("The removed point pair was restored. The fit and QA have been recalculated.");
+  }
+
   function resetCurrentProject() {
+    removePointModeRef.current = false;
+    setRemovePointMode(false);
+    setRemovedPoint(undefined);
     window.localStorage.removeItem(storageKeyFor(activeProject.id));
     setControlPoints(cloneControlPoints(activeProject.controlPoints));
     setAiFindingState(undefined);
@@ -791,6 +892,7 @@ export default function App() {
       pendingHistoricPoint ||
       movingPoint ||
       editingSuggestion ||
+      removePointModeRef.current ||
       !revisionContextMatches(value, {
         projectId: activeProject.id,
         imageUrl: displayProject.historicMap.rawImageUrl,
@@ -808,6 +910,7 @@ export default function App() {
       url
     });
     setControlPoints(value.candidatePoints);
+    setRemovedPoint(undefined);
     setAiFindingState({
       context: roadCaptureContext,
       revisionSha256: value.revisionSha256,
@@ -880,13 +983,42 @@ export default function App() {
           Overlay
         </button>
       </div>
+      <button
+        type="button"
+        className="workspace-remove-point"
+        aria-pressed={removePointMode}
+        disabled={!removePointAvailable && !removePointMode}
+        onClick={() => changeRemovePointMode(!removePointMode)}
+      >
+        {removePointMode ? "Cancel removal" : "Remove point"}
+      </button>
+      {removedPoint ? (
+        <button
+          type="button"
+          className="workspace-remove-undo"
+          disabled={Boolean(
+            removePointMode ||
+            pendingHistoricPoint ||
+            movingPoint ||
+            editingSuggestion ||
+            candidateVisible ||
+            mapLoadState === "loading" ||
+            mapLoadState === "error"
+          )}
+          onClick={undoPointRemoval}
+        >
+          Undo removal
+        </button>
+      ) : null}
       {candidateIsCurrent && candidatePreview ? (
         <DisplayedAlignmentControl
           showCandidate={showCandidate}
           candidateVisible={candidateVisible}
           applicableToCurrentPoints={candidatePreview.applicableToCurrentPoints}
           draftWarning={candidatePreview.draftWarning}
-          disabled={Boolean(editingSuggestion || movingPoint || pendingHistoricPoint)}
+          disabled={Boolean(
+            editingSuggestion || movingPoint || pendingHistoricPoint || removePointMode
+          )}
           onShowCandidate={() => setShowCandidate(true)}
           onShowWorking={() => setShowCandidate(false)}
         />
@@ -955,7 +1087,6 @@ export default function App() {
             transformAvailable={Boolean(visibleAnalysis.transform)}
             selectedId={comparisonFindingFocus?.finding.id}
             onSelect={(finding) => {
-              closeReviewMenus();
               setWorkspaceView("overlay");
               selectAiFinding(finding);
             }}
@@ -989,7 +1120,6 @@ export default function App() {
             transformAvailable={Boolean(visibleAnalysis.transform)}
             selectedId={comparisonFindingFocus?.finding.id}
             onSelect={(finding) => {
-              closeReviewMenus();
               setWorkspaceView("overlay");
               selectAiFinding(finding);
             }}
@@ -1073,7 +1203,7 @@ export default function App() {
         disabled={
           mapLoadState !== "ready" ||
           hydratedProjectId !== activeProject.id ||
-          Boolean(pendingHistoricPoint || movingPoint || editingSuggestion)
+          Boolean(pendingHistoricPoint || movingPoint || editingSuggestion || removePointMode)
         }
         onApply={applyManualRevision}
         onClearFindings={clearVisibleReviewFindings}
@@ -1161,13 +1291,13 @@ export default function App() {
                 editingSuggestion={editingSuggestion}
                 onEditingSuggestionChange={(pin) => {
                   if (pin) {
-                    closeReviewMenus();
                     setWorkspaceView("overlay");
                   }
                   setEditingSuggestion(pin);
                 }}
                 suggestionEditingEnabled={
                   !candidateVisible &&
+                  !removePointMode &&
                   !pendingHistoricPoint &&
                   !movingPoint &&
                   mapLoadState !== "loading" &&
@@ -1215,6 +1345,7 @@ export default function App() {
                 )}
                 pointDragEnabled={
                   !candidateVisible &&
+                  !removePointMode &&
                   !pendingHistoricPoint &&
                   !movingPoint &&
                   !editingSuggestion &&
@@ -1224,9 +1355,14 @@ export default function App() {
                 movingPointId={candidateVisible ? undefined : movingPoint?.id}
                 selectedPointId={candidateVisible ? undefined : selectedEditId}
                 onSelectPoint={setSelectedEditId}
+                removePointMode={removePointMode}
+                onRemovePoint={removePointPair}
+                onRemovePointAmbiguous={() =>
+                  setNotice("Points overlap here. Zoom in and click one point to remove its pair.")
+                }
                 onMovePoint={handleDirectModernMove}
                 comparisonDragSide={comparisonDragSide}
-                comparisonDragEnabled={!comparisonDragDisabledReason}
+                comparisonDragEnabled={!comparisonDragDisabledReason && !removePointMode}
                 onComparisonPointDrop={handleComparisonPointDrop}
                 residualVectors={residualResult.vectors}
                 selectedComparisonId={candidateVisible ? undefined : selectedEditId}
@@ -1249,6 +1385,7 @@ export default function App() {
                     onMovePoint={handleDirectHistoricMove}
                     pointDragEnabled={
                       !candidateVisible &&
+                      !removePointMode &&
                       !pendingHistoricPoint &&
                       !movingPoint &&
                       !editingSuggestion &&
@@ -1256,6 +1393,10 @@ export default function App() {
                       mapLoadState !== "error"
                     }
                     nextPointRole={nextPointRole}
+                    removePointMode={removePointMode}
+                    removePointAvailable={removePointAvailable}
+                    onRemovePointModeChange={changeRemovePointMode}
+                    onRemovePoint={removePointPair}
                     onClearPoints={resetCurrentProject}
                     onInteractionModeChange={setHistoricMapInteractionMode}
                     onPick={candidateVisible ? () => {} : handleHistoricPick}
@@ -1272,6 +1413,7 @@ export default function App() {
                 movingPoint={movingPoint}
                 disabled={
                   Boolean(pendingHistoricPoint) ||
+                  removePointMode ||
                   mapLoadState === "loading" ||
                   mapLoadState === "error"
                 }
@@ -1296,7 +1438,10 @@ export default function App() {
                   issueNumber={activeIssueNumber}
                   localReviewActive={localReviewActive}
                   disabled={
-                    candidateVisible || mapLoadState === "loading" || mapLoadState === "error"
+                    candidateVisible ||
+                    removePointMode ||
+                    mapLoadState === "loading" ||
+                    mapLoadState === "error"
                   }
                   hasPendingPoint={Boolean(pendingHistoricPoint)}
                   isMovePending={Boolean(movingPoint)}

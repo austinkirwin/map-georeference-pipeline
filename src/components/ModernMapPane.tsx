@@ -52,6 +52,9 @@ interface ModernMapPaneProps {
   movingPointId?: string;
   selectedPointId?: string;
   pointDragEnabled?: boolean;
+  removePointMode?: boolean;
+  onRemovePoint?: (id: string) => void;
+  onRemovePointAmbiguous?: () => void;
   onSelectPoint?: (id: string) => void;
   onMovePoint?: (id: string, location: MapCoordinate) => void;
   toolbarContent?: ReactNode;
@@ -131,6 +134,9 @@ export function ModernMapPane({
   movingPointId,
   selectedPointId,
   pointDragEnabled = false,
+  removePointMode = false,
+  onRemovePoint,
+  onRemovePointAmbiguous,
   onSelectPoint,
   onMovePoint,
   toolbarContent,
@@ -170,6 +176,8 @@ export function ModernMapPane({
   const movingPointIdRef = useRef(movingPointId);
   const selectedPointIdRef = useRef(selectedPointId);
   const pointDragEnabledRef = useRef(pointDragEnabled);
+  const removalStateRef = useRef({ removePointMode, onRemovePoint, onRemovePointAmbiguous });
+  removalStateRef.current = { removePointMode, onRemovePoint, onRemovePointAmbiguous };
   const onSelectPointRef = useRef(onSelectPoint);
   const onMovePointRef = useRef(onMovePoint);
   const cancelModernDragRef = useRef<(() => void) | undefined>(undefined);
@@ -269,6 +277,13 @@ export function ModernMapPane({
       setSuggestionMessage("");
     }
   }, [comparisonMode, allowMapPick]);
+
+  useEffect(() => {
+    if (removePointMode) {
+      setPlacingSuggestion(false);
+      setSuggestionMessage("");
+    }
+  }, [removePointMode]);
 
   useEffect(() => {
     pointDragEnabledRef.current = pointDragEnabled;
@@ -658,6 +673,31 @@ export function ModernMapPane({
     });
 
     map.on("click", (event) => {
+      if (removalStateRef.current.removePointMode) {
+        const hits: { id: string; distance: number }[] = [];
+        const bounds: [[number, number], [number, number]] = [
+          [event.point.x - 4, event.point.y - 4],
+          [event.point.x + 4, event.point.y + 4]
+        ];
+        for (const layer of [sourceId, ...(comparisonMode ? [comparisonPredictedLayerId] : [])]) {
+          if (!map.getLayer(layer)) continue;
+          for (const feature of map.queryRenderedFeatures(bounds, { layers: [layer] })) {
+            const id = feature.properties?.id;
+            if (typeof id !== "string" || feature.geometry.type !== "Point") continue;
+            const position = map.project(feature.geometry.coordinates as [number, number]);
+            const fromCenter = Math.hypot(event.point.x - position.x, event.point.y - position.y);
+            const selected = id === selectedComparisonIdRef.current;
+            const radius = layer === sourceId ? (selected ? 10 : 8) : selected ? 17 : 12;
+            const distance =
+              layer === sourceId ? Math.max(0, fromCenter - radius) : Math.abs(fromCenter - radius);
+            if (distance <= 6) hits.push({ id, distance });
+          }
+        }
+        const result = findRemovalPoint(hits);
+        if (result.status === "found") removalStateRef.current.onRemovePoint?.(result.id);
+        if (result.status === "ambiguous") removalStateRef.current.onRemovePointAmbiguous?.();
+        return;
+      }
       const action = modernMapClickAction({
         comparisonMode,
         showOverlay,
@@ -1371,6 +1411,21 @@ export function ModernMapPane({
       </div>
     </section>
   );
+}
+
+/** Refuse ambiguous overlapping pairs instead of deleting an arbitrary one. */
+export function findRemovalPoint(
+  candidates: { id: string; distance: number }[]
+): { status: "found"; id: string } | { status: "ambiguous" | "none" } {
+  const best = new Map<string, number>();
+  for (const { id, distance } of candidates) {
+    if (!id || !Number.isFinite(distance) || distance < 0) continue;
+    best.set(id, Math.min(best.get(id) ?? Infinity, distance));
+  }
+  const ordered = [...best].sort((a, b) => a[1] - b[1]);
+  if (!ordered.length) return { status: "none" };
+  if (ordered.length > 1 && ordered[1][1] - ordered[0][1] <= 2) return { status: "ambiguous" };
+  return { status: "found", id: ordered[0][0] };
 }
 
 /** Decide which action owns a map click when pairing, comparing, and pinning coexist. */

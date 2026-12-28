@@ -583,7 +583,7 @@ h2 {
 
 .suggestion-editor {
   position: absolute;
-  z-index: 4;
+  z-index: 6;
   box-sizing: border-box;
   width: min(18rem, 45%);
   padding: 0.7rem;
@@ -908,6 +908,26 @@ h2 {
 .overlay-pin-toggle[aria-pressed="true"] {
   border-color: #0d6e68;
   background: #0d6e68;
+  color: #fff;
+}
+
+.workspace-remove-point,
+.workspace-remove-undo {
+  min-height: 2rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid #aa7f73;
+  border-radius: 0.35rem;
+  background: #fff;
+  color: #783e30;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 1px 5px #0003;
+}
+
+.workspace-remove-point[aria-pressed="true"],
+.historic-map-toolbar .historic-remove-toggle[aria-pressed="true"] {
+  border-color: #a23e28;
+  background: #a23e28;
   color: #fff;
 }
 

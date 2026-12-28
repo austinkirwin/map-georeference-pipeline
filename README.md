@@ -246,6 +246,13 @@ unchanged. The other side and the fit/check role stay the same; QA and the
 provisional fit update after a move. Recheck the landmark and its source after
 changing its position.
 
+To remove a pair, select **Remove point** on the map (or **Remove** on the
+historic map), then click its historic or modern marker. Both markers are
+removed, and the provisional fit and QA update. Use **Undo removal** to restore
+the most recently removed pair, or press Escape to cancel removal mode before
+selecting a point. Removal affects the current browser draft; it does not erase
+the source review or update the Issue until you submit another review.
+
 Choose the next point's fit or independent-check role in the historic-map
 toolbar. The Kentwood review copy includes a
 precomputed, AI-assisted list of possible landmarks above the maps from a visual scan; those
@@ -292,7 +299,8 @@ the historic scan and write a comment. For keyboard placement, use the map's
 keyboard controls to move its center to the desired location, then focus
 **Pin** and press Shift+Enter.
 Saved pins and their comments appear in the map's **Map suggestions** dropdown,
-while numbered markers remain on the map. Select a dropdown entry or a map marker to edit or delete
+while numbered markers remain on the map. The review dropdowns stay open when
+you select a finding or pin. Select a dropdown entry or a map marker to edit or delete
 its note. Use **Connect to…** beside a saved suggestion to link it to another;
 both entries show the connection and a line joins the pins on the overlay.
 Use **Unlink** to remove the connection. Links are included in the submitted
