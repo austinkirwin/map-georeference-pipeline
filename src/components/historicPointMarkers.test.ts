@@ -54,4 +54,36 @@ describe("historic point marker controls", () => {
     expect(markup).toContain(`Check 1: ${check.label}, excluded`);
     expect(markup).toContain('aria-pressed="true"');
   });
+
+  it("places markers using original pixels within a top-aligned review region", () => {
+    const point = {
+      ...demoProject.controlPoints[0],
+      historicPixel: { x: 200, y: 300 }
+    };
+    const outside = {
+      ...demoProject.controlPoints[1],
+      historicPixel: { x: 200, y: 1500 }
+    };
+    const markup = renderToStaticMarkup(
+      createElement(HistoricMapPane, {
+        map: {
+          ...demoProject.historicMap,
+          widthPx: 1000,
+          heightPx: 2000,
+          reviewDisplayHeightPx: 1000
+        },
+        controlPoints: [point, outside],
+        interactionMode: "place",
+        nextPointRole: "fit",
+        onInteractionModeChange: vi.fn(),
+        onPointRoleChange: vi.fn(),
+        onClearPoints: vi.fn(),
+        onPick: vi.fn()
+      })
+    );
+    expect(markup).toContain("left:20%");
+    expect(markup).toContain("top:30%");
+    expect(markup).toContain("Showing the upper review panel");
+    expect(markup).not.toContain(outside.label);
+  });
 });

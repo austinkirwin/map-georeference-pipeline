@@ -7,6 +7,7 @@
   "reviewImage": "review-copy.png",
   "widthPx": 2550,
   "heightPx": 3299,
+  "reviewDisplayHeightPx": 1470,
   "targetCrs": "EPSG:3857",
   "modernMapView": {
     "longitude": -118.08345,

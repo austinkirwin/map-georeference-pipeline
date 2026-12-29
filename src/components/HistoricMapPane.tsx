@@ -121,6 +121,7 @@ export function HistoricMapPane({
   const resetViewRef = useRef(false);
   const pointNumberById = controlPointNumbers(controlPoints);
   const zoomPercent = Math.round(zoom * 100);
+  const displayHeight = map.reviewDisplayHeightPx ?? map.heightPx;
 
   useEffect(() => {
     function cancelMarkerDrag() {
@@ -247,11 +248,11 @@ export function HistoricMapPane({
       { width: map.widthPx, height: map.heightPx },
       rotation
     );
-    if (pixel) onPick(pixel);
+    if (pixel && pixel.y <= displayHeight) onPick(pixel);
   }
 
   function markerDragPixel(event: PointerEvent<HTMLButtonElement>, drag: MarkerDragState) {
-    return historicPixelAfterDrag(
+    const pixel = historicPixelAfterDrag(
       drag.initial,
       inverseRotateMovement(
         { x: event.clientX - drag.clientX, y: event.clientY - drag.clientY },
@@ -260,6 +261,7 @@ export function HistoricMapPane({
       drag.displayed,
       { width: map.widthPx, height: map.heightPx }
     );
+    return pixel && pixel.y <= displayHeight ? pixel : undefined;
   }
 
   function startMarkerDrag(event: PointerEvent<HTMLButtonElement>, point: GroundControlPoint) {
@@ -361,7 +363,7 @@ export function HistoricMapPane({
       { width: map.widthPx, height: map.heightPx },
       { width: map.widthPx, height: map.heightPx }
     );
-    if (pixel) {
+    if (pixel && pixel.y <= displayHeight) {
       onSelectPoint?.(point.id);
       onMovePoint?.(point.id, pixel);
     }
@@ -438,7 +440,7 @@ export function HistoricMapPane({
       rotation
     );
     setCursorReadout(
-      pixel
+      pixel && pixel.y <= displayHeight
         ? {
             pixel,
             left: Math.max(0, Math.min(event.clientX + 14, window.innerWidth - 130)),
@@ -572,6 +574,9 @@ export function HistoricMapPane({
             ? "Place mode: scroll to zoom, then click a durable landmark and choose its counterpart on the modern map. Drag an existing marker to move it."
             : "Move mode: scroll to zoom and drag the map to pan. Drag an existing marker to move it. Switch to Place to add a landmark."}
         {" Hover over the scan to see its original pixel coordinates (x, y)."}
+        {map.reviewDisplayHeightPx
+          ? " Showing the upper review panel; coordinates refer to the full source image."
+          : ""}
       </p>
       <div className="historic-toolbar-spacer" aria-hidden="true" />
       <div className="historic-map-frame">
@@ -708,8 +713,8 @@ export function HistoricMapPane({
           style={{
             aspectRatio:
               rotation % 180 === 0
-                ? map.widthPx + " / " + map.heightPx
-                : map.heightPx + " / " + map.widthPx
+                ? map.widthPx + " / " + displayHeight
+                : displayHeight + " / " + map.widthPx
           }}
           tabIndex={0}
         >
@@ -718,8 +723,8 @@ export function HistoricMapPane({
               width: zoom * 100 + "%",
               aspectRatio:
                 rotation % 180 === 0
-                  ? map.widthPx + " / " + map.heightPx
-                  : map.heightPx + " / " + map.widthPx,
+                  ? map.widthPx + " / " + displayHeight
+                  : displayHeight + " / " + map.widthPx,
               position: "relative"
             }}
           >
@@ -730,7 +735,9 @@ export function HistoricMapPane({
                 minWidth: 0,
                 left: "50%",
                 top: "50%",
-                width: rotation % 180 === 0 ? "100%" : (map.widthPx / map.heightPx) * 100 + "%",
+                width: rotation % 180 === 0 ? "100%" : (map.widthPx / displayHeight) * 100 + "%",
+                aspectRatio: map.widthPx + " / " + displayHeight,
+                overflow: map.reviewDisplayHeightPx ? "hidden" : "visible",
                 transform: `translate(-50%, -50%) rotate(${rotation}deg)`
               }}
             >
@@ -741,64 +748,66 @@ export function HistoricMapPane({
                 draggable={false}
                 onClick={handleImageClick}
               />
-              {controlPoints.map((controlPoint) => (
-                <button
-                  type="button"
-                  className={
-                    "point-marker " +
-                    controlPoint.role +
-                    (controlPoint.id === movingPointId ? " is-moving" : "") +
-                    (controlPoint.id === selectedPointId ? " is-selected" : "") +
-                    (!controlPoint.enabled ? " is-excluded" : "")
-                  }
-                  key={controlPoint.id}
-                  style={{
-                    left:
-                      ((markerPreview?.id === controlPoint.id
-                        ? markerPreview.pixel.x
-                        : controlPoint.historicPixel.x) /
-                        map.widthPx) *
-                        100 +
-                      "%",
-                    transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
-                    top:
-                      ((markerPreview?.id === controlPoint.id
-                        ? markerPreview.pixel.y
-                        : controlPoint.historicPixel.y) /
-                        map.heightPx) *
-                        100 +
-                      "%"
-                  }}
-                  aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. ${removePointMode ? "Select to remove both points." : "Select or use arrow keys to move."}`}
-                  aria-pressed={controlPoint.id === selectedPointId}
-                  aria-disabled={!pointDragEnabled && !removePointMode}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (removePointMode) onRemovePoint?.(controlPoint.id);
-                    else if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
-                  }}
-                  onPointerDown={(event) => startMarkerDrag(event, controlPoint)}
-                  onPointerMove={moveMarkerDrag}
-                  onPointerUp={(event) => finishMarkerDrag(event)}
-                  onPointerCancel={(event) => finishMarkerDrag(event, true)}
-                  onLostPointerCapture={(event) => finishMarkerDrag(event, true)}
-                  onKeyDown={(event) => handleMarkerKeyDown(event, controlPoint)}
-                  title={
-                    controlPoint.label +
-                    (controlPoint.id === movingPointId ? " (moving)" : "") +
-                    (!controlPoint.enabled ? " (excluded)" : "")
-                  }
-                >
-                  {pointNumberById.get(controlPoint.id)}
-                </button>
-              ))}
-              {pendingPoint ? (
+              {controlPoints
+                .filter((controlPoint) => controlPoint.historicPixel.y <= displayHeight)
+                .map((controlPoint) => (
+                  <button
+                    type="button"
+                    className={
+                      "point-marker " +
+                      controlPoint.role +
+                      (controlPoint.id === movingPointId ? " is-moving" : "") +
+                      (controlPoint.id === selectedPointId ? " is-selected" : "") +
+                      (!controlPoint.enabled ? " is-excluded" : "")
+                    }
+                    key={controlPoint.id}
+                    style={{
+                      left:
+                        ((markerPreview?.id === controlPoint.id
+                          ? markerPreview.pixel.x
+                          : controlPoint.historicPixel.x) /
+                          map.widthPx) *
+                          100 +
+                        "%",
+                      transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
+                      top:
+                        ((markerPreview?.id === controlPoint.id
+                          ? markerPreview.pixel.y
+                          : controlPoint.historicPixel.y) /
+                          displayHeight) *
+                          100 +
+                        "%"
+                    }}
+                    aria-label={`${controlPoint.role === "fit" ? "Fit" : "Check"} ${pointNumberById.get(controlPoint.id)}: ${controlPoint.label}${controlPoint.enabled ? "" : ", excluded"}. ${removePointMode ? "Select to remove both points." : "Select or use arrow keys to move."}`}
+                    aria-pressed={controlPoint.id === selectedPointId}
+                    aria-disabled={!pointDragEnabled && !removePointMode}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (removePointMode) onRemovePoint?.(controlPoint.id);
+                      else if (pointDragEnabled) onSelectPoint?.(controlPoint.id);
+                    }}
+                    onPointerDown={(event) => startMarkerDrag(event, controlPoint)}
+                    onPointerMove={moveMarkerDrag}
+                    onPointerUp={(event) => finishMarkerDrag(event)}
+                    onPointerCancel={(event) => finishMarkerDrag(event, true)}
+                    onLostPointerCapture={(event) => finishMarkerDrag(event, true)}
+                    onKeyDown={(event) => handleMarkerKeyDown(event, controlPoint)}
+                    title={
+                      controlPoint.label +
+                      (controlPoint.id === movingPointId ? " (moving)" : "") +
+                      (!controlPoint.enabled ? " (excluded)" : "")
+                    }
+                  >
+                    {pointNumberById.get(controlPoint.id)}
+                  </button>
+                ))}
+              {pendingPoint && pendingPoint.y <= displayHeight ? (
                 <span
                   className="point-marker pending"
                   style={{
                     transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
                     left: (pendingPoint.x / map.widthPx) * 100 + "%",
-                    top: (pendingPoint.y / map.heightPx) * 100 + "%"
+                    top: (pendingPoint.y / displayHeight) * 100 + "%"
                   }}
                 >
                   ?

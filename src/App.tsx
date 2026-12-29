@@ -489,12 +489,13 @@ export default function App() {
       historicOverlayCorners(
         visibleAnalysis.transform,
         activeProject.historicMap.widthPx,
-        activeProject.historicMap.heightPx
+        activeProject.historicMap.reviewDisplayHeightPx ?? activeProject.historicMap.heightPx
       ),
     [
       visibleAnalysis.transform,
       activeProject.historicMap.widthPx,
-      activeProject.historicMap.heightPx
+      activeProject.historicMap.heightPx,
+      activeProject.historicMap.reviewDisplayHeightPx
     ]
   );
   const canReviewOverlay = overlayCorners !== undefined;
@@ -504,7 +505,8 @@ export default function App() {
   );
   const isDemoProject = activeProject.id === demoProject.id;
   const historicViewportAspectRatio =
-    activeProject.historicMap.widthPx / activeProject.historicMap.heightPx;
+    activeProject.historicMap.widthPx /
+    (activeProject.historicMap.reviewDisplayHeightPx ?? activeProject.historicMap.heightPx);
   const comparisonDragDisabledReason =
     mapLoadState === "loading" || mapLoadState === "error"
       ? "Open a map successfully before dragging points."
@@ -1322,7 +1324,11 @@ export default function App() {
                       : pins
                   )
                 }
-                historicHeight={activeProject.historicMap.heightPx}
+                historicHeight={
+                  activeProject.historicMap.reviewDisplayHeightPx ??
+                  activeProject.historicMap.heightPx
+                }
+                historicDisplayHeight={activeProject.historicMap.reviewDisplayHeightPx}
                 historicImageUrl={
                   candidateVisible && candidateImage
                     ? candidateImage.url

@@ -45,6 +45,7 @@ interface ModernMapPaneProps {
   historicTransform?: AffineTransform;
   historicWidth: number;
   historicHeight: number;
+  historicDisplayHeight?: number;
   initialView?: ModernMapView;
   comparisonMode?: boolean;
   residualVectors?: ResidualVector[];
@@ -127,6 +128,7 @@ export function ModernMapPane({
   historicTransform,
   historicWidth,
   historicHeight,
+  historicDisplayHeight,
   initialView,
   comparisonMode = false,
   residualVectors = noResidualVectors,
@@ -233,7 +235,11 @@ export function ModernMapPane({
     onEditingSuggestionChange
   };
   const basemapMessage = runtimeBasemapError ?? referenceBasemap.configurationNotice;
-  const historicBounds = historicExtentBounds(historicTransform, historicWidth, historicHeight);
+  const historicBounds = historicExtentBounds(
+    historicTransform,
+    historicWidth,
+    historicDisplayHeight ?? historicHeight
+  );
   const overlayCornersKey = showOverlay && overlayCorners ? JSON.stringify(overlayCorners) : "";
   const hasOverlayCoordinates = Boolean(overlayCornersKey);
 
@@ -627,6 +633,7 @@ export function ModernMapPane({
         cancelOverlayLoad = addHistoricOverlay(
           map,
           historicImageUrl,
+          historicDisplayHeight,
           () => overlayCornersRef.current ?? coordinates,
           () => overlayStyleRef.current,
           () => ({ visible: showOverlayRef.current, opacity: overlayOpacityRef.current }),
@@ -751,6 +758,7 @@ export function ModernMapPane({
     };
   }, [
     historicImageUrl,
+    historicDisplayHeight,
     mapId,
     initialView?.latitude,
     initialView?.longitude,
@@ -1745,6 +1753,7 @@ function updateOverlay(
 function addHistoricOverlay(
   map: maplibregl.Map,
   historicImageUrl: string,
+  historicDisplayHeight: number | undefined,
   getOverlayCorners: () => HistoricOverlayCorners,
   currentStyle: () => HistoricOverlayStyle,
   currentPaint: () => { visible: boolean; opacity: number },
@@ -1770,9 +1779,14 @@ function addHistoricOverlay(
       onError();
       return;
     }
-    const scale = Math.min(1, maxTextureSize / Math.max(image.naturalWidth, image.naturalHeight));
+    const sourceHeight = historicDisplayHeight ?? image.naturalHeight;
+    if (sourceHeight < 1 || sourceHeight > image.naturalHeight) {
+      onError();
+      return;
+    }
+    const scale = Math.min(1, maxTextureSize / Math.max(image.naturalWidth, sourceHeight));
     canvas.width = Math.max(1, Math.floor(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.floor(image.naturalHeight * scale));
+    canvas.height = Math.max(1, Math.floor(sourceHeight * scale));
     const context = canvas.getContext("2d");
     if (!context) {
       onError();
@@ -1801,7 +1815,17 @@ function addHistoricOverlay(
       const drawStyle = (style: HistoricOverlayStyle) => {
         try {
           context.clearRect(0, 0, canvas.width, canvas.height);
-          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          context.drawImage(
+            image,
+            0,
+            0,
+            image.naturalWidth,
+            sourceHeight,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+          );
           if (style === "ink") {
             const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
             fadeLightBackground(imageData.data);

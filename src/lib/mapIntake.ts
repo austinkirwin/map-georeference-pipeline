@@ -14,6 +14,7 @@ export interface MapIntakeDocument {
   reviewImage: string;
   widthPx: number;
   heightPx: number;
+  reviewDisplayHeightPx?: number;
   targetCrs: string;
   modernMapView?: ModernMapView;
   source: SourceCitation;
@@ -82,6 +83,15 @@ export function parseMapIntake(value: unknown): MapIntakeDocument {
     throw new Error("Unsupported map intake schema version.");
   }
 
+  const heightPx = requiredPositiveInteger(value, "heightPx");
+  const reviewDisplayHeightPx =
+    value.reviewDisplayHeightPx === undefined
+      ? undefined
+      : requiredPositiveInteger(value, "reviewDisplayHeightPx");
+  if (reviewDisplayHeightPx !== undefined && reviewDisplayHeightPx > heightPx) {
+    throw new Error("reviewDisplayHeightPx cannot exceed heightPx.");
+  }
+
   return {
     schemaVersion,
     id,
@@ -90,7 +100,8 @@ export function parseMapIntake(value: unknown): MapIntakeDocument {
     mapDate: requiredString(value, "mapDate"),
     reviewImage: requiredFileName(value, "reviewImage"),
     widthPx: requiredPositiveInteger(value, "widthPx"),
-    heightPx: requiredPositiveInteger(value, "heightPx"),
+    heightPx,
+    reviewDisplayHeightPx,
     targetCrs: requiredString(value, "targetCrs"),
     modernMapView: optionalModernMapView(value.modernMapView),
     source: {
@@ -124,6 +135,7 @@ export function projectFromMapIntake(
       rawImageUrl: mapReviewImageUrl(intake.id, intake.reviewImage, baseUrl),
       widthPx: intake.widthPx,
       heightPx: intake.heightPx,
+      reviewDisplayHeightPx: intake.reviewDisplayHeightPx,
       source: intake.source,
       targetCrs: intake.targetCrs
     },
@@ -177,6 +189,7 @@ export function projectFromLocalReview(input: LocalReviewProjectInput): Georefer
       rawImageUrl: input.imageUrl,
       widthPx: input.widthPx,
       heightPx: input.heightPx,
+      reviewDisplayHeightPx: undefined,
       source
     },
     controlPoints: [],

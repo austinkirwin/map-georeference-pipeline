@@ -53,6 +53,8 @@ export interface HistoricMap {
   rawImageUrl: string;
   widthPx: number;
   heightPx: number;
+  /** Optional top-aligned review region; source pixels still use the full image. */
+  reviewDisplayHeightPx?: number;
   source: SourceCitation;
   status: ReviewStatus;
   targetCrs: string;

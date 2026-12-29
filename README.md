@@ -441,6 +441,13 @@ a public repository with a public Pages site, it is public. Do not put archival
 scans, TIFFs, PDFs, COGs, tiles, MBTiles, GeoPackages, restricted maps, or
 credentials in that folder or ordinary Git history.
 
+For a notice containing multiple map panels, an intake may set the optional
+`reviewDisplayHeightPx` to the height in source pixels of a top-aligned review
+region. The picker displays and overlays only that region, while preserving
+the full source image, its checksum, and original point coordinates. For example,
+Norwalk uses its upper proposed-zoning panel; the lower existing-zoning panel
+would require a separate fit.
+
 Use a private Issue attachment or an approved storage location when the map
 cannot be exposed to the Pages audience. A reviewer can load an authorized
 local image through the picker without uploading, committing, or sending that

@@ -63,6 +63,21 @@ describe("GitHub map intake helpers", () => {
     );
   });
 
+  it("retains a top-aligned review region without changing source dimensions", () => {
+    const project = projectFromMapIntake(
+      parseMapIntake({ ...intake, reviewDisplayHeightPx: 1400 }),
+      "/repo/"
+    );
+    expect(project.historicMap.heightPx).toBe(3000);
+    expect(project.historicMap.reviewDisplayHeightPx).toBe(1400);
+    expect(() => parseMapIntake({ ...intake, reviewDisplayHeightPx: 3001 })).toThrow(
+      "reviewDisplayHeightPx"
+    );
+    expect(() => parseMapIntake({ ...intake, reviewDisplayHeightPx: 0 })).toThrow(
+      "reviewDisplayHeightPx"
+    );
+  });
+
   it("keeps the optional modern-map view with the intake project", () => {
     const project = projectFromMapIntake(
       parseMapIntake({
