@@ -3,7 +3,13 @@
  * bundled configuration, map export or log. A token saved in browser storage is
  * accessible to scripts on this origin; use only a narrowly scoped token.
  */
-import { buildReviewIssueBody, type ReviewSubmission } from "./issueReviewSection";
+import type { ReviewSubmission } from "./issueReviewSection";
+import {
+  REVIEW_DATA_BRANCH,
+  encodeReviewText,
+  readReviewSubmissionFile,
+  reviewContentsUrl
+} from "./githubReviewStorage";
 const TOKEN_KEY = "georef-github-review-token-v1";
 const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]{1,100}$/;
 const MAP_ID = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -25,12 +31,14 @@ export interface GitHubReviewRequest {
   mapId: string;
   submission: ReviewSubmission;
   token: string;
+  /** SHA seen at page load; null means the file was confirmed absent. */
+  expectedSubmissionSha?: string | null;
 }
 
 export type GitHubReviewResult =
-  | { status: "submitted" }
+  | { status: "submitted"; savedSubmissionSha: string }
   | { status: "body-unconfirmed" }
-  | { status: "saved-label-incomplete" }
+  | { status: "saved-label-incomplete"; savedSubmissionSha: string }
   | { status: "invalid-review"; message: string }
   | { status: "rejected" };
 
@@ -159,9 +167,9 @@ function sameIssue(
 }
 
 /**
- * Save a bounded review section in the Issue body and mark it for review.
- * The map image is not uploaded. GitHub does not provide atomic compare-and-set
- * for Issue body and label writes; concurrent edits can still race.
+ * Save a review file, verify its exact bytes, then mark the Issue for review.
+ * The Issue body and map image are not modified. GitHub label operations are
+ * separate requests and therefore cannot be made atomic with the file write.
  */
 export async function markGitHubReview(
   input: GitHubReviewRequest,
@@ -191,9 +199,28 @@ export async function markGitHubReview(
   } catch {
     return { status: "rejected" };
   }
-  let preparedBody: string;
+  let encoded: string;
+  let submittedText: string;
   try {
-    preparedBody = buildReviewIssueBody(String(issue.body ?? ""), input.submission, input.token);
+    submittedText = JSON.stringify(input.submission, null, 2);
+    // Leave room for the exact submission and the AI revision together in the
+    // bounded, base64-encoded review bundle used by the picker.
+    if (new TextEncoder().encode(submittedText).byteLength > 512 * 1024)
+      throw new Error(
+        "The review data exceeds 512 KiB. Shorten or remove suggestion text and try again."
+      );
+    if (
+      submittedText.includes(input.token) ||
+      /\b(?:github_pat_[A-Za-z0-9_]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{12,})\b/i.test(
+        submittedText
+      )
+    )
+      throw new Error(
+        "The review data appears to contain a credential. Remove it before submitting."
+      );
+    if (/data:image\//i.test(submittedText))
+      throw new Error("The review data must not contain an image.");
+    encoded = encodeReviewText(submittedText);
   } catch (error) {
     return {
       status: "invalid-review",
@@ -201,8 +228,31 @@ export async function markGitHubReview(
     };
   }
   let bodyWriteAttempted = false;
-  let bodyConfirmed = false;
+  let confirmedSha: string | undefined;
   try {
+    if (
+      input.expectedSubmissionSha === undefined ||
+      (input.expectedSubmissionSha !== null && !/^[a-f0-9]{40}$/i.test(input.expectedSubmissionSha))
+    )
+      return {
+        status: "invalid-review",
+        message: "Review data was not loaded. Reload the page before submitting."
+      };
+    let existing;
+    try {
+      existing = await readReviewSubmissionFile(input, fetchImplementation);
+    } catch (error) {
+      return {
+        status: "invalid-review",
+        message: error instanceof Error ? error.message : "Could not load review data."
+      };
+    }
+    if ((existing?.sha ?? null) !== input.expectedSubmissionSha)
+      return {
+        status: "invalid-review",
+        message:
+          "The saved review changed since this page loaded. Reload and reconcile the latest review before submitting."
+      };
     if (!Array.isArray(issue.labels)) return { status: "rejected" };
     const labels = issue.labels.map((value: unknown) =>
       value && typeof value === "object" && !Array.isArray(value)
@@ -242,32 +292,30 @@ export async function markGitHubReview(
       beforeCurrent.body !== issue.body
     )
       return { status: "rejected" };
-    // GitHub does not support a conditional Issue PATCH; the fresh read narrows
-    // but cannot eliminate the race between reading and writing the body.
+    // Contents API enforces an optimistic compare-and-set with the prior blob SHA.
     bodyWriteAttempted = true;
-    const update = await fetchImplementation(issueUrl, {
-      method: "PATCH",
+    const update = await fetchImplementation(reviewContentsUrl(input), {
+      method: "PUT",
       headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ body: preparedBody }),
+      body: JSON.stringify({
+        message: `Save review for ${input.mapId} #${input.issueNumber}`,
+        content: encoded,
+        branch: REVIEW_DATA_BRANCH,
+        ...(existing ? { sha: existing.sha } : {})
+      }),
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
+    if (update.status === 409 || update.status === 422)
+      return {
+        status: "invalid-review",
+        message:
+          "The review file changed or GitHub rejected the write. Reload the page and check branch permissions."
+      };
     if (!update.ok) return { status: "body-unconfirmed" };
-    const afterUpdate = await fetchImplementation(issueUrl, {
-      headers,
-      redirect: "error",
-      signal: AbortSignal.timeout(15000)
-    });
-    if (!afterUpdate.ok) return { status: "body-unconfirmed" };
-    const saved: unknown = await afterUpdate.json();
-    if (
-      !sameIssue(saved, input, repositoryUrl) ||
-      saved.body !== preparedBody ||
-      !Array.isArray(saved.labels) ||
-      JSON.stringify(normalizeWorkflowNames(saved.labels)) !== JSON.stringify(currentStatus)
-    )
-      return { status: "body-unconfirmed" };
-    bodyConfirmed = true;
+    const saved = await readReviewSubmissionFile(input, fetchImplementation);
+    if (!saved || saved.text !== submittedText) return { status: "body-unconfirmed" };
+    confirmedSha = saved.sha;
     const add = await fetchImplementation(`${issueUrl}/labels`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -275,7 +323,7 @@ export async function markGitHubReview(
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
-    if (!add.ok) return { status: "saved-label-incomplete" };
+    if (!add.ok) return { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha };
     for (const name of STATUS_LABELS) {
       if (name === TARGET_LABEL) continue;
       const actualName = labels.find(
@@ -291,7 +339,8 @@ export async function markGitHubReview(
           signal: AbortSignal.timeout(15000)
         }
       );
-      if (!removed.ok && removed.status !== 404) return { status: "saved-label-incomplete" };
+      if (!removed.ok && removed.status !== 404)
+        return { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha };
     }
     // GitHub provides no atomic compare-and-set for these separate calls.
     // Re-read the Issue to detect conflicting states visible at completion.
@@ -300,14 +349,15 @@ export async function markGitHubReview(
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
-    if (!refreshed.ok) return { status: "saved-label-incomplete" };
+    if (!refreshed.ok)
+      return { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha };
     const current: unknown = await refreshed.json();
     if (
       !sameIssue(current, input, repositoryUrl) ||
-      current.body !== preparedBody ||
+      current.body !== issue.body ||
       !Array.isArray(current.labels)
     )
-      return { status: "saved-label-incomplete" };
+      return { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha };
     const currentNames = current.labels.map((value: unknown) => {
       const name =
         value && typeof value === "object" && !Array.isArray(value)
@@ -321,11 +371,11 @@ export async function markGitHubReview(
       !currentNames.includes(TARGET_LABEL) ||
       STATUS_LABELS.some((name) => name !== TARGET_LABEL && currentNames.includes(name))
     )
-      return { status: "saved-label-incomplete" };
-    return { status: "submitted" };
+      return { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha };
+    return { status: "submitted", savedSubmissionSha: confirmedSha };
   } catch {
-    return bodyConfirmed
-      ? { status: "saved-label-incomplete" }
+    return confirmedSha
+      ? { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha }
       : bodyWriteAttempted
         ? { status: "body-unconfirmed" }
         : { status: "rejected" };

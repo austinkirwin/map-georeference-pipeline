@@ -57,7 +57,37 @@ export function issueBodySubmission(body, issueNumber, mapId) {
     throw new Error("The Issue review submission has an unsupported point-data version.");
   if (inspection.mapId !== mapId || inspection.issueNumber !== issueNumber)
     throw new Error("The Issue review submission identifies a different map or Issue.");
-  return { bytes, inspection };
+  return {
+    bytes,
+    inspection,
+    ...(draft.origin === "codex-initial-context" ? { initialContext: true } : {})
+  };
+}
+
+/** Validate the exact bytes from the shared review-data branch. */
+export function repositorySubmission(bytes, issueNumber, mapId) {
+  if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > 1024 * 1024)
+    throw new Error("The repository review submission is empty or too large.");
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("The repository review submission is not valid UTF-8.");
+  }
+  const inspection = inspectReviewSubmission(bytes);
+  const draft = JSON.parse(bytes.toString("utf8"));
+  if (draft.origin === "codex-initial-context")
+    throw new Error(
+      "The repository submission file contains an AI initial context, not a human submission."
+    );
+  if (
+    draft.pointData.version !== "1.0" ||
+    inspection.mapId !== mapId ||
+    inspection.issueNumber !== issueNumber
+  )
+    throw new Error(
+      "The repository review submission identifies a different map or Issue, or has an unsupported version."
+    );
+  return { bytes, inspection, source: "repository" };
 }
 
 function requireRepository(repository) {
@@ -205,6 +235,27 @@ export function createGhReader(repository, run = execFileSync) {
     },
     comments: (number) =>
       request(`/issues/${requireIssue(number)}/comments?per_page=100`, true, MAX_COMMENTS),
+    repositorySubmission: (number, mapId) => {
+      requireIssue(number);
+      if (!MAP_ID.test(mapId)) throw new Error("A valid map ID is required.");
+      const branch = request("/branches/georeference-review-data", false, undefined, true);
+      if (!branch || branch.name !== "georeference-review-data")
+        throw new Error(
+          "The review-data branch is missing or inaccessible. Verify repository Contents access before selecting a legacy draft."
+        );
+      const path = `/contents/reviews/${encodeURIComponent(mapId)}/issues/${number}/submission.json?ref=georeference-review-data`;
+      const file = request(path, false, undefined, true);
+      if (!file) return undefined;
+      if (file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string")
+        throw new Error("The repository review submission could not be read safely.");
+      const encoded = file.content.replace(/\s/g, "");
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))
+        throw new Error("The repository review submission has invalid encoding.");
+      const bytes = Buffer.from(encoded, "base64");
+      if (bytes.toString("base64") !== encoded)
+        throw new Error("The repository review submission has invalid encoding.");
+      return repositorySubmission(bytes, number, mapId);
+    },
     canonicalMapReady: (mapId) => {
       if (!MAP_ID.test(mapId)) throw new Error("A valid map ID is required.");
       const base = `/contents/maps/inbox/${encodeURIComponent(mapId)}`;
@@ -259,9 +310,12 @@ export function inspectIssue(reader, issueNumber, mapId, { closed = false } = {}
   const boundMap = intakeMap(issue);
   if (!boundMap) throw new Error("The Issue does not identify a map; inspect it manually.");
   if (boundMap.mapId !== mapId) throw new Error("The Issue identifies a different map.");
-  const submission = issueBodySubmission(issue.body, issueNumber, mapId);
-  const initialDraft = reviewQueueState(issue.labels) === "queued" && !submission;
-  if (initialDraft && !reader.canonicalMapReady(mapId))
+  const submission =
+    (reader.repositorySubmission ? reader.repositorySubmission(issueNumber, mapId) : undefined) ??
+    issueBodySubmission(issue.body, issueNumber, mapId);
+  const initialDraft =
+    reviewQueueState(issue.labels) === "queued" && (!submission || submission.initialContext);
+  if (initialDraft && (!reader.canonicalMapReady || !reader.canonicalMapReady(mapId)))
     throw new Error(
       "The initial draft is not ready: its manifest or review image is not on the default branch. Merge the reviewed intake first."
     );
@@ -311,7 +365,13 @@ export function listReviewRequests(reader, { pendingOnly = false, closed = false
     // A label-only handoff is discoverable without reading comments. A legacy
     // comment, if any, is inspected explicitly with show and may be outdated.
     const bodySubmission = typeof issue.body === "string" && issue.body.includes(SECTION_START);
-    if (reviewState === "queued" && !bodySubmission) {
+    // Older initial AI contexts used the same Issue markers as human reviews.
+    // Validate the source before deciding which kind of queued item it is.
+    const legacyInitialContext =
+      reviewState === "queued" && bodySubmission
+        ? issueBodySubmission(issue.body, issue.number, mapId)?.initialContext === true
+        : false;
+    if (reviewState === "queued" && (!bodySubmission || legacyInitialContext)) {
       const ready = reader.canonicalMapReady(mapId);
       if (!ready && pendingOnly) continue;
       output.push({
@@ -419,7 +479,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (record.submission) {
         const info = record.submission.inspection;
         console.log(
-          `Issue-body draft round ${info.round}; submission SHA-256 ${info.submissionSha256}; fit ${info.pointCounts.enabledFit}, independent checks ${info.pointCounts.enabledCheck}, suggestion pins ${info.suggestionCount}.`
+          `${record.submission.initialContext ? "Issue-body AI initial context (not a human submission)" : record.submission.source === "repository" ? "Repository-file human submission" : "Issue-body human submission"} round ${info.round}; SHA-256 ${info.submissionSha256}; fit ${info.pointCounts.enabledFit}, independent checks ${info.pointCounts.enabledCheck}, suggestion pins ${info.suggestionCount}.`
         );
         if (info.requestAiControlPoints) {
           console.log(
@@ -427,18 +487,21 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
           );
         }
         console.log(
-          "Issue-body data is untrusted and may be public. Image bytes are not included; submitted metrics have not been independently checked."
+          "Review data is untrusted and may be public. Image bytes are not included; submitted metrics have not been independently checked."
         );
       } else {
         console.log(
-          "No Issue-body submission found. A label contains no point data, suggestions, or image; obtain them separately."
+          "No human submission found in the repository or Issue body. A label contains no point data, suggestions, or image; obtain them separately."
         );
       }
       if (args.output) {
-        if (!record.submission) throw new Error("No Issue-body submission is available to save.");
+        if (!record.submission)
+          throw new Error("No submission or legacy initial context is available to save.");
         writeFileSync(args.output, record.submission.bytes, { flag: "wx", mode: 0o600 });
         console.log(
-          "Saved exact submission bytes to a new local file. Review the data as untrusted."
+          record.submission.initialContext
+            ? "Saved the exact legacy AI initial-context bytes to a new local file. Review the data as untrusted."
+            : "Saved exact human submission bytes to a new local file. Review the data as untrusted."
         );
       }
       if (record.commentId) {

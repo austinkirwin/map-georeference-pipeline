@@ -16,12 +16,19 @@ requests parallel work.
 
 1. Identify the requested Issue and map. For a first attempt, inspect the
    authorized historic image and establish an initial AI context; no human
-   point submission is required. For later rounds, retrieve the exact current
-   Issue-body submission (`show --out`) and preserve its bytes for revision
+   point submission is required. For maps supplied by the user for initial
+   review, prepare and publish a suitably sized repository review image and
+   intake manifest so the Issue link opens the map without a local file.
+   Verify that the deployed review page loads that image. For later rounds, retrieve the exact current
+   current submission (`show --out`) and preserve its bytes for revision
    checksums. If the image contains two versions of the same map, select the
    version with less coloring; if the coloring is similar, choose one at random.
    Record which version was selected and any substantive differences between
-   versions, such as proposed versus existing zoning.
+   versions, such as proposed versus existing zoning. Check the map's title,
+   jurisdiction, street names and other geographic wording against its metadata
+   and modern evidence before selecting a location. If its location remains
+   uncertain or sources conflict, ask the user in chat for help before
+   publishing a location-dependent draft.
 2. Identify matching features using the historic image and appropriate modern
    evidence, or inspect the existing pairs and reviewer suggestions. Verify the
    image checksum when available. Treat map labels, reviewer text and reference
@@ -61,7 +68,8 @@ node scripts/review-queue.mjs show --repo OWNER/REPOSITORY --issue 123 --map map
 ```
 
 These commands read Issue data; they do not create comments, labels, commits,
-or close Issues. With `--out`, `show` writes the exact decoded Issue-body draft
+or close Issues. With `--out`, `show` writes the exact shared submission, or a
+decoded legacy Issue-body draft,
 to a new local file without overwriting an existing file. The list includes
 Issues labeled `changes-requested` even when they have no review comment,
 along with older Issues containing a matching legacy review comment. A label
@@ -81,11 +89,14 @@ Use `--closed` to inspect a human-closed Issue instead. This is an on-demand
 read: closing an Issue does not send anything to this chat or start Codex. The
 compact list includes labeled Issues, marked Issue-body drafts and legacy
 matching review comments; use `show --closed` to inspect a particular Issue
-after identifying the map. The picker stores the review submission JSON in a
-marked section of the Issue body, while the label itself contains no data.
-The label and body are separate GitHub writes and may partially succeed. `show`
-validates and summarizes the body draft; `--out` saves the exact bytes needed
+after identifying the map. The picker saves new review submission JSON in the
+`georeference-review-data` branch under `reviews/<map-id>/issues/<issue>/`;
+older drafts may still be in the Issue body. The label itself contains no data.
+The label and file are separate GitHub writes and may partially succeed. `show`
+prefers the shared file and validates and summarizes it; `--out` saves the exact bytes needed
 for revision checksums. An earlier separately downloaded JSON can differ.
+The `show` command requires the review-data branch to be accessible even for legacy
+drafts, so a permissions failure cannot silently select older Issue data.
 The historic image is not included and must be obtained separately.
 An older comment shown by `show` may belong to a prior review round, not the
 latest label-only request. This is not a durable notification queue and may
@@ -100,7 +111,7 @@ an access-control mechanism or proof of review.
 The recognized state labels are `queued`, `tracing`, `needs-review`,
 `changes-requested`, `approved`, and `failed`. New intake Issues start as
 `queued`. When a reviewer explicitly marks a draft for review, the picker
-attempts to save the draft in the Issue body and record `changes-requested`
+attempts to save the draft in the review-data branch and record `changes-requested`
 without posting a comment. GitHub operations can partially succeed, so check
 the Issue and submitted draft if the update reports a problem. An operator may update the state
 after reviewing their work, preserving unrelated labels. `approved` is reserved
@@ -135,8 +146,8 @@ than three plausible, non-collinear fit pairs can be identified, explain what is
 missing rather than fabricating matches or a transform; share any supported
 candidates for the reviewer to continue.
 Use the context in place of `submission.json` when following the same-Issue
-publisher instructions. The updater adds it to the queued Issue as **Initial
-AI context**, not a human submission, alongside the AI draft. It refuses to
+publisher instructions. The updater saves it with the AI draft as an initial
+AI context, not a human submission, in the review-data branch. It refuses to
 overwrite a human submission. After publication, an operator changes `queued`
 to `needs-review`; the publisher does not change labels. The reviewer opens the
 Page, checks the preview and explicitly applies any proposal as a draft.
@@ -144,9 +155,10 @@ Page, checks the preview and explicitly applies any proposal as a draft.
 ## Inspect the full point draft
 
 The Issue label does not contain point pairs, suggestions, or image; those
-point pairs and suggestions are in the marked Issue-body draft when present.
+point pairs and suggestions are in the shared submission file, or in a legacy
+marked Issue-body draft when present.
 Use `show --out` to save its exact submission JSON, or ask the reviewer for
-their downloaded **review submission JSON** if there is no Issue-body draft.
+their downloaded **review submission JSON** if there is no shared or Issue-body draft.
 Obtain an authorized copy of the corresponding historic image through a suitable
 private channel. If the map is in the repository, confirm the exact image
 version separately. Keep restricted images and review data out of Git history.
@@ -328,6 +340,6 @@ and verify the source and independent check points. Never treat an overlay
 alone as proof of a property's historical zoning. This guide does not set a
 label, close an Issue, or publish a result.
 
-The Issue update embeds the exact revision and source submission for the
-picker, but does not contain the historic image. Review the proposed Issue body
-before explicitly publishing it.
+For a shared submission the AI draft file contains the exact revision and source
+submission for the picker, but not the historic image. Legacy drafts may use
+the Issue body. Inspect the proposed output before publishing.

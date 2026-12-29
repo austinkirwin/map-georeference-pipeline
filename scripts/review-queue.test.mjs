@@ -8,11 +8,13 @@ import { buildReviewIssueBody } from "../src/lib/issueReviewSection";
 import {
   createGhReader,
   issueBodySubmission,
+  repositorySubmission,
   inspectIssue,
   latestReviewRequest,
   listReviewRequests,
   parseReviewQueueArguments
 } from "./review-queue.mjs";
+import { prepareInitialContext } from "./prepare-initial-context.mjs";
 import { reviewQueueState, INTAKE_LABELS, REVIEW_STATE_LABELS } from "./review-queue-labels.mjs";
 
 const marker = (map, issue) => `<!-- georef-control-points:map=${map};issue=${issue} -->\n`;
@@ -44,6 +46,60 @@ describe("manual read-only review queue", () => {
       { initialDraft: true, canonicalMapReady: true }
     ]);
     expect(inspectIssue(ready, 42, "kentwood-map").initialDraft).toBe(true);
+  });
+
+  it("distinguishes queued initial AI contexts from human submissions", () => {
+    const image = Buffer.alloc(24);
+    Buffer.from("89504e470d0a1a0a", "hex").copy(image);
+    image.write("IHDR", 12);
+    image.writeUInt32BE(1000, 16);
+    image.writeUInt32BE(800, 20);
+    const context = prepareInitialContext(
+      { id: "kentwood-map", reviewImage: "review-copy.png", widthPx: 1000, heightPx: 800 },
+      image,
+      "review-copy.png",
+      42,
+      "2026-01-01T00:00:00.000Z"
+    );
+    expect(() => repositorySubmission(context, 42, "kentwood-map")).toThrow(
+      /AI initial context, not a human submission/
+    );
+    const queued = { ...issue, labels: [{ name: "queued" }] };
+    const reader = {
+      issue: () => queued,
+      comments: () => [],
+      repositorySubmission: () => undefined,
+      canonicalMapReady: () => true
+    };
+    const firstRound = inspectIssue(reader, 42, "kentwood-map");
+    expect(firstRound.initialDraft).toBe(true);
+    expect(firstRound.submission).toBeUndefined();
+
+    // Legacy initial contexts stored in the Issue retain exact bytes for
+    // compatibility, but must never be reported as a human submission.
+    const body = `${queued.body}\n<!-- georef-review-submission:start -->\n### Initial AI context\n<!-- georef-review-submission-json-base64:start -->\n${context.toString("base64")}\n<!-- georef-review-submission-json-base64:end -->\n<!-- georef-review-submission:end -->`;
+    const legacy = inspectIssue(
+      { ...reader, issue: () => ({ ...queued, body }) },
+      42,
+      "kentwood-map"
+    );
+    expect(legacy.initialDraft).toBe(true);
+    expect(legacy.submission.initialContext).toBe(true);
+    expect(legacy.submission.bytes).toEqual(context);
+    const queue = { ...reader, issues: () => [{ ...queued, body }] };
+    expect(listReviewRequests(queue, { pendingOnly: true })).toMatchObject([
+      { issueNumber: 42, initialDraft: true, canonicalMapReady: true }
+    ]);
+    expect(() =>
+      inspectIssue({ ...reader, canonicalMapReady: () => false }, 42, "kentwood-map")
+    ).toThrow(/not ready/);
+    expect(() =>
+      inspectIssue(
+        { ...reader, issue: () => ({ ...queued, body }), canonicalMapReady: () => false },
+        42,
+        "kentwood-map"
+      )
+    ).toThrow(/not ready/);
   });
   it("extracts exact submitted modern-reference data and rejects mismatched point identifiers", () => {
     const points = demoProject.controlPoints;
@@ -105,6 +161,31 @@ describe("manual read-only review queue", () => {
     expect(() =>
       issueBodySubmission(buildReviewIssueBody("", invalid, "T".repeat(24)), 12, demoProject.id)
     ).toThrow("reference point identifier");
+  });
+  it("prefers the shared submission and does not mask failures by falling back to old Issue data", () => {
+    const shared = {
+      bytes: Buffer.from("current"),
+      inspection: { round: 2 },
+      source: "repository"
+    };
+    const reader = {
+      issue: () => ({ ...issue, labels: [{ name: "changes-requested" }] }),
+      comments: () => [],
+      repositorySubmission: () => shared
+    };
+    expect(inspectIssue(reader, 42, "kentwood-map").submission).toBe(shared);
+    expect(() =>
+      inspectIssue(
+        {
+          ...reader,
+          repositorySubmission: () => {
+            throw new Error("cannot read shared data");
+          }
+        },
+        42,
+        "kentwood-map"
+      )
+    ).toThrow("cannot read shared data");
   });
   it("selects the latest matching map and Issue, treating text as untrusted", () => {
     const comments = [
@@ -472,5 +553,40 @@ describe("manual read-only review queue", () => {
       JSON.stringify([Array.from({ length: 101 }, () => issue)])
     );
     expect(() => oversized.issues()).toThrow("queue limits");
+  });
+
+  it("reads and validates the exact shared file for a map and Issue", () => {
+    const points = demoProject.controlPoints;
+    const submission = buildReviewSubmission({
+      project: demoProject,
+      points,
+      analysis: analyzeGeoreference(points, 4000, 3000),
+      issueNumber: 12,
+      round: 1,
+      image: { kind: "repository-review-copy", sha256: "a".repeat(64) },
+      createdAt: "2026-01-01T00:00:00Z"
+    });
+    const bytes = Buffer.from(JSON.stringify(submission, null, 2));
+    const run = vi.fn((_command, args) =>
+      JSON.stringify(
+        args.at(-1).endsWith("/branches/georeference-review-data")
+          ? { name: "georeference-review-data" }
+          : { type: "file", encoding: "base64", content: bytes.toString("base64") }
+      )
+    );
+    const reader = createGhReader("owner/repository", run);
+    expect(reader.repositorySubmission(12, demoProject.id).bytes).toEqual(bytes);
+    expect(run.mock.calls[1][1].at(-1)).toBe(
+      `/repos/owner/repository/contents/reviews/${demoProject.id}/issues/12/submission.json?ref=georeference-review-data`
+    );
+    expect(() => reader.repositorySubmission(13, demoProject.id)).toThrow(/different map or Issue/);
+    const inaccessible = createGhReader("owner/repository", () => {
+      const error = new Error("not found");
+      error.stderr = "HTTP 404";
+      throw error;
+    });
+    expect(() => inaccessible.repositorySubmission(12, demoProject.id)).toThrow(
+      /branch is missing or inaccessible/
+    );
   });
 });

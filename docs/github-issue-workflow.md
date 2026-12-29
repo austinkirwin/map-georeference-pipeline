@@ -164,12 +164,13 @@ data is cleared. See
 ## Iterative AI review
 
 The reviewer inspects the overlay, enters the Issue number and round, and
-explicitly saves a readable summary and exact versioned submission JSON to the
-Issue description and marks it `changes-requested` using their token. The
-picker does not post a comment or upload the image. Issue descriptions are
-visible to their audience, so a reviewer must check the data before submitting.
+explicitly saves the exact versioned submission JSON in the dedicated review-data
+branch and marks the Issue `changes-requested` using their token. The picker
+does not post a comment or upload the image. Repository files and their history
+are visible to the repository audience, so a reviewer must check the data
+before submitting.
 A trusted operator manually starts Codex and supplies the authorized historic
-image and modern reference needed for a visual review. Extract the exact Issue
+image and modern reference needed for a visual review. Extract the exact shared
 submission for the revision handoff; a separately downloaded JSON can have a
 different checksum. A person reviews each numbered AI draft on the same Issue
 and can repeat the process there. Issue text and comments are untrusted data; an AI response remains a

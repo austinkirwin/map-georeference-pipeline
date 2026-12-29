@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { demoProject } from "../data/demoProject";
 import { analyzeGeoreference } from "./georeference";
 import { buildReviewSubmission } from "./reviewSubmission";
-import { buildReviewIssueBody } from "./issueReviewSection";
 import {
   clearReviewToken,
   forgetPersistentReviewToken,
@@ -32,7 +31,8 @@ const request: GitHubReviewRequest = {
   issueNumber: 42,
   mapId: demoProject.id,
   submission,
-  token: "T".repeat(24)
+  token: "T".repeat(24),
+  expectedSubmissionSha: null
 };
 function testStorage(): Storage {
   const values = new Map<string, string>();
@@ -50,7 +50,20 @@ const issue = {
   body: "<!-- map-intake:maps/inbox/" + demoProject.id + "/map.json -->\nHuman context",
   labels: [{ name: "map:intake" }, { name: "queued" }, { name: "needs-review" }]
 };
-const savedBody = buildReviewIssueBody(issue.body, submission, request.token);
+const savedSha = "a".repeat(40);
+const savedText = JSON.stringify(submission, null, 2);
+function savedFile(text = savedText, sha = savedSha) {
+  const bytes = new TextEncoder().encode(text);
+  return Response.json({
+    type: "file",
+    sha,
+    encoding: "base64",
+    content: btoa(String.fromCharCode(...bytes)),
+    size: bytes.length
+  });
+}
+const missingFile = () => new Response(null, { status: 404 });
+const branch = () => Response.json({ name: "georeference-review-data" });
 function fetchStub(...responses: Response[]) {
   const fake = vi.fn();
   for (const response of responses) fake.mockResolvedValueOnce(response);
@@ -61,24 +74,33 @@ function invoke(fake: ReturnType<typeof vi.fn>, input = request) {
 }
 
 describe("direct GitHub Issue review", () => {
-  it("saves a review section then changes known labels without posting a comment", async () => {
-    const saved = { ...issue, body: savedBody };
+  it("saves a review file then changes known labels without changing the Issue body", async () => {
     const fake = fetchStub(
       Response.json(issue),
+      branch(),
+      missingFile(),
       Response.json(issue),
-      Response.json(saved),
-      Response.json(saved),
+      Response.json({}),
+      branch(),
+      savedFile(),
       Response.json([]),
       new Response(null, { status: 200 }),
       new Response(null, { status: 200 }),
-      Response.json({ ...saved, labels: [{ name: "map:intake" }, { name: "changes-requested" }] })
+      Response.json({ ...issue, labels: [{ name: "map:intake" }, { name: "changes-requested" }] })
     );
-    expect(await invoke(fake)).toEqual({ status: "submitted" });
+    expect(await invoke(fake)).toEqual({ status: "submitted", savedSubmissionSha: savedSha });
     const calls = fake.mock.calls.map(([url, options]) => ({ url, options }));
     expect(calls.every(({ url }) => !url.endsWith("/comments"))).toBe(true);
-    expect(calls[2].options.method).toBe("PATCH");
-    expect(JSON.parse(calls[2].options.body).body).toBe(savedBody);
-    expect(JSON.parse(calls[4].options.body)).toEqual({
+    expect(calls.every(({ options }) => options.method !== "PATCH")).toBe(true);
+    expect(calls[4].options.method).toBe("PUT");
+    expect(calls.every(({ url }) => url.startsWith("https://api.github.com/"))).toBe(true);
+    expect(calls.every(({ url }) => !url.includes(request.token))).toBe(true);
+    const file = JSON.parse(calls[4].options.body);
+    expect(file.branch).toBe("georeference-review-data");
+    expect(
+      new TextDecoder().decode(Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0)))
+    ).toBe(savedText);
+    expect(JSON.parse(calls[7].options.body)).toEqual({
       labels: ["changes-requested", "map:intake"]
     });
     expect(calls.every(({ options }) => options.redirect === "error")).toBe(true);
@@ -99,20 +121,22 @@ describe("direct GitHub Issue review", () => {
   it("recognizes a single exact manual map identifier and rejects ambiguity", async () => {
     const body = "### Map identifier\n\n" + demoProject.id + "\n\n### Map date\n\n1970";
     const manual = { ...issue, title: "[Map intake]: map", body, labels: [] };
-    const manualSaved = { ...manual, body: buildReviewIssueBody(body, submission, request.token) };
     const fake = fetchStub(
       Response.json(manual),
+      branch(),
+      missingFile(),
       Response.json(manual),
-      Response.json(manualSaved),
-      Response.json(manualSaved),
+      Response.json({}),
+      branch(),
+      savedFile(),
       Response.json([]),
       Response.json({
-        ...manualSaved,
+        ...manual,
         labels: [{ name: "changes-requested" }, { name: "map:intake" }]
       })
     );
-    expect(await invoke(fake)).toEqual({ status: "submitted" });
-    expect(JSON.parse(fake.mock.calls[4][1].body)).toEqual({
+    expect(await invoke(fake)).toEqual({ status: "submitted", savedSubmissionSha: savedSha });
+    expect(JSON.parse(fake.mock.calls[7][1].body)).toEqual({
       labels: ["changes-requested", "map:intake"]
     });
     for (const altered of [
@@ -129,42 +153,89 @@ describe("direct GitHub Issue review", () => {
   it("does not write if the Issue body changed after reading", async () => {
     const fake = fetchStub(
       Response.json(issue),
+      branch(),
+      missingFile(),
       Response.json({ ...issue, body: issue.body + "edited" })
     );
     expect(await invoke(fake)).toEqual({ status: "rejected" });
-    expect(fake).toHaveBeenCalledTimes(2);
+    expect(fake).toHaveBeenCalledTimes(4);
   });
   it("does not mark the label if writing the body cannot be confirmed", async () => {
     const fake = vi
       .fn()
       .mockResolvedValueOnce(Response.json(issue))
+      .mockResolvedValueOnce(branch())
+      .mockResolvedValueOnce(missingFile())
       .mockResolvedValueOnce(Response.json(issue))
       .mockRejectedValueOnce(new Error("network"));
     expect(await invoke(fake)).toEqual({ status: "body-unconfirmed" });
-    expect(fake).toHaveBeenCalledTimes(3);
+    expect(fake).toHaveBeenCalledTimes(5);
   });
   it("reports saved review but incomplete label update", async () => {
-    const saved = { ...issue, body: savedBody };
     const fake = fetchStub(
       Response.json(issue),
+      branch(),
+      missingFile(),
       Response.json(issue),
-      Response.json(saved),
-      Response.json(saved),
+      Response.json({}),
+      branch(),
+      savedFile(),
       new Response(null, { status: 403 })
     );
-    expect(await invoke(fake)).toEqual({ status: "saved-label-incomplete" });
+    expect(await invoke(fake)).toEqual({
+      status: "saved-label-incomplete",
+      savedSubmissionSha: savedSha
+    });
   });
-  it("refuses to save a credential, oversized body, or ambiguous existing review marker", async () => {
-    const secret = { ...submission, reviewerGuidance: request.token };
-    for (const [altered, value] of [
-      [issue, secret],
-      [{ ...issue, body: issue.body + "x".repeat(60001) }, submission],
-      [{ ...issue, body: issue.body + "<!-- georef-review-submission:start -->" }, submission]
-    ] as const) {
-      const fake = fetchStub(Response.json(altered));
+  it("refuses to save credentials, embedded images, or excessively large reviews", async () => {
+    for (const value of [
+      { ...submission, reviewerGuidance: request.token },
+      { ...submission, reviewerGuidance: "data:image/png;base64,aaaa" },
+      { ...submission, reviewerGuidance: "x".repeat(513 * 1024) }
+    ]) {
+      const fake = fetchStub(Response.json(issue));
       expect((await invoke(fake, { ...request, submission: value })).status).toBe("invalid-review");
       expect(fake).toHaveBeenCalledTimes(1);
     }
+  });
+  it("does not overwrite a review changed since the Page loaded", async () => {
+    const fake = fetchStub(Response.json(issue), branch(), savedFile());
+    expect((await invoke(fake)).status).toBe("invalid-review");
+    expect(fake).toHaveBeenCalledTimes(3);
+  });
+  it("does not mark an Issue if the data branch is unavailable", async () => {
+    const fake = fetchStub(Response.json(issue), new Response(null, { status: 404 }));
+    const result = await invoke(fake);
+    expect(result.status).toBe("invalid-review");
+    if (result.status === "invalid-review") expect(result.message).toContain("branch");
+    expect(fake).toHaveBeenCalledTimes(2);
+  });
+  it("does not mark an Issue if the saved file cannot be verified", async () => {
+    const fake = fetchStub(
+      Response.json(issue),
+      branch(),
+      missingFile(),
+      Response.json(issue),
+      Response.json({}),
+      branch(),
+      savedFile("different text")
+    );
+    expect(await invoke(fake)).toEqual({ status: "body-unconfirmed" });
+    expect(fake).toHaveBeenCalledTimes(7);
+  });
+  it("uses the originally observed SHA to update an existing file", async () => {
+    const fake = fetchStub(
+      Response.json(issue),
+      branch(),
+      savedFile(),
+      Response.json(issue),
+      new Response(null, { status: 409 })
+    );
+    expect((await invoke(fake, { ...request, expectedSubmissionSha: savedSha })).status).toBe(
+      "invalid-review"
+    );
+    expect(JSON.parse(fake.mock.calls[4][1].body).sha).toBe(savedSha);
+    expect(fake).toHaveBeenCalledTimes(5);
   });
   it("stores an explicitly supplied token only in the given storage", () => {
     const storage = testStorage();

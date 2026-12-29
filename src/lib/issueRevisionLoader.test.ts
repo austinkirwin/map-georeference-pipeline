@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadIssueRevision, type IssueRevisionRequest } from "./issueRevisionLoader";
+import { readReviewFile } from "./githubReviewStorage";
+
+vi.mock("./githubReviewStorage", () => ({
+  readReviewFile: vi.fn().mockResolvedValue(null)
+}));
 
 const token = "t".repeat(32);
 const request: IssueRevisionRequest = {
@@ -104,6 +109,101 @@ describe("loading a follow-up review from GitHub", () => {
     ].join("\n");
     return { ...data, same: { ...data.original, body, state: "open" } };
   }
+
+  it("prefers a repository draft and verifies the exact source against the latest submission", async () => {
+    const data = await sameIssueFixture();
+    const newSource = JSON.stringify({ ...JSON.parse(data.source), round: 3 });
+    const newRevision = JSON.stringify({
+      ...JSON.parse(data.revision),
+      round: 3,
+      sourceSubmissionId: await sha(newSource),
+      findings: [{ id: "new", text: "Current finding", target: { kind: "map" } }]
+    });
+    const draft = JSON.stringify({
+      format: "map-georeference-ai-draft-bundle",
+      version: "1.0",
+      mapId: request.mapId,
+      issueNumber: 12,
+      draftNumber: 3,
+      sourceBase64: b64(newSource),
+      revisionBase64: b64(newRevision)
+    });
+    vi.mocked(readReviewFile)
+      .mockResolvedValueOnce({ sha: "1".repeat(40), text: draft })
+      .mockResolvedValueOnce({ sha: "2".repeat(40), text: newSource });
+    const loaded = await loadIssueRevision(
+      { ...request, issueNumber: 12 },
+      stub(Response.json(data.same))
+    );
+    expect(text(loaded.revisionBytes)).toBe(newRevision);
+    expect(loaded.draftNumber).toBe(3);
+    expect(loaded.currentSubmissionMatches).toBe(true);
+  });
+
+  it("marks the stored draft stale after a newer submission", async () => {
+    const data = await sameIssueFixture();
+    const draft = JSON.stringify({
+      format: "map-georeference-ai-draft-bundle",
+      version: "1.0",
+      mapId: request.mapId,
+      issueNumber: 12,
+      draftNumber: 2,
+      sourceBase64: b64(data.source),
+      revisionBase64: b64(data.revision)
+    });
+    vi.mocked(readReviewFile)
+      .mockResolvedValueOnce({ sha: "1".repeat(40), text: draft })
+      .mockResolvedValueOnce({
+        sha: "2".repeat(40),
+        text: data.source.replace("Vérifier", "Later")
+      });
+    const loaded = await loadIssueRevision(
+      { ...request, issueNumber: 12 },
+      stub(Response.json(data.same))
+    );
+    expect(loaded.currentSubmissionMatches).toBe(false);
+  });
+
+  it("rejects malformed stored drafts without falling back to legacy findings", async () => {
+    const data = await sameIssueFixture();
+    vi.mocked(readReviewFile)
+      .mockResolvedValueOnce({ sha: "1".repeat(40), text: "not json" })
+      .mockResolvedValueOnce(null);
+    await expect(
+      loadIssueRevision({ ...request, issueNumber: 12 }, stub(Response.json(data.same)))
+    ).rejects.toThrow("not valid JSON");
+  });
+
+  it("compares a legacy draft with a newer repository submission", async () => {
+    const data = await sameIssueFixture();
+    vi.mocked(readReviewFile)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        sha: "2".repeat(40),
+        text: data.source.replace("Vérifier", "Later")
+      });
+    const loaded = await loadIssueRevision(
+      { ...request, issueNumber: 12 },
+      stub(Response.json(data.same))
+    );
+    expect(loaded.currentSubmissionMatches).toBe(false);
+  });
+
+  it("does not assert that a legacy draft is current when the data branch cannot be verified", async () => {
+    const data = await sameIssueFixture();
+    vi.mocked(readReviewFile)
+      .mockImplementationOnce(async (_location, _fetch, _file, options) => {
+        options?.onMissingBranch?.();
+        return null;
+      })
+      .mockResolvedValueOnce(null);
+    const loaded = await loadIssueRevision(
+      { ...request, issueNumber: 12 },
+      stub(Response.json(data.same))
+    );
+    expect(text(loaded.revisionBytes)).toBe(data.revision);
+    expect(loaded.currentSubmissionMatches).toBe(false);
+  });
 
   it("loads a numbered same-Issue draft and its exact source snapshot with one request", async () => {
     const data = await sameIssueFixture();

@@ -1,4 +1,5 @@
 /** Read an explicitly selected draft from GitHub; remote text is untrusted data. */
+import { readReviewFile } from "./githubReviewStorage";
 const API = "https://api.github.com";
 const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]{1,100}$/;
 const MAP_ID = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -73,8 +74,8 @@ function section(body: string, start: string, end: string, prefix: RegExp): stri
   return body.slice(begin, finish);
 }
 
-function decodeBase64(value: string): Uint8Array {
-  if (value.length > MAX_ENCODED_BYTES || !/^[A-Za-z0-9+/]+={0,2}$/.test(value))
+function decodeBase64(value: string, maxEncodedBytes = MAX_ENCODED_BYTES): Uint8Array {
+  if (value.length > maxEncodedBytes || !/^[A-Za-z0-9+/]+={0,2}$/.test(value))
     throw new Error("The Issue's review data is malformed or too large.");
   try {
     const decoded = atob(value);
@@ -274,6 +275,106 @@ export async function loadIssueRevision(
     return issue.body;
   }
   const selectedBody = await readIssue(input.issueNumber);
+  // Repository files take precedence over legacy Issue blocks. The API reads
+  // only deterministic paths on the dedicated branch, never links from a body.
+  // A 404 can mean either a missing branch or insufficient Contents access.
+  // Keep older Issue drafts readable, but do not claim their freshness is known.
+  let branchUnverified = false;
+  const noteMissingBranch = () => {
+    branchUnverified = true;
+  };
+  const storedDraft = await readReviewFile(input, fetchImplementation, "ai-draft.json", {
+    allowMissingBranch: true,
+    onMissingBranch: noteMissingBranch
+  });
+  const storedSubmission = await readReviewFile(input, fetchImplementation, "submission.json", {
+    allowMissingBranch: true,
+    onMissingBranch: noteMissingBranch
+  });
+  const currentSubmission = storedSubmission
+    ? new TextEncoder().encode(storedSubmission.text)
+    : undefined;
+  if (currentSubmission) {
+    const current = parseJson(currentSubmission);
+    if (
+      !object(current) ||
+      current.format !== "map-georeference-review-submission" ||
+      current.version !== "1.0" ||
+      current.status !== "draft" ||
+      current.mapId !== input.mapId ||
+      current.issueNumber !== input.issueNumber
+    )
+      throw new Error("The repository's current submission does not match this map and Issue.");
+  }
+  if (storedDraft) {
+    let bundle: unknown;
+    try {
+      bundle = JSON.parse(storedDraft.text);
+    } catch {
+      throw new Error("The repository's AI draft is not valid JSON.");
+    }
+    if (
+      !object(bundle) ||
+      bundle.format !== "map-georeference-ai-draft-bundle" ||
+      bundle.version !== "1.0" ||
+      bundle.mapId !== input.mapId ||
+      bundle.issueNumber !== input.issueNumber ||
+      !Number.isSafeInteger(bundle.draftNumber) ||
+      (bundle.draftNumber as number) < 1 ||
+      typeof bundle.sourceBase64 !== "string" ||
+      typeof bundle.revisionBase64 !== "string"
+    )
+      throw new Error("The repository's AI draft does not match this map and Issue.");
+    const original = decodeBase64(bundle.sourceBase64, 1200 * 1024);
+    const revisionBytes = decodeBase64(bundle.revisionBase64, 1200 * 1024);
+    const submission = parseJson(original);
+    const revision = parseJson(revisionBytes);
+    if (
+      !object(submission) ||
+      submission.format !== "map-georeference-review-submission" ||
+      submission.version !== "1.0" ||
+      submission.status !== "draft" ||
+      submission.mapId !== input.mapId ||
+      submission.issueNumber !== input.issueNumber ||
+      !object(revision) ||
+      revision.format !== "map-georeference-ai-revision" ||
+      revision.version !== "1.0" ||
+      revision.status !== "draft" ||
+      revision.mapId !== input.mapId ||
+      typeof revision.sourceSubmissionId !== "string" ||
+      !SHA256.test(revision.sourceSubmissionId) ||
+      revision.round !== submission.round ||
+      (await hash(original)) !== revision.sourceSubmissionId
+    )
+      throw new Error("The repository's AI draft no longer matches its source submission.");
+    // An initial Codex context deliberately has no human submission file yet.
+    // Treat it as current only when the shared branch was checked and there is
+    // no conflicting or ambiguous legacy submission on the Issue.
+    let currentSubmissionMatches = currentSubmission
+      ? (await hash(currentSubmission)) === revision.sourceSubmissionId
+      : !branchUnverified && submission.origin === "codex-initial-context";
+    if (
+      currentSubmissionMatches &&
+      !currentSubmission &&
+      /<!--\s*georef-review-submission\s*:/i.test(selectedBody)
+    ) {
+      try {
+        const legacySource = sourceBytes(selectedBody);
+        currentSubmissionMatches = (await hash(legacySource)) === revision.sourceSubmissionId;
+      } catch {
+        currentSubmissionMatches = false;
+      }
+    }
+    if (branchUnverified) currentSubmissionMatches = false;
+    return {
+      sourceBytes: original,
+      revisionBytes,
+      sourceIssueNumber: input.issueNumber,
+      reviewIssueNumber: input.issueNumber,
+      draftNumber: bundle.draftNumber as number,
+      currentSubmissionMatches
+    };
+  }
   let reviewIssueNumber = input.issueNumber;
   let followupBody = selectedBody;
   let selectedSource: Uint8Array | undefined;
@@ -328,6 +429,9 @@ export async function loadIssueRevision(
       // if the active submission is missing or cannot be read unambiguously.
       currentSubmissionMatches = false;
     }
+    if (currentSubmission)
+      currentSubmissionMatches = (await hash(currentSubmission)) === revision.sourceSubmissionId;
+    if (branchUnverified) currentSubmissionMatches = false;
   }
   return {
     sourceBytes: original,
@@ -336,6 +440,8 @@ export async function loadIssueRevision(
     reviewIssueNumber,
     ...(sameIssueSnapshot
       ? { draftNumber: sameIssueSnapshot.draftNumber, currentSubmissionMatches }
-      : {})
+      : branchUnverified
+        ? { currentSubmissionMatches: false }
+        : {})
   };
 }

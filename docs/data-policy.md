@@ -6,6 +6,8 @@ Commit small, reviewable, reproducible material:
 
 - application code, tests, and deterministic fixtures;
 - small license-cleared sample images;
+- user-supplied, suitably sized review images authorized for repository intake,
+  so the review page can load the map;
 - project manifests and source metadata;
 - citations, access dates, rights notes, checksums, CRS, and map-sheet identifiers;
 - transform settings, QA results, and reviewer decisions;

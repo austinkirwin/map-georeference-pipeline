@@ -76,9 +76,11 @@ describe("latest AI finding handoff", () => {
       submissionBytes: latest.source,
       revisionBytes: latest.revision
     });
-    const load = vi
-      .fn()
-      .mockResolvedValue(globalThis.Response.json({ ...issue, body: publishedLatest.body }));
+    const load = vi.fn(async (url) =>
+      String(url).includes("/branches/")
+        ? new globalThis.Response(null, { status: 404 })
+        : globalThis.Response.json({ ...issue, body: publishedLatest.body })
+    );
     const files = await loadIssueRevision(
       { repository: "owner/maps", mapId: demoProject.id, issueNumber: 12 },
       load
@@ -101,7 +103,7 @@ describe("latest AI finding handoff", () => {
       })
     );
     expect(files.draftNumber).toBe(2);
-    expect(files.currentSubmissionMatches).toBe(true);
+    expect(files.currentSubmissionMatches).toBe(false);
     expect(html).toContain("New finding about the crossing");
     expect(html).not.toContain("Prior finding about the bridge");
     expect(publishedLatest.body).not.toContain("Prior finding about the bridge");

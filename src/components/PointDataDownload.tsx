@@ -18,6 +18,7 @@ import {
 } from "../lib/reviewSubmission";
 import type { SuggestionPin } from "../lib/suggestionPins";
 import type { RoadCandidateCapture } from "../lib/roadCandidateCapture";
+import { readReviewSubmissionFile } from "../lib/githubReviewStorage";
 
 type FeedbackKind = "neutral" | "success" | "warning" | "error";
 
@@ -34,7 +35,7 @@ export function issueReviewFeedback(result: GitHubReviewResult, issue: number, c
     return {
       kind: "warning" as const,
       message:
-        "The Issue description update could not be confirmed. Check the Issue before trying again."
+        "The review file update could not be confirmed. Check the repository before trying again."
     };
   if (result.status === "saved-label-incomplete")
     return {
@@ -130,6 +131,11 @@ export function PointDataDownload({
   const [posting, setPosting] = useState(false);
   const [postMessage, setPostMessage] = useState("");
   const [postKind, setPostKind] = useState<FeedbackKind>("neutral");
+  const [submissionBaseline, setSubmissionBaseline] = useState<
+    | { state: "loading" }
+    | { state: "ready"; sha: string | null; mapId: string; issue: string }
+    | { state: "error"; message: string }
+  >({ state: "loading" });
   const [tokenInput, setTokenInput] = useState("");
   const [tokenSaved, setTokenSaved] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -176,6 +182,51 @@ export function PointDataDownload({
       setTokenSaved(false);
     }
   }, []);
+
+  // Capture the version observed when the reviewer opens this map. Never use a
+  // newly fetched SHA at submit time to overwrite somebody else's newer work.
+  useEffect(() => {
+    let cancelled = false;
+    const issue = submissionIssue.trim();
+    setSubmissionBaseline({ state: "loading" });
+    if (!repository || !/^[1-9]\d*$/.test(issue) || !Number.isSafeInteger(Number(issue))) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    let token: string | undefined;
+    try {
+      token = readReviewToken(window.localStorage);
+    } catch {
+      // Public repositories may be read without a token.
+    }
+    void readReviewSubmissionFile({
+      repository,
+      mapId: project.id,
+      issueNumber: Number(issue),
+      token
+    }).then(
+      (file) => {
+        if (!cancelled)
+          setSubmissionBaseline({
+            state: "ready",
+            sha: file?.sha ?? null,
+            mapId: project.id,
+            issue
+          });
+      },
+      (error: unknown) => {
+        if (!cancelled)
+          setSubmissionBaseline({
+            state: "error",
+            message: error instanceof Error ? error.message : "Could not check saved review data."
+          });
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [repository, project.id, submissionIssue, tokenSaved]);
 
   function downloadPointData() {
     if (disabled || controlPoints.length === 0 || isMovePending || hasPendingSuggestion) return;
@@ -378,7 +429,10 @@ export function PointDataDownload({
       hasPendingSuggestion ||
       preparing ||
       postingRef.current ||
-      !tokenSaved
+      !tokenSaved ||
+      submissionBaseline.state !== "ready" ||
+      submissionBaseline.mapId !== project.id ||
+      submissionBaseline.issue !== submissionIssue.trim()
     )
       return;
     setPostKind("error");
@@ -425,13 +479,22 @@ export function PointDataDownload({
         mapId: project.id,
         issueNumber: Number(issueInput),
         submission,
-        token
+        token,
+        expectedSubmissionSha: submissionBaseline.sha
       });
       if (
         currentContextRef.current.mapId !== project.id ||
         currentContextRef.current.issueNumber !== issueNumber
       )
         return;
+      if (result.status === "submitted" || result.status === "saved-label-incomplete") {
+        setSubmissionBaseline({
+          state: "ready",
+          sha: result.savedSubmissionSha,
+          mapId: project.id,
+          issue: issueInput
+        });
+      }
       const feedback = issueReviewFeedback(result, Number(issueInput), Boolean(sha256));
       if (
         result.status === "submitted" &&
@@ -592,11 +655,11 @@ export function PointDataDownload({
       ) : null}
       <h3>Submit the map review</h3>
       <p className="panel-note">
-        Enter your own GitHub personal access token with Issues read and write access to this
-        repository. Saving keeps the token in this browser's local storage across tabs and browser
-        restarts until you use Forget token or clear site data. Scripts on this browser origin and
-        browser extensions may be able to read it; use a restricted token and a trusted browser.
-        Never put the token in comments, URLs, or map files.
+        Enter your own GitHub personal access token with Issues and Contents read and write access
+        to this repository. Saving keeps the token in this browser's local storage across tabs and
+        browser restarts until you use Forget token or clear site data. Scripts on this browser
+        origin and browser extensions may be able to read it; use a restricted token and a trusted
+        browser. Never put the token in comments, URLs, or map files.
       </p>
       <label className="field-label" htmlFor={tokenFieldId}>
         GitHub personal access token
@@ -627,13 +690,27 @@ export function PointDataDownload({
         {tokenSaved ? "A token is saved in this browser." : "No token is saved in this browser."}
       </p>
       <p className="panel-note">
-        Save the point pairs and suggestion pins in a marked section of the Issue description and
-        mark it changes requested so an operator can find it. This adds no comment and does not
-        upload the map image. Anyone who can see the Issue can see these coordinates and notes;
-        verify they are appropriate for that audience. Share an authorized map image separately. A
-        Codex operator must still process the queue; the Issue remains open. Concurrent Issue edits
-        can conflict, so check the Issue if anyone else is editing it.
+        Save the point pairs and suggestion pins in a repository file and mark the Issue changes
+        requested so a Codex operator can find it. This does not upload the map image or close the
+        Issue. The file and its history are visible to anyone with repository access; in a public
+        repository they are public even if later deleted. Check the coordinates and notes before
+        submitting, and do not include secrets. Share an authorized map image separately. Codex does
+        not start automatically.
       </p>
+      {submissionBaseline.state === "error" ? (
+        <p className="panel-note review-submit-feedback is-error" role="status">
+          {submissionBaseline.message}
+        </p>
+      ) : null}
+      {submissionBaseline.state === "ready" && submissionBaseline.sha ? (
+        <p className="panel-note">
+          A submitted review already exists, but its points are not automatically restored here.
+          Submitting replaces its current file with this browser's points and suggestions; Git
+          history retains earlier versions. Check the latest AI draft and coordinate with other
+          reviewers before submitting. Conflicts are detected only for updates after this Page
+          loads.
+        </p>
+      ) : null}
       {!repository ? (
         <p className="panel-note">
           Submitting a review requires a configured GitHub repository. You can still copy the
@@ -645,6 +722,7 @@ export function PointDataDownload({
         disabled={
           !repository ||
           !tokenSaved ||
+          submissionBaseline.state !== "ready" ||
           disabled ||
           controlPoints.length === 0 ||
           hasPendingPoint ||

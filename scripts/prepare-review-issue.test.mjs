@@ -192,7 +192,7 @@ describe("offline Issue draft preparation", () => {
     const token = "T".repeat(24);
     const sourceBody = buildReviewIssueBody("Original map details", submission, token);
     const repoUrl = "https://api.github.com/repos/owner/maps";
-    const fetcher = vi
+    const issueFetcher = vi
       .fn()
       .mockResolvedValueOnce(
         globalThis.Response.json({
@@ -212,6 +212,11 @@ describe("offline Issue draft preparation", () => {
           body: sourceBody
         })
       );
+    const fetcher = vi.fn((url, options) =>
+      String(url).includes("/branches/")
+        ? Promise.resolve(new globalThis.Response(null, { status: 404 }))
+        : issueFetcher(url, options)
+    );
     const files = await loadIssueRevision(
       {
         repository: "owner/maps",
@@ -224,8 +229,10 @@ describe("offline Issue draft preparation", () => {
     expect(Buffer.from(files.sourceBytes)).toEqual(sourceBytes);
     expect(Buffer.from(files.revisionBytes)).toEqual(revisionBytes);
     expect(files.sourceIssueNumber).toBe(12);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(fetcher.mock.calls.every(([, options]) => options.method === "GET")).toBe(true);
+    expect(issueFetcher).toHaveBeenCalledTimes(2);
+    expect(
+      fetcher.mock.calls.every(([, options]) => !options.method || options.method === "GET")
+    ).toBe(true);
   });
 
   it("rejects credentials in fields outside the human-readable summary and invalid UTF-8", () => {

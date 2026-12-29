@@ -14,9 +14,14 @@ the picker keeps in this browser profile's local storage for the picker origin
 and sends to GitHub's API only. It persists across tabs and browser restarts
 until forgotten or site data is cleared, and scripts running on that origin
 can access it. No Dropbox or OpenAI credential
-belongs in the browser. The picker saves the submission to the Issue
-description and changes its label only after the reviewer explicitly selects
-the review button.
+belongs in the browser. The picker saves the submission in the dedicated
+`georeference-review-data` branch and changes the Issue label only after the
+reviewer explicitly selects the review button. The review data and its Git
+history are visible to everyone with repository access; a public repository
+makes them public even if subsequently deleted.
+
+Before enabling submissions, create the review-data branch and configure each
+reviewer's token as described in [GitHub token review setup](docs/github-token-review.md).
 
 This is a research workflow. It does not make legal, surveying, or
 authoritative zoning determinations.
@@ -86,7 +91,7 @@ appropriate checks explicitly where supported.
    supplies the authorized historic image and appropriate modern evidence, and
    starts Codex manually. Codex identifies defensible landmark pairs, keeps
    independent checks separate, calculates a provisional fit and publishes a
-   structured initial draft to the same Issue. If evidence is insufficient,
+   structured initial draft for the same Issue in the review-data branch. If evidence is insufficient,
    it reports what is missing instead of inventing a fit. See the
    [manual review guide](docs/manual-codex-review.md).
 3. Select **Open Review Page** in the Issue. The unified workspace can preview
@@ -100,28 +105,29 @@ appropriate checks explicitly where supported.
 4. Select **Submit** to open the review options. In **Prepare a review round**, enter the Issue number and round. Select
    **Download review submission JSON** if you want a local copy. While the
    Issue is open, select **Submit review to Issue** with a repository-scoped
-   GitHub token. This saves a readable summary and exact versioned submission
-   JSON in the Issue description and marks the Issue `changes-requested`. A
+   GitHub token. This saves the exact versioned submission JSON in the review
+   data branch and marks the Issue `changes-requested`. A
    green confirmation appears once both updates are confirmed. It posts no
    comment and does not upload the image. Point coordinates and
-   suggestions in an Issue are visible to its audience; check them before
+   suggestions in the repository are visible to its audience; check them before
    submitting. Optionally select **Ask AI to suggest its own landmark pairs**
    to request an alternative set for the manually initiated review. The Page
    calculates a provisional transform and QA from usable proposed points; a
    person must inspect and explicitly apply any replacement points. If the image checksum is unavailable, the picker reports it;
    revision import requires a verified matching checksum. Submitting another
-   round replaces the previous review section; extract or retain the exact
-   earlier submission first if it is needed later.
+   round replaces the current submission file; earlier versions remain in Git
+   history.
 5. Keep the Issue open and ask Codex to review the submitted suggestions. Codex
-   uses the exact current Issue submission, authorized historic image and modern
+   uses the exact current shared submission, authorized historic image and modern
    evidence to investigate the requested changes, revise the fit where supported,
    and report remaining questions. Submitting or closing an Issue does not send
    files to a chat or start Codex.
 6. Codex prepares proposed point changes and notes for human review and
-   updates the original Issue with a numbered AI draft. The Issue stores the
-   latest findings, exact source submission and revision, but not the historic
-   image. The Page can preview a verified draft as an overlay. Publishing
-   another AI draft replaces the previous AI draft in the Issue description.
+   publishes a numbered AI draft for the original Issue. For a shared-file
+   submission, the draft and exact source are stored in the review-data branch;
+   older legacy reviews may still use the Issue description. The Page
+   can preview a verified draft as an overlay. Another draft replaces the
+   current structured draft; prior repository versions remain in Git history.
    After confirming publication, an operator changes the Issue's state label
    from `queued` or `changes-requested` to `needs-review`; the publisher does
    not change the label itself.
@@ -145,7 +151,7 @@ review copy and intake record on the default branch, with a queued map Issue
         ->
 operator starts Codex for the first provisional fit
         ->
-Codex publishes an initial draft to the same Issue
+Codex publishes an initial draft for the same Issue in the review-data branch
         ->
 human inspects the overlay and submits suggestions through Pages
         ->
@@ -385,11 +391,11 @@ follow-up Issues remain supported; if their source submission is no longer
 available, provide both JSON files separately.
 
 **Submit review to Issue** uses a reviewer-supplied GitHub token to save review
-data to the Issue description and mark the Issue `changes-requested`. It posts
+data to the review-data branch and mark the Issue `changes-requested`. It posts
 no comment, does not upload the historic map, and does not start Codex, approve
-a map, or close the Issue. GitHub updates the description and label separately;
-if an update fails or its result is uncertain, inspect the Issue before trying
-again. The final Issue body is limited to 60 KB. GitHub tokens are sensitive:
+a map, or close the Issue. GitHub updates the file and label separately;
+if an update fails or its result is uncertain, inspect both before trying
+again. GitHub tokens are sensitive:
 see [GitHub token review setup](docs/github-token-review.md) for scope, local
 storage, and failure-handling details. The earlier hosted helper is retained
 as an inactive experiment; it is not required.
@@ -522,7 +528,7 @@ tokens, or other credentials. See [`.env.example`](.env.example).
 - Separate fit and independent check points
 - Affine-fit residual comparison, RMSE, coverage warnings, and provisional overlay review
 - Local download of overlay images, draft point data, and review submission JSON
-- Reviewer-initiated Issue description updates and review labels using a GitHub token
+- Reviewer-initiated shared review-file updates and Issue labels using a GitHub token
 - On-demand lookup of matching open or closed review Issues using GitHub CLI
 - Manual preview and draft import of compatible AI point revisions
 - AI finding markers and notes alongside the point comparison

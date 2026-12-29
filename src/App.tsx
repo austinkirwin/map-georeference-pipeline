@@ -137,11 +137,11 @@ export default function App() {
   const [comparisonDragSide, setComparisonDragSide] = useState<PointMove["side"]>("modern");
   const [nextPointRole, setNextPointRole] = useState<ControlPointRole>("fit");
   const [historicInteractionMode, setHistoricInteractionMode] =
-    useState<HistoricMapInteractionMode>("place");
+    useState<HistoricMapInteractionMode>("navigate");
   const [overlayOpacity, setOverlayOpacity] = useState(0.9);
   const [overlayStyle, setOverlayStyle] = useState<HistoricOverlayStyle>("ink");
   const [notice, setNotice] = useState(
-    "Choose a durable landmark on the historical scan to begin a paired control point."
+    "Move around the historic map, or select Place to add a paired control point."
   );
 
   // Pin verified bytes separately: replacing activeProject would rehydrate and

@@ -73,9 +73,11 @@ describe("same-Issue AI review drafts", () => {
     ).toBe(true);
     expect(result.body).toContain("## AI review — draft 1");
     expect(result.body.match(/<!-- georef-ai-revision-bundle:start -->/g)).toHaveLength(1);
-    const fetcher = vi
-      .fn()
-      .mockResolvedValue(globalThis.Response.json({ ...issue, body: result.body }));
+    const fetcher = vi.fn(async (url) =>
+      String(url).includes("/branches/")
+        ? new globalThis.Response(null, { status: 404 })
+        : globalThis.Response.json({ ...issue, body: result.body })
+    );
     const files = await loadIssueRevision(
       { repository: "owner/maps", mapId: submission.mapId, issueNumber: 12 },
       fetcher
@@ -84,7 +86,7 @@ describe("same-Issue AI review drafts", () => {
     expect(Buffer.from(files.revisionBytes)).toEqual(revision);
     expect(files.sourceIssueNumber).toBe(12);
     expect(files.reviewIssueNumber).toBe(12);
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
   it("moves a trusted existing link to the top and repairs a missing header on a retry", () => {

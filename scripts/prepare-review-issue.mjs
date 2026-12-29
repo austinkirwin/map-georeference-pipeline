@@ -174,7 +174,11 @@ function reviewFindings(value, originals, map) {
 }
 
 /** Generate a reviewable Markdown draft from the exact submission and revision files. */
-export function prepareReviewIssue(submissionBytes, revisionBytes) {
+export function prepareReviewIssue(
+  submissionBytes,
+  revisionBytes,
+  { repositoryData = false } = {}
+) {
   const info = inspectReviewSubmission(submissionBytes);
   if (!info.issueNumber) throw new Error("The original submission must identify its Issue.");
   if (
@@ -427,7 +431,7 @@ export function prepareReviewIssue(submissionBytes, revisionBytes) {
     "",
     "Before creating this Issue, inspect all content for credentials, private data, accuracy and the audience's permission to see the coordinates and comments."
   ].join("\n");
-  if (Buffer.byteLength(body, "utf8") > MAX_BODY_BYTES)
+  if (!repositoryData && Buffer.byteLength(body, "utf8") > MAX_BODY_BYTES)
     throw new Error(
       "Prepared Issue is too large. Share the revision files through an authorized channel instead."
     );

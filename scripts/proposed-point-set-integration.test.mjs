@@ -97,9 +97,11 @@ describe("AI-proposed landmark handoff", () => {
       submissionBytes: source,
       revisionBytes: revision
     });
-    const load = vi
-      .fn()
-      .mockResolvedValue(globalThis.Response.json({ ...issue, body: result.body }));
+    const load = vi.fn(async (url) =>
+      String(url).includes("/branches/")
+        ? new globalThis.Response(null, { status: 404 })
+        : globalThis.Response.json({ ...issue, body: result.body })
+    );
     const files = await loadIssueRevision(
       { repository: "owner/maps", mapId: demoProject.id, issueNumber: 12 },
       load

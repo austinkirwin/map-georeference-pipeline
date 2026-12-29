@@ -7,19 +7,24 @@ import { issueReviewFeedback, PointDataDownload } from "./PointDataDownload";
 
 describe("review submission feedback", () => {
   it("confirms only fully submitted reviews and identifies the Issue", () => {
-    expect(issueReviewFeedback({ status: "submitted" }, 42, true)).toMatchObject({
+    expect(
+      issueReviewFeedback({ status: "submitted", savedSubmissionSha: "a".repeat(40) }, 42, true)
+    ).toMatchObject({
       kind: "success",
       message: expect.stringContaining("Issue #42")
     });
-    expect(issueReviewFeedback({ status: "submitted" }, 42, false).message).toContain(
-      "checksum was unavailable"
-    );
+    expect(
+      issueReviewFeedback({ status: "submitted", savedSubmissionSha: "a".repeat(40) }, 42, false)
+        .message
+    ).toContain("checksum was unavailable");
   });
 
   it.each(["body-unconfirmed", "saved-label-incomplete"] as const)(
     "marks %s as a warning rather than success",
     (status) => {
-      expect(issueReviewFeedback({ status }, 42, true).kind).toBe("warning");
+      const result =
+        status === "body-unconfirmed" ? { status } : { status, savedSubmissionSha: "a".repeat(40) };
+      expect(issueReviewFeedback(result, 42, true).kind).toBe("warning");
     }
   );
 
@@ -67,8 +72,10 @@ describe("sharing a review with an open pin editor", () => {
     expect(html).toContain("Save token in this browser");
     expect(html).toContain("Forget token");
     expect(html).toContain("local storage across tabs and browser");
-    expect(html).toContain("mark it changes requested");
-    expect(html).toContain("A Codex operator must still process the queue");
+    expect(html).toContain("repository file and mark the Issue changes");
+    expect(html).toContain("Codex does not start automatically");
+    expect(html).toContain("Issues and Contents read and write");
+    expect(html).toContain("public even if later deleted");
   });
 
   it("offers an unchecked opt-in for AI-proposed landmark pairs", () => {
