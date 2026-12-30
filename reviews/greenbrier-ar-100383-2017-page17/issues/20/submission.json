@@ -1,0 +1,518 @@
+{
+  "format": "map-georeference-review-submission",
+  "version": "1.0",
+  "status": "draft",
+  "mapId": "greenbrier-ar-100383-2017-page17",
+  "issueNumber": 20,
+  "round": 1,
+  "createdAt": "2026-12-30T23:15:36.085Z",
+  "suggestionPins": [
+    {
+      "id": "9892d680-0f62-4818-b8f0-90f9c7a4489a",
+      "historicPixel": {
+        "x": 720.188501267465,
+        "y": 364.9321365509871
+      },
+      "comment": "Whole Map; misaligned. the historic map may not be properly scaled. I recommend checking it and adjusting as necessary"
+    }
+  ],
+  "image": {
+    "kind": "repository-review-copy",
+    "sha256": "35d72ee08fa9cc08432669bb9ed230ac323e7e909bc73c535e1d652d2efd397c",
+    "note": "Image is not included; share an authorized copy separately. The digest, when provided, describes bytes fetched when this draft was prepared, which may differ from a previously displayed image."
+  },
+  "pointData": {
+    "format": "map-georeference-point-data",
+    "version": "1.0",
+    "exportedAt": "2026-12-30T23:15:36.085Z",
+    "status": "draft",
+    "note": "Share the original review image separately. This file contains no map image and does not imply approval.",
+    "map": {
+      "id": "greenbrier-ar-100383-2017-page17",
+      "title": "Greenbrier East Main map sheet — date unverified",
+      "historicMapId": "greenbrier-ar-100383-2017-page17",
+      "placeName": "Greenbrier, Arkansas",
+      "mapDate": "2017-01-01",
+      "sheet": "1 of 1",
+      "widthPx": 1850,
+      "heightPx": 2400,
+      "source": {
+        "id": "source-greenbrier-ar-100383-2017-page17",
+        "title": "Greenbrier East Main map sheet — date unverified",
+        "repository": "User-supplied local copy",
+        "locator": "Contributor-supplied PDF 100383_2017_page17.pdf; date from filename, unverified; month and day are placeholders.",
+        "accessedAt": "2026-12-29"
+      },
+      "targetCrs": "EPSG:3857"
+    },
+    "pointCoordinates": {
+      "historic": "Image pixels from top-left origin; x increases right, y increases down.",
+      "modern": "Longitude and latitude in the CRS stated for each point."
+    },
+    "suggestionPins": [
+      {
+        "id": "9892d680-0f62-4818-b8f0-90f9c7a4489a",
+        "historicPixel": {
+          "x": 720.188501267465,
+          "y": 364.9321365509871
+        },
+        "comment": "Whole Map; misaligned. the historic map may not be properly scaled. I recommend checking it and adjusting as necessary"
+      }
+    ],
+    "controlPoints": [
+      {
+        "id": "fit-school-proxy",
+        "label": "Eastside school label — approximate anchor",
+        "kind": "other",
+        "historicPixel": {
+          "x": 135,
+          "y": 1830
+        },
+        "modernLocation": {
+          "longitude": -92.379447,
+          "latitude": 35.222977,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "low",
+        "enabled": true
+      },
+      {
+        "id": "fit-grid-nw",
+        "label": "Northwest grid initializer — calculated",
+        "kind": "other",
+        "historicPixel": {
+          "x": 221,
+          "y": 377
+        },
+        "modernLocation": {
+          "longitude": -92.37842745498,
+          "latitude": 35.236581611478414,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "low",
+        "enabled": true
+      },
+      {
+        "id": "fit-grid-ne",
+        "label": "Northeast grid initializer — calculated",
+        "kind": "other",
+        "historicPixel": {
+          "x": 1700,
+          "y": 510
+        },
+        "modernLocation": {
+          "longitude": -92.3615980774,
+          "latitude": 35.2356210357,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "low",
+        "enabled": true
+      },
+      {
+        "id": "browser-gcp-1798671421459",
+        "label": "Candidate landmark 4",
+        "kind": "other",
+        "historicPixel": {
+          "x": 543,
+          "y": 122
+        },
+        "modernLocation": {
+          "longitude": -92.37471055112212,
+          "latitude": 35.23886659712929,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798671444633",
+        "label": "Candidate landmark 5",
+        "kind": "other",
+        "historicPixel": {
+          "x": 325,
+          "y": 894
+        },
+        "modernLocation": {
+          "longitude": -92.37719754485067,
+          "latitude": 35.231716645582495,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798671795413",
+        "label": "Candidate landmark 6",
+        "kind": "other",
+        "historicPixel": {
+          "x": 140,
+          "y": 1303
+        },
+        "modernLocation": {
+          "longitude": -92.37927455855652,
+          "latitude": 35.22791686800029,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798672151793",
+        "label": "Candidate landmark 7",
+        "kind": "other",
+        "historicPixel": {
+          "x": 796,
+          "y": 355
+        },
+        "modernLocation": {
+          "longitude": -92.37181611440917,
+          "latitude": 35.23680666837225,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798672266766",
+        "label": "Candidate landmark 8",
+        "kind": "other",
+        "historicPixel": {
+          "x": 926,
+          "y": 1241
+        },
+        "modernLocation": {
+          "longitude": -92.37097996449131,
+          "latitude": 35.22866926634346,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      }
+    ],
+    "provisionalAnalysis": {
+      "transform": {
+        "method": "affine",
+        "targetCrs": "EPSG:3857",
+        "parameterOrder": "x'=a*x+b*y+c; y'=d*x+e*y+f",
+        "parameters": [
+          1.247058418603956,
+          -0.020613401225091366,
+          -10283775.800998537,
+          0.03133767311464908,
+          -1.2631007654940731,
+          4196536.027076517
+        ]
+      },
+      "residualUnits": "EPSG:3857 projected metres; not ground-distance measurements",
+      "residualMetersByPointId": {
+        "fit-school-proxy": 12.982292172721358,
+        "fit-grid-nw": 16.31122555092747,
+        "fit-grid-ne": 20.373656364653314,
+        "browser-gcp-1798671421459": 10.292252300359047,
+        "browser-gcp-1798671444633": 6.576227448396616,
+        "browser-gcp-1798671795413": 14.548189172272092,
+        "browser-gcp-1798672151793": 7.805813973169205,
+        "browser-gcp-1798672266766": 43.91491397205663
+      },
+      "fitRmseMeters": 19.999872801821997,
+      "checkRmseMeters": null,
+      "coverageRatio": 0.6020315315315315,
+      "coverage": "good",
+      "warnings": [
+        "Add at least one independent check point; it must not be used to fit the transform."
+      ]
+    },
+    "redactionNotice": "Source URLs, runtime image URLs, and URLs or credential-like assignments in free text are excluded or redacted."
+  },
+  "referenceContext": {
+    "version": "1.0",
+    "source": "OpenFreeMap / OpenMapTiles / OpenStreetMap contributors",
+    "sourceUrl": "https://openfreemap.org/",
+    "coverage": "loaded-viewport-only",
+    "attribution": "© OpenStreetMap contributors; OpenMapTiles; OpenFreeMap",
+    "attributionUrl": "https://www.openstreetmap.org/copyright",
+    "license": "OpenStreetMap data: ODbL-1.0",
+    "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "crs": "EPSG:4326",
+    "radiusMeters": 100,
+    "note": "Partial, unverified candidates from loaded map tiles only; roads or crossings may be missing, split, duplicated or grade-separated. Not evidence of a historical match.",
+    "points": [
+      {
+        "pointId": "fit-school-proxy",
+        "status": "available",
+        "capturedAt": "2026-12-30T23:10:33.586Z",
+        "zoom": 14.87,
+        "roads": [],
+        "intersections": [],
+        "truncated": false
+      },
+      {
+        "pointId": "fit-grid-nw",
+        "status": "available",
+        "capturedAt": "2026-12-30T23:11:26.834Z",
+        "zoom": 16.23,
+        "roads": [
+          {
+            "name": "Pine Street",
+            "distanceMeters": 0.6,
+            "nearest": {
+              "longitude": -92.3784277,
+              "latitude": 35.2365758
+            }
+          },
+          {
+            "name": "Gum Street",
+            "distanceMeters": 1.1,
+            "nearest": {
+              "longitude": -92.3784381,
+              "latitude": 35.2365761
+            }
+          }
+        ],
+        "intersections": [],
+        "truncated": false
+      },
+      {
+        "pointId": "fit-grid-ne",
+        "status": "available",
+        "capturedAt": "2026-12-30T23:09:20.150Z",
+        "zoom": 14.42,
+        "roads": [
+          {
+            "name": "Cedar Street",
+            "distanceMeters": 39.2,
+            "nearest": {
+              "longitude": -92.3616094,
+              "latitude": 35.2352683
+            }
+          }
+        ],
+        "intersections": [],
+        "truncated": false
+      },
+      {
+        "pointId": "browser-gcp-1798671421459",
+        "status": "available",
+        "capturedAt": "2026-12-30T23:11:26.834Z",
+        "zoom": 16.23,
+        "roads": [
+          {
+            "name": "Tanzanite Drive",
+            "distanceMeters": 0.3,
+            "nearest": {
+              "longitude": -92.3747138,
+              "latitude": 35.2388667
+            }
+          },
+          {
+            "name": "Lapis Drive",
+            "distanceMeters": 1.1,
+            "nearest": {
+              "longitude": -92.3747104,
+              "latitude": 35.2388763
+            }
+          },
+          {
+            "name": "Tiger Eye Cove",
+            "distanceMeters": 92.5,
+            "nearest": {
+              "longitude": -92.3747367,
+              "latitude": 35.2380352
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "Lapis Drive",
+              "Tanzanite Drive"
+            ],
+            "distanceMeters": 1.1,
+            "location": {
+              "longitude": -92.3747135,
+              "latitude": 35.2388764
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": false
+      },
+      {
+        "pointId": "browser-gcp-1798671444633",
+        "status": "available",
+        "capturedAt": "2026-12-30T23:11:10.699Z",
+        "zoom": 15.19,
+        "roads": [
+          {
+            "name": "Mallori",
+            "distanceMeters": 0.2,
+            "nearest": {
+              "longitude": -92.3771956,
+              "latitude": 35.2317161
+            }
+          },
+          {
+            "name": "East Main Street",
+            "distanceMeters": 0.3,
+            "nearest": {
+              "longitude": -92.3771963,
+              "latitude": 35.2317196
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "East Main Street",
+              "Mallori"
+            ],
+            "distanceMeters": 0.4,
+            "location": {
+              "longitude": -92.3771944,
+              "latitude": 35.2317191
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": false
+      },
+      {
+        "pointId": "browser-gcp-1798671795413",
+        "status": "available",
+        "capturedAt": "2026-12-30T23:11:10.699Z",
+        "zoom": 15.19,
+        "roads": [
+          {
+            "name": "Glenn Lane",
+            "distanceMeters": 0,
+            "nearest": {
+              "longitude": -92.379275,
+              "latitude": 35.2279169
+            }
+          },
+          {
+            "name": "Valmont Drive",
+            "distanceMeters": 0.1,
+            "nearest": {
+              "longitude": -92.3792745,
+              "latitude": 35.2279177
+            }
+          },
+          {
+            "name": "Beaumont Cove",
+            "distanceMeters": 68.7,
+            "nearest": {
+              "longitude": -92.3785186,
+              "latitude": 35.2279002
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "Glenn Lane",
+              "Valmont Drive"
+            ],
+            "distanceMeters": 0.1,
+            "location": {
+              "longitude": -92.379275,
+              "latitude": 35.2279177
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": true
+      },
+      {
+        "pointId": "browser-gcp-1798672151793",
+        "status": "available",
+        "capturedAt": "2026-12-30T23:11:26.834Z",
+        "zoom": 16.23,
+        "roads": [
+          {
+            "name": "Onyx Drive",
+            "distanceMeters": 0.1,
+            "nearest": {
+              "longitude": -92.3718171,
+              "latitude": 35.2368076
+            }
+          },
+          {
+            "name": "Amethyst Street",
+            "distanceMeters": 0.3,
+            "nearest": {
+              "longitude": -92.3718184,
+              "latitude": 35.2368083
+            }
+          },
+          {
+            "name": "Blair Road",
+            "distanceMeters": 65,
+            "nearest": {
+              "longitude": -92.3713063,
+              "latitude": 35.2363967
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "Coral Avenue",
+              "Onyx Drive"
+            ],
+            "distanceMeters": 67.7,
+            "location": {
+              "longitude": -92.3712552,
+              "latitude": 35.2372071
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "Blair Road",
+              "Coral Avenue"
+            ],
+            "distanceMeters": 90.9,
+            "location": {
+              "longitude": -92.3708153,
+              "latitude": 35.236804
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": true
+      },
+      {
+        "pointId": "browser-gcp-1798672266766",
+        "status": "available",
+        "capturedAt": "2026-12-30T23:11:10.699Z",
+        "zoom": 15.19,
+        "roads": [
+          {
+            "name": "East Main Street",
+            "distanceMeters": 0,
+            "nearest": {
+              "longitude": -92.3709801,
+              "latitude": 35.228669
+            }
+          }
+        ],
+        "intersections": [],
+        "truncated": false
+      }
+    ]
+  }
+}
