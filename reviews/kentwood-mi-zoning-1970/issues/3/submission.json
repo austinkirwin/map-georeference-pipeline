@@ -1,0 +1,509 @@
+{
+  "format": "map-georeference-review-submission",
+  "version": "1.0",
+  "status": "draft",
+  "mapId": "kentwood-mi-zoning-1970",
+  "issueNumber": 3,
+  "round": 1,
+  "createdAt": "2026-12-22T21:58:38.834Z",
+  "suggestionPins": [
+    {
+      "id": "833c36a7-64a1-471e-9bb6-da85a3c2f6b8",
+      "historicPixel": {
+        "x": 3737.021163144108,
+        "y": 372.7212291239081
+      },
+      "comment": "historic overlay is not near modern overlay"
+    },
+    {
+      "id": "4a94730d-510c-454a-bcd9-376a4febd8bd",
+      "historicPixel": {
+        "x": 1065.8924136651049,
+        "y": 3628.09339218466
+      },
+      "comment": "The historic overlay appears to be skew so it does not match the modern equivalent; you can see here that there is a historic road that is offset from the"
+    },
+    {
+      "id": "a9a590c4-dd46-40dc-9d98-79c2650e3f2e",
+      "historicPixel": {
+        "x": 3324.380927294859,
+        "y": 681.9595117193729
+      },
+      "comment": "Cross-section is misaligned"
+    }
+  ],
+  "image": {
+    "kind": "repository-review-copy",
+    "sha256": "32a79d923c4171ab4277b13118ad6f98e3617ef021fab9038fdb7c88fc622a94",
+    "note": "Image is not included; share an authorized copy separately. The digest, when provided, describes bytes fetched when this draft was prepared, which may differ from a previously displayed image."
+  },
+  "pointData": {
+    "format": "map-georeference-point-data",
+    "version": "1.0",
+    "exportedAt": "2026-12-22T21:58:38.834Z",
+    "status": "draft",
+    "note": "Share the original review image separately. This file contains no map image and does not imply approval.",
+    "map": {
+      "id": "kentwood-mi-zoning-1970",
+      "title": "Zoning Map - City of Kentwood, Kent County, Michigan",
+      "historicMapId": "kentwood-mi-zoning-1970",
+      "placeName": "Kentwood, Michigan",
+      "mapDate": "1970-01-01",
+      "sheet": "1 of 1",
+      "widthPx": 4090,
+      "heightPx": 3790,
+      "source": {
+        "id": "source-kentwood-mi-zoning-1970",
+        "title": "1970 Zoning Map (user-supplied PDF)",
+        "repository": "User-supplied local copy",
+        "locator": "Single-sheet PDF titled 'Zoning Map - City of Kentwood, Kent County, Michigan'",
+        "accessedAt": "2026-11-12"
+      },
+      "targetCrs": "EPSG:3857"
+    },
+    "pointCoordinates": {
+      "historic": "Image pixels from top-left origin; x increases right, y increases down.",
+      "modern": "Longitude and latitude in the CRS stated for each point."
+    },
+    "suggestionPins": [
+      {
+        "id": "833c36a7-64a1-471e-9bb6-da85a3c2f6b8",
+        "historicPixel": {
+          "x": 3737.021163144108,
+          "y": 372.7212291239081
+        },
+        "comment": "historic overlay is not near modern overlay"
+      },
+      {
+        "id": "4a94730d-510c-454a-bcd9-376a4febd8bd",
+        "historicPixel": {
+          "x": 1065.8924136651049,
+          "y": 3628.09339218466
+        },
+        "comment": "The historic overlay appears to be skew so it does not match the modern equivalent; you can see here that there is a historic road that is offset from the"
+      },
+      {
+        "id": "a9a590c4-dd46-40dc-9d98-79c2650e3f2e",
+        "historicPixel": {
+          "x": 3324.380927294859,
+          "y": 681.9595117193729
+        },
+        "comment": "Cross-section is misaligned"
+      }
+    ],
+    "controlPoints": [
+      {
+        "id": "browser-gcp-1795983515923",
+        "label": "Candidate landmark 1",
+        "kind": "other",
+        "historicPixel": {
+          "x": 2937.1780513909584,
+          "y": 1567.9586302121465
+        },
+        "modernLocation": {
+          "longitude": -85.5819679248923,
+          "latitude": 42.905251520999826,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1795983569264",
+        "label": "Candidate landmark 2",
+        "kind": "other",
+        "historicPixel": {
+          "x": 1458.179998132315,
+          "y": 3052.263845790904
+        },
+        "modernLocation": {
+          "longitude": -85.63146915494099,
+          "latitude": 42.86918925619216,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1795983803725",
+        "label": "Candidate landmark 3",
+        "kind": "other",
+        "historicPixel": {
+          "x": 2452.933025111907,
+          "y": 2836.410270776566
+        },
+        "modernLocation": {
+          "longitude": -85.59790736981088,
+          "latitude": 42.87450502202938,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1795985082832",
+        "label": "Candidate landmark 4",
+        "kind": "other",
+        "historicPixel": {
+          "x": 3977,
+          "y": 3667
+        },
+        "modernLocation": {
+          "longitude": -85.5458796374765,
+          "latitude": 42.85442025988095,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1795985125365",
+        "label": "Candidate landmark 5",
+        "kind": "other",
+        "historicPixel": {
+          "x": 3413.3166436210204,
+          "y": 2462.2546593091643
+        },
+        "modernLocation": {
+          "longitude": -85.56551290377718,
+          "latitude": 42.88358908729987,
+          "crs": "EPSG:4326"
+        },
+        "role": "check",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1795985157877",
+        "label": "Candidate landmark 6",
+        "kind": "other",
+        "historicPixel": {
+          "x": 1050.6144206673732,
+          "y": 2451.2703838098
+        },
+        "modernLocation": {
+          "longitude": -85.64563033661989,
+          "latitude": 42.88379352389393,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1795985190669",
+        "label": "Candidate landmark 7",
+        "kind": "other",
+        "historicPixel": {
+          "x": 3695.769394573354,
+          "y": 968.9506041819149
+        },
+        "modernLocation": {
+          "longitude": -85.55655613583582,
+          "latitude": 42.91985692840109,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1796156296124",
+        "label": "Candidate landmark 8",
+        "kind": "other",
+        "historicPixel": {
+          "x": 2152,
+          "y": 673
+        },
+        "modernLocation": {
+          "longitude": -85.60911896027584,
+          "latitude": 42.92704555637695,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1796156405480",
+        "label": "Candidate landmark 9",
+        "kind": "other",
+        "historicPixel": {
+          "x": 505,
+          "y": 3350
+        },
+        "modernLocation": {
+          "longitude": -85.66385697889443,
+          "latitude": 42.86201481890211,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1796156441500",
+        "label": "Candidate landmark 10",
+        "kind": "other",
+        "historicPixel": {
+          "x": 2196.7765504395747,
+          "y": 3052.4392011415516
+        },
+        "modernLocation": {
+          "longitude": -85.60637738381274,
+          "latitude": 42.86916145970014,
+          "crs": "EPSG:4326"
+        },
+        "role": "check",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1796158124345",
+        "label": "Candidate landmark 11",
+        "kind": "other",
+        "historicPixel": {
+          "x": 2861.4418314700747,
+          "y": 226.055022128595
+        },
+        "modernLocation": {
+          "longitude": -85.58521269587703,
+          "latitude": 42.937793430036294,
+          "crs": "EPSG:4326"
+        },
+        "role": "check",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      }
+    ],
+    "provisionalAnalysis": {
+      "transform": {
+        "method": "affine",
+        "targetCrs": "EPSG:3857",
+        "parameterOrder": "x'=a*x+b*y+c; y'=d*x+e*y+f",
+        "parameters": [
+          3.776977256502505,
+          0.048293707905031624,
+          -9538117.312058628,
+          0.004726034738268936,
+          -3.6873392253301063,
+          5303337.156404688
+        ]
+      },
+      "residualUnits": "EPSG:3857 projected metres; not ground-distance measurements",
+      "residualMetersByPointId": {
+        "browser-gcp-1795983515923": 10.66436855304982,
+        "browser-gcp-1795983569264": 12.940966219234369,
+        "browser-gcp-1795983803725": 0.3147041240884063,
+        "browser-gcp-1795985082832": 6.658681705674152,
+        "browser-gcp-1795985125365": 5.334751975166735,
+        "browser-gcp-1795985157877": 3.9272154737973968,
+        "browser-gcp-1795985190669": 0.8176224181673349,
+        "browser-gcp-1796156296124": 10.693251891667678,
+        "browser-gcp-1796156405480": 10.453077295843428,
+        "browser-gcp-1796156441500": 20.153654736388237,
+        "browser-gcp-1796158124345": 9.636420274831282
+      },
+      "fitRmseMeters": 8.406384722591039,
+      "checkRmseMeters": 13.260090165395669,
+      "coverageRatio": 0.6706084084355304,
+      "coverage": "good",
+      "warnings": []
+    },
+    "redactionNotice": "Source URLs, runtime image URLs, and URLs or credential-like assignments in free text are excluded or redacted."
+  },
+  "referenceContext": {
+    "version": "1.0",
+    "source": "OpenFreeMap / OpenMapTiles / OpenStreetMap contributors",
+    "sourceUrl": "https://openfreemap.org/",
+    "coverage": "loaded-viewport-only",
+    "attribution": "© OpenStreetMap contributors; OpenMapTiles; OpenFreeMap",
+    "attributionUrl": "https://www.openstreetmap.org/copyright",
+    "license": "OpenStreetMap data: ODbL-1.0",
+    "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "crs": "EPSG:4326",
+    "radiusMeters": 100,
+    "note": "Partial, unverified candidates from loaded map tiles only; roads or crossings may be missing, split, duplicated or grade-separated. Not evidence of a historical match.",
+    "points": [
+      {
+        "pointId": "browser-gcp-1795983515923",
+        "status": "available",
+        "capturedAt": "2026-12-22T21:56:10.890Z",
+        "zoom": 14.58,
+        "roads": [
+          {
+            "name": "32nd Street Southeast",
+            "distanceMeters": 0.8,
+            "nearest": {
+              "longitude": -85.581968,
+              "latitude": 42.905259
+            }
+          },
+          {
+            "name": "Broadmoor Avenue Southeast",
+            "distanceMeters": 0.8,
+            "nearest": {
+              "longitude": -85.5819775,
+              "latitude": 42.9052492
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "32nd Street Southeast",
+              "Broadmoor Avenue Southeast"
+            ],
+            "distanceMeters": 1.4,
+            "location": {
+              "longitude": -85.581982,
+              "latitude": 42.9052589
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": false
+      },
+      {
+        "pointId": "browser-gcp-1795983569264",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1795983803725",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1795985082832",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1795985125365",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1795985157877",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1795985190669",
+        "status": "available",
+        "capturedAt": "2026-12-22T21:55:46.317Z",
+        "zoom": 14.58,
+        "roads": [
+          {
+            "name": "Burton Street Southeast",
+            "distanceMeters": 1.5,
+            "nearest": {
+              "longitude": -85.5565623,
+              "latitude": 42.9198447
+            }
+          },
+          {
+            "name": "Farm Court Southeast",
+            "distanceMeters": 76,
+            "nearest": {
+              "longitude": -85.5572301,
+              "latitude": 42.9203296
+            }
+          },
+          {
+            "name": "Bluff Meadows Drive Southeast",
+            "distanceMeters": 78,
+            "nearest": {
+              "longitude": -85.556438,
+              "latitude": 42.9191607
+            }
+          }
+        ],
+        "intersections": [],
+        "truncated": false
+      },
+      {
+        "pointId": "browser-gcp-1796156296124",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1796156405480",
+        "status": "available",
+        "capturedAt": "2026-12-22T21:55:30.668Z",
+        "zoom": 14.88,
+        "roads": [
+          {
+            "name": "Division Avenue South",
+            "distanceMeters": 9.9,
+            "nearest": {
+              "longitude": -85.6639779,
+              "latitude": 42.8620115
+            }
+          },
+          {
+            "name": "56th Street Southwest",
+            "distanceMeters": 20.3,
+            "nearest": {
+              "longitude": -85.6639838,
+              "latitude": 42.8621719
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "56th Street Southwest",
+              "Division Avenue South"
+            ],
+            "distanceMeters": 20.4,
+            "location": {
+              "longitude": -85.663986,
+              "latitude": 42.862172
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "56th Street Southwest",
+              "Division Avenue South"
+            ],
+            "distanceMeters": 26.7,
+            "location": {
+              "longitude": -85.6639892,
+              "latitude": 42.8622348
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": false
+      },
+      {
+        "pointId": "browser-gcp-1796156441500",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1796158124345",
+        "status": "unavailable",
+        "reason": "not-captured"
+      }
+    ]
+  }
+}
