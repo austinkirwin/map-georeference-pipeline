@@ -1,0 +1,456 @@
+{
+  "format": "map-georeference-review-submission",
+  "version": "1.0",
+  "status": "draft",
+  "mapId": "chickasaw-al-100086-2021",
+  "issueNumber": 19,
+  "round": 1,
+  "createdAt": "2026-12-30T22:46:35.075Z",
+  "reviewerGuidance": "The reviewer explicitly requested approval of this displayed research review snapshot. This does not establish a zoning determination.",
+  "suggestionPins": [],
+  "image": {
+    "kind": "repository-review-copy",
+    "sha256": "250bac5d8eb87409b21c71518aad36159645f9e8c434558aad96a1a0c5da4963",
+    "note": "Image is not included; share an authorized copy separately. The digest, when provided, describes bytes fetched when this draft was prepared, which may differ from a previously displayed image."
+  },
+  "pointData": {
+    "format": "map-georeference-point-data",
+    "version": "1.0",
+    "exportedAt": "2026-12-30T22:46:35.075Z",
+    "status": "draft",
+    "note": "Share the original review image separately. This file contains no map image and does not imply approval.",
+    "map": {
+      "id": "chickasaw-al-100086-2021",
+      "title": "City of Chickasaw zoning districts map — June 2021",
+      "historicMapId": "chickasaw-al-100086-2021",
+      "placeName": "Chickasaw, Alabama",
+      "mapDate": "2021-06-01",
+      "sheet": "1 of 1",
+      "widthPx": 2300,
+      "heightPx": 1489,
+      "source": {
+        "id": "source-chickasaw-al-100086-2021",
+        "title": "City of Chickasaw zoning districts map — June 2021",
+        "repository": "User-supplied local copy",
+        "locator": "Contributor-supplied PDF 100086_2021.pdf; sheet updated June 2021; day is a placeholder.",
+        "accessedAt": "2026-12-29"
+      },
+      "targetCrs": "EPSG:3857"
+    },
+    "pointCoordinates": {
+      "historic": "Image pixels from top-left origin; x increases right, y increases down.",
+      "modern": "Longitude and latitude in the CRS stated for each point."
+    },
+    "suggestionPins": [],
+    "controlPoints": [
+      {
+        "id": "browser-gcp-1798608648493",
+        "label": "Candidate landmark 1",
+        "kind": "other",
+        "historicPixel": {
+          "x": 864,
+          "y": 663
+        },
+        "modernLocation": {
+          "longitude": -88.08423100860978,
+          "latitude": 30.776691106642005,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798608657266",
+        "label": "Candidate landmark 2",
+        "kind": "other",
+        "historicPixel": {
+          "x": 967,
+          "y": 740
+        },
+        "modernLocation": {
+          "longitude": -88.08112529232244,
+          "latitude": 30.774394158294797,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798608677198",
+        "label": "Candidate landmark 3",
+        "kind": "other",
+        "historicPixel": {
+          "x": 712,
+          "y": 826
+        },
+        "modernLocation": {
+          "longitude": -88.08872369714072,
+          "latitude": 30.771856361303108,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798608957503",
+        "label": "Candidate landmark 4",
+        "kind": "other",
+        "historicPixel": {
+          "x": 772,
+          "y": 420
+        },
+        "modernLocation": {
+          "longitude": -88.08693346412474,
+          "latitude": 30.78385152188781,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798608990372",
+        "label": "Candidate landmark 5",
+        "kind": "other",
+        "historicPixel": {
+          "x": 1058,
+          "y": 1000
+        },
+        "modernLocation": {
+          "longitude": -88.07864648055283,
+          "latitude": 30.7666888202708,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798609020583",
+        "label": "Candidate landmark 6",
+        "kind": "other",
+        "historicPixel": {
+          "x": 424,
+          "y": 1046
+        },
+        "modernLocation": {
+          "longitude": -88.09726579615057,
+          "latitude": 30.765303880294482,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      }
+    ],
+    "provisionalAnalysis": {
+      "transform": {
+        "method": "affine",
+        "targetCrs": "EPSG:3857",
+        "parameterOrder": "x'=a*x+b*y+c; y'=d*x+e*y+f",
+        "parameters": [
+          3.27759847391917,
+          -0.0229621520929868,
+          -9808308.313576026,
+          0.0050262307227058045,
+          -3.837569557318602,
+          3606319.704631153
+        ]
+      },
+      "residualUnits": "EPSG:3857 projected metres; not ground-distance measurements",
+      "residualMetersByPointId": {
+        "browser-gcp-1798608648493": 2.32621241525559,
+        "browser-gcp-1798608657266": 9.856475324296254,
+        "browser-gcp-1798608677198": 2.825665707352724,
+        "browser-gcp-1798608957503": 5.301223345570002,
+        "browser-gcp-1798608990372": 6.624918904613181,
+        "browser-gcp-1798609020583": 1.0001418993569158
+      },
+      "fitRmseMeters": 5.530801026678175,
+      "checkRmseMeters": null,
+      "coverageRatio": 0.11588869098023184,
+      "coverage": "poor",
+      "warnings": [
+        "Fit points are clustered. Spread them across the map sheet before approval.",
+        "Add at least one independent check point; it must not be used to fit the transform."
+      ]
+    },
+    "redactionNotice": "Source URLs, runtime image URLs, and URLs or credential-like assignments in free text are excluded or redacted."
+  },
+  "referenceContext": {
+    "version": "1.0",
+    "source": "OpenFreeMap / OpenMapTiles / OpenStreetMap contributors",
+    "sourceUrl": "https://openfreemap.org/",
+    "coverage": "loaded-viewport-only",
+    "attribution": "© OpenStreetMap contributors; OpenMapTiles; OpenFreeMap",
+    "attributionUrl": "https://www.openstreetmap.org/copyright",
+    "license": "OpenStreetMap data: ODbL-1.0",
+    "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "crs": "EPSG:4326",
+    "radiusMeters": 100,
+    "note": "Partial, unverified candidates from loaded map tiles only; roads or crossings may be missing, split, duplicated or grade-separated. Not evidence of a historical match.",
+    "points": [
+      {
+        "pointId": "browser-gcp-1798608648493",
+        "status": "available",
+        "capturedAt": "2026-12-30T22:46:08.341Z",
+        "zoom": 14.56,
+        "roads": [
+          {
+            "name": "Sutherland Drive",
+            "distanceMeters": 9.8,
+            "nearest": {
+              "longitude": -88.084318,
+              "latitude": 30.7766441
+            }
+          },
+          {
+            "name": "Alpine Street",
+            "distanceMeters": 70.5,
+            "nearest": {
+              "longitude": -88.0848491,
+              "latitude": 30.7763445
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "Alpine Street",
+              "Sutherland Drive"
+            ],
+            "distanceMeters": 70.5,
+            "location": {
+              "longitude": -88.0848491,
+              "latitude": 30.7763445
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": false
+      },
+      {
+        "pointId": "browser-gcp-1798608657266",
+        "status": "available",
+        "capturedAt": "2026-12-30T22:46:08.341Z",
+        "zoom": 14.56,
+        "roads": [
+          {
+            "name": "Valley Road",
+            "distanceMeters": 0.5,
+            "nearest": {
+              "longitude": -88.0811254,
+              "latitude": 30.7743899
+            }
+          },
+          {
+            "name": "Forest Street",
+            "distanceMeters": 1.1,
+            "nearest": {
+              "longitude": -88.081137,
+              "latitude": 30.774394
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "Forest Street",
+              "Valley Road"
+            ],
+            "distanceMeters": 1.2,
+            "location": {
+              "longitude": -88.0811369,
+              "latitude": 30.77439
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": false
+      },
+      {
+        "pointId": "browser-gcp-1798608677198",
+        "status": "available",
+        "capturedAt": "2026-12-30T22:46:08.341Z",
+        "zoom": 14.56,
+        "roads": [
+          {
+            "name": "Myrtlewood Avenue",
+            "distanceMeters": 0.1,
+            "nearest": {
+              "longitude": -88.0887226,
+              "latitude": 30.7718569
+            }
+          },
+          {
+            "name": "Hillside Drive",
+            "distanceMeters": 1,
+            "nearest": {
+              "longitude": -88.0887276,
+              "latitude": 30.7718645
+            }
+          },
+          {
+            "name": "South Mauvilla Drive",
+            "distanceMeters": 1,
+            "nearest": {
+              "longitude": -88.0887276,
+              "latitude": 30.7718645
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "Hillside Drive",
+              "Myrtlewood Avenue"
+            ],
+            "distanceMeters": 1,
+            "location": {
+              "longitude": -88.0887276,
+              "latitude": 30.7718645
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "Hillside Drive",
+              "South Mauvilla Drive"
+            ],
+            "distanceMeters": 1,
+            "location": {
+              "longitude": -88.0887276,
+              "latitude": 30.7718645
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "Myrtlewood Avenue",
+              "South Mauvilla Drive"
+            ],
+            "distanceMeters": 1,
+            "location": {
+              "longitude": -88.0887276,
+              "latitude": 30.7718645
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": true
+      },
+      {
+        "pointId": "browser-gcp-1798608957503",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798608990372",
+        "status": "available",
+        "capturedAt": "2026-12-30T22:46:08.341Z",
+        "zoom": 14.56,
+        "roads": [
+          {
+            "name": "Northwest Boulevard",
+            "distanceMeters": 0.2,
+            "nearest": {
+              "longitude": -88.078648,
+              "latitude": 30.7666873
+            }
+          },
+          {
+            "name": "2nd Street",
+            "distanceMeters": 1.1,
+            "nearest": {
+              "longitude": -88.0786374,
+              "latitude": 30.7666826
+            }
+          },
+          {
+            "name": "1st Street",
+            "distanceMeters": 51.1,
+            "nearest": {
+              "longitude": -88.0781114,
+              "latitude": 30.7666975
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "2nd Street",
+              "Northwest Boulevard"
+            ],
+            "distanceMeters": 1.1,
+            "location": {
+              "longitude": -88.0786391,
+              "latitude": 30.7666807
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "3rd Street",
+              "Northwest Boulevard"
+            ],
+            "distanceMeters": 87,
+            "location": {
+              "longitude": -88.0793399,
+              "latitude": 30.7671953
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": true
+      },
+      {
+        "pointId": "browser-gcp-1798609020583",
+        "status": "available",
+        "capturedAt": "2026-12-30T22:46:08.341Z",
+        "zoom": 14.56,
+        "roads": [
+          {
+            "name": "4th Avenue",
+            "distanceMeters": 0.7,
+            "nearest": {
+              "longitude": -88.0972658,
+              "latitude": 30.7653101
+            }
+          },
+          {
+            "name": "Comanche Street",
+            "distanceMeters": 1.4,
+            "nearest": {
+              "longitude": -88.0972802,
+              "latitude": 30.765304
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "4th Avenue",
+              "Comanche Street"
+            ],
+            "distanceMeters": 1.5,
+            "location": {
+              "longitude": -88.0972802,
+              "latitude": 30.7653101
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": false
+      }
+    ]
+  }
+}
