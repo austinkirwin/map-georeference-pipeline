@@ -94,6 +94,7 @@ export default function App() {
   const [hydratedProjectId, setHydratedProjectId] = useState(demoProject.id);
   const [pendingHistoricPoint, setPendingHistoricPoint] = useState<HistoricPixel>();
   const [movingPoint, setMovingPoint] = useState<PointMove>();
+  const [approvalInProgress, setApprovalInProgress] = useState(false);
   const [selectedEditId, setSelectedEditId] = useState<string>();
   const [removePointMode, setRemovePointMode] = useState(false);
   const removePointModeRef = useRef(false);
@@ -1433,18 +1434,35 @@ export default function App() {
             ) : null}
             <div className="workspace-review-actions">
               <QaPanel analysis={visibleAnalysis} />
-              <PointDataDialog>
+              <PointDataDialog busy={approvalInProgress}>
                 <PointDataDownload
                   project={displayProject}
-                  roadCandidateCaptures={roadCandidateCaptures}
+                  roadCandidateCaptures={roadCandidateCaptures.filter((capture) =>
+                    visiblePoints.some(
+                      (point) =>
+                        point.id === capture.pointId &&
+                        point.modernLocation.longitude === capture.longitude &&
+                        point.modernLocation.latitude === capture.latitude
+                    )
+                  )}
                   suggestionPins={suggestionPins}
                   hasPendingSuggestion={Boolean(editingSuggestion)}
-                  controlPoints={controlPoints}
-                  analysis={analysis}
+                  controlPoints={visiblePoints}
+                  analysis={visibleAnalysis}
+                  usingAiDraftPreview={candidateVisible}
+                  aiDraftWarning={candidateVisible ? candidatePreview?.draftWarning : undefined}
+                  aiDraftRevisionSha256={
+                    candidateVisible ? candidatePreview?.revisionSha256 : undefined
+                  }
+                  reviewImageUrl={candidateVisible ? candidateImage?.url : undefined}
+                  aiDraftPreviewLoading={Boolean(
+                    showCandidate && candidateIsCurrent && !candidateVisible
+                  )}
+                  onApprovalInProgressChange={setApprovalInProgress}
                   issueNumber={activeIssueNumber}
                   localReviewActive={localReviewActive}
                   disabled={
-                    candidateVisible ||
+                    (showCandidate && candidateIsCurrent && !candidateVisible) ||
                     removePointMode ||
                     mapLoadState === "loading" ||
                     mapLoadState === "error"

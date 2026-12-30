@@ -83,10 +83,14 @@ describe("direct GitHub Issue review", () => {
       Response.json({}),
       branch(),
       savedFile(),
+      branch(),
+      savedFile(),
       Response.json([]),
       new Response(null, { status: 200 }),
       new Response(null, { status: 200 }),
-      Response.json({ ...issue, labels: [{ name: "map:intake" }, { name: "changes-requested" }] })
+      Response.json({ ...issue, labels: [{ name: "map:intake" }, { name: "changes-requested" }] }),
+      branch(),
+      savedFile()
     );
     expect(await invoke(fake)).toEqual({ status: "submitted", savedSubmissionSha: savedSha });
     const calls = fake.mock.calls.map(([url, options]) => ({ url, options }));
@@ -100,10 +104,170 @@ describe("direct GitHub Issue review", () => {
     expect(
       new TextDecoder().decode(Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0)))
     ).toBe(savedText);
-    expect(JSON.parse(calls[7].options.body)).toEqual({
+    expect(JSON.parse(calls[9].options.body)).toEqual({
       labels: ["changes-requested", "map:intake"]
     });
     expect(calls.every(({ options }) => options.redirect === "error")).toBe(true);
+  });
+
+  it("reads fresh file and Issue state after writing despite a browser cache of older GET responses", async () => {
+    const nextSubmission = { ...submission, round: 2 };
+    const expectedText = JSON.stringify(nextSubmission, null, 2);
+    const nextSha = "b".repeat(40);
+    let currentText = savedText;
+    let currentSha = savedSha;
+    let currentLabels = [...issue.labels];
+    const cachedIssue = { ...issue, labels: [...issue.labels] };
+    const fake = vi.fn(async (input: string, options: RequestInit = {}) => {
+      const method = options.method ?? "GET";
+      if (method === "GET" && input.includes("/branches/")) return branch();
+      if (method === "GET" && input.includes("/contents/"))
+        return options.cache === "no-store"
+          ? savedFile(currentText, currentSha)
+          : savedFile(savedText, savedSha);
+      if (method === "GET" && input.endsWith("/issues/42"))
+        return Response.json(
+          options.cache === "no-store" ? { ...issue, labels: currentLabels } : cachedIssue
+        );
+      if (method === "PUT") {
+        const sent = JSON.parse(String(options.body));
+        currentText = new TextDecoder().decode(
+          Uint8Array.from(atob(sent.content), (character) => character.charCodeAt(0))
+        );
+        currentSha = nextSha;
+        return Response.json({});
+      }
+      if (method === "POST") {
+        currentLabels = [...currentLabels, { name: "changes-requested" }];
+        return Response.json([]);
+      }
+      if (method === "DELETE") {
+        const name = decodeURIComponent(input.split("/").at(-1) ?? "");
+        currentLabels = currentLabels.filter((label) => label.name !== name);
+        return new Response(null, { status: 200 });
+      }
+      throw new Error("Unexpected request");
+    });
+    const result = await invoke(fake, {
+      ...request,
+      submission: nextSubmission,
+      expectedSubmissionSha: savedSha
+    });
+    expect(result).toEqual({ status: "submitted", savedSubmissionSha: nextSha });
+    expect(currentText).toBe(expectedText);
+    expect(currentLabels.map((label) => label.name)).toEqual(["map:intake", "changes-requested"]);
+    for (const [, options] of fake.mock.calls) {
+      if ((options?.method ?? "GET") === "GET") expect(options?.cache).toBe("no-store");
+    }
+  });
+
+  it("saves and verifies the explicit human approval before applying its label", async () => {
+    const pending = {
+      ...issue,
+      labels: [{ name: "map:intake" }, { name: "needs-review" }, { name: "needs-original-map" }]
+    };
+    const fake = fetchStub(
+      Response.json(pending),
+      branch(),
+      missingFile(),
+      Response.json(pending),
+      Response.json({}),
+      branch(),
+      savedFile(),
+      branch(),
+      savedFile(),
+      Response.json([]),
+      new Response(null, { status: 200 }),
+      Response.json({
+        ...pending,
+        labels: [{ name: "map:intake" }, { name: "needs-original-map" }, { name: "approved" }]
+      }),
+      branch(),
+      savedFile()
+    );
+    expect(await invoke(fake, { ...request, targetStatus: "approved" })).toEqual({
+      status: "submitted",
+      savedSubmissionSha: savedSha
+    });
+    expect(JSON.parse(fake.mock.calls[9][1].body)).toEqual({ labels: ["approved", "map:intake"] });
+    expect(String(fake.mock.calls[10][0])).toContain("/labels/needs-review");
+    expect(
+      fake.mock.calls.every(([url]) => !String(url).includes("/labels/needs-original-map"))
+    ).toBe(true);
+    expect(fake.mock.calls.every(([, options]) => options.method !== "PATCH")).toBe(true);
+  });
+
+  it.each(["approved", "changes-requested"] as const)(
+    "does not overwrite an approved snapshot when requesting %s",
+    async (targetStatus) => {
+      const approved = {
+        ...issue,
+        labels: [{ name: "map:intake" }, { name: "approved" }, { name: "needs-original-map" }]
+      };
+      const fake = fetchStub(Response.json(approved), branch(), missingFile());
+      const result = await invoke(fake, { ...request, targetStatus });
+      expect(result.status).toBe("invalid-review");
+      if (result.status === "invalid-review") expect(result.message).toContain("already approved");
+      expect(fake.mock.calls.every(([, options]) => !options.method)).toBe(true);
+    }
+  );
+
+  it("does not add an approval label if the just-saved file changed before labeling", async () => {
+    const fake = fetchStub(
+      Response.json(issue),
+      branch(),
+      missingFile(),
+      Response.json(issue),
+      Response.json({}),
+      branch(),
+      savedFile(),
+      branch(),
+      savedFile("newer content", "b".repeat(40))
+    );
+    expect(await invoke(fake, { ...request, targetStatus: "approved" })).toEqual({
+      status: "saved-label-incomplete",
+      savedSubmissionSha: savedSha
+    });
+    expect(fake.mock.calls.every(([, options]) => options.method !== "POST")).toBe(true);
+  });
+
+  it("does not confirm approval if the review changes while labels are updated", async () => {
+    const fake = fetchStub(
+      Response.json(issue),
+      branch(),
+      missingFile(),
+      Response.json(issue),
+      Response.json({}),
+      branch(),
+      savedFile(),
+      branch(),
+      savedFile(),
+      Response.json([]),
+      new Response(null, { status: 200 }),
+      new Response(null, { status: 200 }),
+      Response.json({ ...issue, labels: [{ name: "map:intake" }, { name: "approved" }] }),
+      branch(),
+      savedFile("newer content", "b".repeat(40))
+    );
+    expect(await invoke(fake, { ...request, targetStatus: "approved" })).toEqual({
+      status: "saved-label-incomplete",
+      savedSubmissionSha: savedSha
+    });
+    expect(
+      fake.mock.calls.some(
+        ([url, options]) => options?.method === "DELETE" && String(url).endsWith("/labels/approved")
+      )
+    ).toBe(false);
+  });
+
+  it("rejects unknown status targets before making any GitHub request", async () => {
+    const fake = vi.fn();
+    const invalid = {
+      ...request,
+      targetStatus: "not-a-review-state"
+    } as unknown as GitHubReviewRequest;
+    expect(await invoke(fake, invalid)).toEqual({ status: "rejected" });
+    expect(fake).not.toHaveBeenCalled();
   });
   it("rejects mismatched Issue and map before writing", async () => {
     for (const altered of [
@@ -129,14 +293,18 @@ describe("direct GitHub Issue review", () => {
       Response.json({}),
       branch(),
       savedFile(),
+      branch(),
+      savedFile(),
       Response.json([]),
       Response.json({
         ...manual,
         labels: [{ name: "changes-requested" }, { name: "map:intake" }]
-      })
+      }),
+      branch(),
+      savedFile()
     );
     expect(await invoke(fake)).toEqual({ status: "submitted", savedSubmissionSha: savedSha });
-    expect(JSON.parse(fake.mock.calls[7][1].body)).toEqual({
+    expect(JSON.parse(fake.mock.calls[9][1].body)).toEqual({
       labels: ["changes-requested", "map:intake"]
     });
     for (const altered of [
@@ -217,6 +385,8 @@ describe("direct GitHub Issue review", () => {
       missingFile(),
       Response.json(issue),
       Response.json({}),
+      branch(),
+      savedFile(),
       branch(),
       savedFile(),
       new Response(null, { status: 403 })

@@ -115,8 +115,11 @@ attempts to save the draft in the review-data branch and record `changes-request
 without posting a comment. GitHub operations can partially succeed, so check
 the Issue and submitted draft if the update reports a problem. An operator may update the state
 after reviewing their work, preserving unrelated labels. `approved` is reserved
-for an explicit human decision; it never automatically closes an Issue or
-starts processing.
+for an explicit human decision. The Page's **Done / Approve** action saves the
+displayed snapshot and attempts to apply that label only after confirmation;
+it never automatically closes an Issue or starts processing. File and label
+writes are separate, so check both if the action is incomplete or a later edit
+could make the label stale.
 
 ## Prepare a first Codex draft
 

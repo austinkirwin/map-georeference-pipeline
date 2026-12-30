@@ -21,9 +21,95 @@ import type { RoadCandidateCapture } from "../lib/roadCandidateCapture";
 import { readReviewSubmissionFile } from "../lib/githubReviewStorage";
 
 type FeedbackKind = "neutral" | "success" | "warning" | "error";
+type ReviewTarget = "changes-requested" | "approved";
 
-export function issueReviewFeedback(result: GitHubReviewResult, issue: number, checksum: boolean) {
+/** Confirm a visible AI proposal without applying or approving its points. */
+export function confirmAiDraftSubmission(
+  usingPreview: boolean,
+  hasWarning: boolean,
+  confirm: (message: string) => boolean
+): boolean {
+  if (!usingPreview) return true;
+  return confirm(
+    "Submit the displayed AI draft's points and your saved suggestion pins for review? " +
+      "Your separate working points will not be submitted or changed. " +
+      "The AI draft remains unapproved." +
+      (hasWarning ? " This draft may be based on an earlier submission; verify it first." : "")
+  );
+}
+
+/** Approval is a human decision about the saved research snapshot only. */
+export function confirmReviewApproval(
+  mapId: string,
+  issue: number,
+  usingPreview: boolean,
+  hasWarning: boolean,
+  aiRequested: boolean,
+  confirm: (message: string) => boolean
+): boolean {
+  const points = usingPreview
+    ? "the displayed AI draft's points and your saved suggestion pins (not your separate working points)"
+    : "your displayed working points and saved suggestion pins";
+  return confirm(
+    `Approve the current review for ${mapId}, Issue #${issue}? ` +
+      `This saves ${points} and marks the Issue approved. ` +
+      "The Issue stays open; this does not start processing or establish a zoning determination." +
+      " The checksum identifies fetched image bytes; if the source changed they may differ from what you saw. Later file edits can make the approval label stale." +
+      (hasWarning ? " The AI draft may be based on an earlier submission; verify it first." : "") +
+      (aiRequested ? " The request for further AI points will not be included." : "")
+  );
+}
+
+/** Preserve the origin and verification status when exporting displayed AI points. */
+export function aiDraftSubmissionGuidance(
+  usingPreview: boolean,
+  hasWarning: boolean,
+  revisionSha256?: string
+): string | undefined {
+  if (!usingPreview) return undefined;
+  return (
+    "Reviewer selected the displayed AI draft points for this submission without applying or approving them. Verify all landmarks and independent checks." +
+    (hasWarning ? " The AI draft may be based on an earlier submission." : "") +
+    (revisionSha256 && /^[a-f0-9]{64}$/i.test(revisionSha256)
+      ? ` AI revision SHA-256: ${revisionSha256}.`
+      : "")
+  );
+}
+
+/** Record an explicit human approval without obscuring the source of AI points. */
+export function reviewSnapshotGuidance(
+  target: ReviewTarget,
+  usingPreview: boolean,
+  hasWarning: boolean,
+  revisionSha256?: string
+): string | undefined {
+  if (target !== "approved")
+    return aiDraftSubmissionGuidance(usingPreview, hasWarning, revisionSha256);
+  return (
+    "The reviewer explicitly requested approval of this displayed research review snapshot." +
+    (usingPreview
+      ? " Its points originated in the displayed AI draft and were not applied to the separate working points."
+      : "") +
+    (usingPreview && hasWarning ? " The AI draft may be based on an earlier submission." : "") +
+    (usingPreview && revisionSha256 && /^[a-f0-9]{64}$/i.test(revisionSha256)
+      ? ` AI revision SHA-256: ${revisionSha256}.`
+      : "") +
+    " This does not establish a zoning determination."
+  );
+}
+
+export function issueReviewFeedback(
+  result: GitHubReviewResult,
+  issue: number,
+  checksum: boolean,
+  target: ReviewTarget = "changes-requested"
+) {
   if (result.status === "submitted") {
+    if (target === "approved")
+      return {
+        kind: "success" as const,
+        message: `Review snapshot saved and Issue #${issue} marked approved. The Issue remains open; no processing was started.`
+      };
     return {
       kind: "success" as const,
       message: checksum
@@ -35,13 +121,17 @@ export function issueReviewFeedback(result: GitHubReviewResult, issue: number, c
     return {
       kind: "warning" as const,
       message:
-        "The review may or may not have been saved. Download the review submission JSON to preserve your work, then check the repository file and Issue label before retrying or reloading."
+        target === "approved"
+          ? "Approval was not confirmed and the review file may or may not have been saved. Download the review submission JSON, then check the repository file and Issue label before retrying or reloading."
+          : "The review may or may not have been saved. Download the review submission JSON to preserve your work, then check the repository file and Issue label before retrying or reloading."
     };
   if (result.status === "saved-label-incomplete")
     return {
       kind: "warning" as const,
       message:
-        "Review data was saved, but the label update may be incomplete. Check the Issue before trying again."
+        target === "approved"
+          ? "Approval was not confirmed. An approved label may have been applied but may not match the current file. Inspect the Issue and saved review before relying on it or retrying."
+          : "Review data was saved, but the label update may be incomplete. Check the Issue before trying again."
     };
   return {
     kind: "error" as const,
@@ -55,7 +145,7 @@ export function issueReviewFeedback(result: GitHubReviewResult, issue: number, c
 async function reviewImageSha(url: string): Promise<string | undefined> {
   try {
     if (!window.crypto?.subtle) throw new Error("SHA-256 unavailable");
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error("Review image unavailable");
     const limit = 50 * 1024 * 1024;
     const reportedSize = Number(response.headers.get("content-length"));
@@ -104,6 +194,12 @@ interface PointDataDownloadProps {
   disabled?: boolean;
   issueNumber?: number;
   localReviewActive?: boolean;
+  usingAiDraftPreview?: boolean;
+  aiDraftWarning?: string;
+  aiDraftRevisionSha256?: string;
+  aiDraftPreviewLoading?: boolean;
+  reviewImageUrl?: string;
+  onApprovalInProgressChange?: (busy: boolean) => void;
   suggestionPins: SuggestionPin[];
   roadCandidateCaptures?: RoadCandidateCapture[];
 }
@@ -118,6 +214,12 @@ export function PointDataDownload({
   disabled = false,
   issueNumber,
   localReviewActive = false,
+  usingAiDraftPreview = false,
+  aiDraftWarning,
+  aiDraftRevisionSha256,
+  aiDraftPreviewLoading = false,
+  reviewImageUrl,
+  onApprovalInProgressChange,
   suggestionPins,
   roadCandidateCaptures = []
 }: PointDataDownloadProps) {
@@ -128,7 +230,8 @@ export function PointDataDownload({
   const [round, setRound] = useState("1");
   const [requestAiControlPoints, setRequestAiControlPoints] = useState(false);
   const [preparing, setPreparing] = useState(false);
-  const [posting, setPosting] = useState(false);
+  const [postingTarget, setPostingTarget] = useState<ReviewTarget>();
+  const posting = postingTarget !== undefined;
   const [postMessage, setPostMessage] = useState("");
   const [postKind, setPostKind] = useState<FeedbackKind>("neutral");
   const [submissionBaseline, setSubmissionBaseline] = useState<
@@ -146,19 +249,41 @@ export function PointDataDownload({
     }
   });
   const postingRef = useRef(false);
+  const imageSourceUrl = reviewImageUrl ?? project.historicMap.rawImageUrl;
+  const aiDraftGuidance = aiDraftSubmissionGuidance(
+    usingAiDraftPreview,
+    Boolean(aiDraftWarning),
+    aiDraftRevisionSha256
+  );
   const currentContextRef = useRef({
     mapId: project.id,
     issueNumber,
     controlPoints,
     suggestionPins,
-    requestAiControlPoints
+    requestAiControlPoints,
+    imageSourceUrl,
+    usingAiDraftPreview,
+    aiDraftWarning,
+    aiDraftRevisionSha256,
+    disabled,
+    hasPendingPoint,
+    isMovePending,
+    hasPendingSuggestion
   });
   currentContextRef.current = {
     mapId: project.id,
     issueNumber,
     controlPoints,
     suggestionPins,
-    requestAiControlPoints
+    requestAiControlPoints,
+    imageSourceUrl,
+    usingAiDraftPreview,
+    aiDraftWarning,
+    aiDraftRevisionSha256,
+    disabled,
+    hasPendingPoint,
+    isMovePending,
+    hasPendingSuggestion
   };
   const repository = import.meta.env.VITE_GITHUB_REPOSITORY;
   const issueFieldId = useId();
@@ -239,6 +364,7 @@ export function PointDataDownload({
         undefined,
         suggestionPins
       );
+      if (aiDraftGuidance) data.note += " " + aiDraftGuidance;
       objectUrl = URL.createObjectURL(
         new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })
       );
@@ -289,7 +415,7 @@ export function PointDataDownload({
     try {
       // The digest identifies the bytes fetched at preparation time; it is
       // not a claim about an original archival scan or a mutable remote URL.
-      const sha256 = await reviewImageSha(project.historicMap.rawImageUrl);
+      const sha256 = await reviewImageSha(imageSourceUrl);
       const data = buildReviewSubmission({
         project,
         points: controlPoints,
@@ -297,6 +423,7 @@ export function PointDataDownload({
         issueNumber: issueInput ? Number(issueInput) : undefined,
         round: Number(round),
         requestAiControlPoints,
+        reviewerGuidance: aiDraftGuidance,
         suggestionPins,
         roadCandidateCaptures,
         image: { kind: localReviewActive ? "local-review-copy" : "repository-review-copy", sha256 }
@@ -360,6 +487,7 @@ export function PointDataDownload({
         requestAiControlPoints,
         suggestionPins
       });
+      if (aiDraftGuidance) request += "\n\n" + aiDraftGuidance;
     } catch (error) {
       setIssueRequestMessage(
         error instanceof Error ? error.message : "Could not prepare the request."
@@ -419,7 +547,7 @@ export function PointDataDownload({
     }
   }
 
-  async function markIssueForReview() {
+  async function markIssueForReview(targetStatus: ReviewTarget) {
     if (
       !repository ||
       disabled ||
@@ -457,19 +585,74 @@ export function PointDataDownload({
       setPostMessage("The saved token could not be read from browser storage.");
       return;
     }
+    const confirmed =
+      targetStatus === "approved"
+        ? confirmReviewApproval(
+            project.id,
+            Number(issueInput),
+            usingAiDraftPreview,
+            Boolean(aiDraftWarning),
+            requestAiControlPoints,
+            (message) => window.confirm(message)
+          )
+        : confirmAiDraftSubmission(usingAiDraftPreview, Boolean(aiDraftWarning), (message) =>
+            window.confirm(message)
+          );
+    if (!confirmed) {
+      setPostKind("neutral");
+      setPostMessage(
+        targetStatus === "approved"
+          ? "Approval cancelled. Nothing was sent."
+          : "Submission cancelled. Nothing was sent."
+      );
+      return;
+    }
     postingRef.current = true;
-    setPosting(true);
+    setPostingTarget(targetStatus);
+    if (targetStatus === "approved") onApprovalInProgressChange?.(true);
     setPostKind("neutral");
     setPostMessage("Preparing the review and updating the Issue…");
     try {
-      const sha256 = await reviewImageSha(project.historicMap.rawImageUrl);
+      const sha256 = await reviewImageSha(imageSourceUrl);
+      if (
+        currentContextRef.current.mapId !== project.id ||
+        currentContextRef.current.issueNumber !== issueNumber ||
+        currentContextRef.current.controlPoints !== controlPoints ||
+        currentContextRef.current.suggestionPins !== suggestionPins ||
+        currentContextRef.current.requestAiControlPoints !== requestAiControlPoints ||
+        currentContextRef.current.imageSourceUrl !== imageSourceUrl ||
+        currentContextRef.current.usingAiDraftPreview !== usingAiDraftPreview ||
+        currentContextRef.current.aiDraftWarning !== aiDraftWarning ||
+        currentContextRef.current.aiDraftRevisionSha256 !== aiDraftRevisionSha256 ||
+        currentContextRef.current.disabled ||
+        currentContextRef.current.hasPendingPoint ||
+        currentContextRef.current.isMovePending ||
+        currentContextRef.current.hasPendingSuggestion
+      ) {
+        setPostKind("warning");
+        setPostMessage("The displayed map or review changed. Check it and submit again.");
+        return;
+      }
+      if (targetStatus === "approved" && !sha256) {
+        setPostKind("error");
+        setPostMessage(
+          "Approval was not recorded because the review image could not be checksummed. Check image access and try again."
+        );
+        return;
+      }
       const submission = buildReviewSubmission({
         project,
         points: controlPoints,
         analysis,
         issueNumber: Number(issueInput),
         round: Number(round),
-        requestAiControlPoints,
+        requestAiControlPoints: targetStatus === "approved" ? false : requestAiControlPoints,
+        reviewerGuidance: reviewSnapshotGuidance(
+          targetStatus,
+          usingAiDraftPreview,
+          Boolean(aiDraftWarning),
+          aiDraftRevisionSha256
+        ),
         suggestionPins,
         roadCandidateCaptures,
         image: { kind: localReviewActive ? "local-review-copy" : "repository-review-copy", sha256 }
@@ -480,7 +663,8 @@ export function PointDataDownload({
         issueNumber: Number(issueInput),
         submission,
         token,
-        expectedSubmissionSha: submissionBaseline.sha
+        expectedSubmissionSha: submissionBaseline.sha,
+        targetStatus
       });
       if (
         currentContextRef.current.mapId !== project.id ||
@@ -495,16 +679,31 @@ export function PointDataDownload({
           issue: issueInput
         });
       }
-      const feedback = issueReviewFeedback(result, Number(issueInput), Boolean(sha256));
+      const feedback = issueReviewFeedback(
+        result,
+        Number(issueInput),
+        Boolean(sha256),
+        targetStatus
+      );
       if (
         result.status === "submitted" &&
         (currentContextRef.current.controlPoints !== controlPoints ||
           currentContextRef.current.suggestionPins !== suggestionPins ||
-          currentContextRef.current.requestAiControlPoints !== requestAiControlPoints)
+          currentContextRef.current.requestAiControlPoints !== requestAiControlPoints ||
+          currentContextRef.current.imageSourceUrl !== imageSourceUrl ||
+          currentContextRef.current.usingAiDraftPreview !== usingAiDraftPreview ||
+          currentContextRef.current.aiDraftWarning !== aiDraftWarning ||
+          currentContextRef.current.aiDraftRevisionSha256 !== aiDraftRevisionSha256 ||
+          currentContextRef.current.disabled ||
+          currentContextRef.current.hasPendingPoint ||
+          currentContextRef.current.isMovePending ||
+          currentContextRef.current.hasPendingSuggestion)
       ) {
         setPostKind("warning");
         setPostMessage(
-          `Review submitted to Issue #${issueInput} using an earlier snapshot. Current point, suggestion, or AI request changes are not included. Share the authorized map image separately.`
+          targetStatus === "approved"
+            ? `Issue #${issueInput} was marked approved using an earlier snapshot. Changes to the displayed map or review made since approval are not included.`
+            : `Review submitted to Issue #${issueInput} using an earlier snapshot. Changes to the displayed map or review made since submission are not included. Share the authorized map image separately.`
         );
       } else {
         setPostKind(feedback.kind);
@@ -520,13 +719,42 @@ export function PointDataDownload({
       setPostMessage(error instanceof Error ? error.message : "The review could not be prepared.");
     } finally {
       postingRef.current = false;
-      setPosting(false);
+      setPostingTarget(undefined);
+      if (targetStatus === "approved") onApprovalInProgressChange?.(false);
     }
   }
+
+  const approvalDisabledReason = !repository
+    ? "Approving requires a configured GitHub repository."
+    : !tokenSaved
+      ? "Save a GitHub token in this browser before approving."
+      : submissionBaseline.state === "error"
+        ? "Resolve the saved-review error above before approving."
+        : submissionBaseline.state !== "ready" ||
+            submissionBaseline.mapId !== project.id ||
+            submissionBaseline.issue !== submissionIssue.trim()
+          ? "Enter the Issue number and wait for the saved review to load before approving."
+          : disabled
+            ? aiDraftPreviewLoading
+              ? "Wait for the AI draft preview before approving."
+              : "Open a map successfully before approving."
+            : controlPoints.length === 0
+              ? "Add or load point pairs before approving."
+              : hasPendingPoint || isMovePending || hasPendingSuggestion
+                ? "Finish or cancel the current point or suggestion edit before approving."
+                : preparing || posting
+                  ? "Wait for the current action to finish before approving."
+                  : undefined;
 
   return (
     <section className="panel point-data-download" aria-label="Download point data">
       <h2>Share point data</h2>
+      {usingAiDraftPreview ? (
+        <p className="panel-note" role="status">
+          Downloads and submissions use the displayed AI draft points. Your separate working points
+          remain unchanged. AI-generated points require explicit human review.
+        </p>
+      ) : null}
       <p className="panel-note">
         Download a draft JSON containing completed point pairs, roles and quality results. It does
         not include the map image; share that separately. Review the file before sharing because
@@ -547,7 +775,11 @@ export function PointDataDownload({
         </p>
       ) : null}
       {disabled ? (
-        <p className="panel-note">Open a map successfully before downloading point data.</p>
+        <p className="panel-note">
+          {aiDraftPreviewLoading
+            ? "Wait for the AI draft preview to finish loading before submitting."
+            : "Open a map successfully before downloading point data."}
+        </p>
       ) : null}
       <button
         className="text-button"
@@ -731,11 +963,35 @@ export function PointDataDownload({
           preparing ||
           posting
         }
-        onClick={markIssueForReview}
+        onClick={() => void markIssueForReview("changes-requested")}
         type="button"
       >
-        {posting ? "Submitting review…" : "Submit review to Issue"}
+        {postingTarget === "changes-requested" ? "Submitting review…" : "Submit review to Issue"}
       </button>
+      <h3 data-approve-heading tabIndex={-1}>
+        Done / Approve
+      </h3>
+      <p className="panel-note">
+        When you have reviewed the displayed points and suggestions, save this snapshot and mark the
+        Issue approved. The Issue stays open; this does not start processing or establish a zoning
+        determination. Approval requires an accessible review image for its checksum. The checksum
+        identifies fetched bytes; if the source changed, they may differ from what you saw. Later
+        file edits can make the approval label stale.
+      </p>
+      <button
+        className="primary-button"
+        data-approve-action
+        disabled={Boolean(approvalDisabledReason)}
+        onClick={() => void markIssueForReview("approved")}
+        type="button"
+      >
+        {postingTarget === "approved" ? "Approving…" : "Done / Approve"}
+      </button>
+      {approvalDisabledReason ? (
+        <p className="panel-note" role="status">
+          {approvalDisabledReason}
+        </p>
+      ) : null}
       {postMessage ? (
         <p className={`panel-note review-submit-feedback is-${postKind}`} role="status">
           {postMessage}

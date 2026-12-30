@@ -73,6 +73,7 @@ export async function readReviewFile(
     `${reviewRepositoryUrl(location.repository)}/branches/${REVIEW_DATA_BRANCH}`,
     {
       headers: reviewApiHeaders(location.token),
+      cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     }
@@ -88,6 +89,7 @@ export async function readReviewFile(
   const url = `${reviewContentsUrl(location, file)}?ref=${encodeURIComponent(REVIEW_DATA_BRANCH)}`;
   const response = await fetchImplementation(url, {
     headers: reviewApiHeaders(location.token),
+    cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(15000)
   });

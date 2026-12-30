@@ -4,7 +4,8 @@ An explicit reviewer submission saves a JSON file on the repository's
 `georeference-review-data` branch, then marks the existing Issue
 `changes-requested`. A Codex operator starts the review manually. The picker
 does not post a comment, upload the historic image, approve a map, close the
-Issue, or start Codex.
+Issue, or start Codex. The separate **Done / Approve** action records an
+explicit human decision as described below.
 
 ## One-time repository setup
 
@@ -66,6 +67,25 @@ when needed. The label is a queue signal, not proof that Codex ran or a human
 approved the result. Existing Issue-body drafts remain supported; the new
 workflow does not delete their data or unrelated Issue notes. See the
 [manual review guide](manual-codex-review.md) for the operator workflow.
+
+## Complete a review
+
+After reviewing the displayed map, points, sources, independent checks, and
+uncertainty, select **Done / Approve** and explicitly confirm the decision.
+The Page saves and verifies the displayed points and suggestions, including
+the review-image checksum, before marking the Issue `approved`. GitHub's
+commit and Issue events identify the account that performed each action. This
+is a human review decision, not a zoning determination; it does not close the
+Issue or start processing. The checksum describes the image bytes fetched for
+approval; if a source changed, those bytes may differ from the image displayed
+earlier, so verify the source and review copy.
+
+The file and label are separate GitHub writes, not an atomic transaction.
+Coordinate with other reviewers and inspect both if the Page reports an
+incomplete result. A later repository edit can make a label stale, so verify
+the saved file and history before relying on the label. To resume work on an
+approved Issue, remove its `approved` label on GitHub before submitting a new
+snapshot; the Page refuses to replace the file while the label remains.
 
 If GitHub denies the file write, check that the token is unexpired, selects
 this repository and has **Contents: Read and write** and **Issues: Read and

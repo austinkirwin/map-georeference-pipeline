@@ -113,7 +113,10 @@ appropriate checks explicitly where supported.
    submitting. Optionally select **Ask AI to suggest its own landmark pairs**
    to request an alternative set for the manually initiated review. The Page
    calculates a provisional transform and QA from usable proposed points; a
-   person must inspect and explicitly apply any replacement points. If the image checksum is unavailable, the picker reports it;
+   person must inspect and explicitly apply any replacement points. When an AI
+   draft preview is displayed, a confirmation lets the reviewer submit its
+   displayed points and current suggestion pins without applying or approving
+   them as working points. If the image checksum is unavailable, the picker reports it;
    revision import requires a verified matching checksum. Submitting another
    round replaces the current submission file; earlier versions remain in Git
    history.
@@ -140,9 +143,12 @@ appropriate checks explicitly where supported.
    before explicitly applying them as a draft. See
    [Manual Codex review queue](docs/manual-codex-review.md) and
    [Update the review Issue](docs/revision-issue-draft.md).
-8. A human reviews the evidence, fit/check results, and uncertainty. Prepare a
-   reviewed record under `maps/manifests/` separately before any later
-   geoprocessing; the picker does not approve or publish it.
+8. A human reviews the evidence, fit/check results, and uncertainty. If the
+   review is complete, choose **Done / Approve** and explicitly confirm the
+   displayed snapshot. The Page saves the points and suggestions, then marks
+   the open Issue `approved`; it does not close the Issue, start processing, or
+   establish historical zoning. Prepare a reviewed record under
+   `maps/manifests/` separately before any later geoprocessing.
 
 ```text
 Dropbox or repository intake and human-reviewed intake PR, when required

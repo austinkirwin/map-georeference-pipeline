@@ -22,7 +22,6 @@ const STATUS_LABELS = [
   "approved",
   "failed"
 ] as const;
-const TARGET_LABEL = "changes-requested";
 const API = "https://api.github.com";
 
 export interface GitHubReviewRequest {
@@ -31,6 +30,8 @@ export interface GitHubReviewRequest {
   mapId: string;
   submission: ReviewSubmission;
   token: string;
+  /** `approved` is reserved for an explicit human approval action. */
+  targetStatus?: "changes-requested" | "approved";
   /** SHA seen at page load; null means the file was confirmed absent. */
   expectedSubmissionSha?: string | null;
 }
@@ -121,7 +122,10 @@ function validInput(input: GitHubReviewRequest): boolean {
     input.submission.mapId === input.mapId &&
     input.submission.issueNumber === input.issueNumber &&
     typeof input.token === "string" &&
-    TOKEN.test(input.token)
+    TOKEN.test(input.token) &&
+    (input.targetStatus === undefined ||
+      input.targetStatus === "changes-requested" ||
+      input.targetStatus === "approved")
   );
 }
 
@@ -180,6 +184,7 @@ export async function markGitHubReview(
   const path = input.repository.split("/").map(encodeURIComponent).join("/");
   const repositoryUrl = `${API}/repos/${path}`;
   const issueUrl = `${repositoryUrl}/issues/${input.issueNumber}`;
+  const targetLabel = input.targetStatus ?? "changes-requested";
   const headers = {
     Accept: "application/vnd.github+json",
     Authorization: `Bearer ${input.token}`,
@@ -189,6 +194,7 @@ export async function markGitHubReview(
   try {
     const response = await fetchImplementation(issueUrl, {
       headers,
+      cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
@@ -260,11 +266,18 @@ export async function markGitHubReview(
         : undefined
     );
     if (labels.some((name: unknown) => typeof name !== "string")) return { status: "rejected" };
+    if (labels.some((name) => typeof name === "string" && name.toLowerCase() === "approved"))
+      return {
+        status: "invalid-review",
+        message:
+          "This Issue is already approved. Remove the approved label before saving a different review."
+      };
     // The Issue may have been reviewed since the first read. Refuse
     // to remove statuses based on a stale snapshot; GitHub does not provide a
     // compare-and-set for labels, so a later race is still possible.
     const beforeLabels = await fetchImplementation(issueUrl, {
       headers,
+      cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
@@ -339,16 +352,21 @@ export async function markGitHubReview(
     const saved = await readReviewSubmissionFile(input, fetchImplementation);
     if (!saved || saved.text !== submittedText) return { status: "body-unconfirmed" };
     confirmedSha = saved.sha;
+    // File and Issue labels are separate operations. Recheck immediately before
+    // labeling so a known newer review is never marked as this action's result.
+    const beforeLabel = await readReviewSubmissionFile(input, fetchImplementation);
+    if (!beforeLabel || beforeLabel.sha !== confirmedSha || beforeLabel.text !== submittedText)
+      return { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha };
     const add = await fetchImplementation(`${issueUrl}/labels`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ labels: [TARGET_LABEL, "map:intake"] }),
+      body: JSON.stringify({ labels: [targetLabel, "map:intake"] }),
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
     if (!add.ok) return { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha };
     for (const name of STATUS_LABELS) {
-      if (name === TARGET_LABEL) continue;
+      if (name === targetLabel) continue;
       const actualName = labels.find(
         (label: unknown) => typeof label === "string" && label.toLowerCase() === name
       );
@@ -369,6 +387,7 @@ export async function markGitHubReview(
     // Re-read the Issue to detect conflicting states visible at completion.
     const refreshed = await fetchImplementation(issueUrl, {
       headers,
+      cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
@@ -391,9 +410,12 @@ export async function markGitHubReview(
     if (
       currentNames.some((name: unknown) => typeof name !== "string") ||
       !currentNames.includes("map:intake") ||
-      !currentNames.includes(TARGET_LABEL) ||
-      STATUS_LABELS.some((name) => name !== TARGET_LABEL && currentNames.includes(name))
+      !currentNames.includes(targetLabel) ||
+      STATUS_LABELS.some((name) => name !== targetLabel && currentNames.includes(name))
     )
+      return { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha };
+    const afterLabel = await readReviewSubmissionFile(input, fetchImplementation);
+    if (!afterLabel || afterLabel.sha !== confirmedSha || afterLabel.text !== submittedText)
       return { status: "saved-label-incomplete", savedSubmissionSha: confirmedSha };
     return { status: "submitted", savedSubmissionSha: confirmedSha };
   } catch {
