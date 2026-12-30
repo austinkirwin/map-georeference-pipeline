@@ -5,7 +5,7 @@
   "mapId": "kentwood-mi-zoning-1970",
   "issueNumber": 3,
   "round": 1,
-  "createdAt": "2026-12-22T21:58:38.834Z",
+  "createdAt": "2026-12-30T05:26:31.196Z",
   "suggestionPins": [
     {
       "id": "833c36a7-64a1-471e-9bb6-da85a3c2f6b8",
@@ -30,6 +30,14 @@
         "y": 681.9595117193729
       },
       "comment": "Cross-section is misaligned"
+    },
+    {
+      "id": "0e5b3eff-c1f4-4d9f-8205-6a64eddb3e62",
+      "historicPixel": {
+        "x": 3779.1581303405455,
+        "y": 405.9452513900447
+      },
+      "comment": "This is where the historic overlay is relative to the modern equivalent (refer to pin 1)"
     }
   ],
   "image": {
@@ -40,7 +48,7 @@
   "pointData": {
     "format": "map-georeference-point-data",
     "version": "1.0",
-    "exportedAt": "2026-12-22T21:58:38.834Z",
+    "exportedAt": "2026-12-30T05:26:31.196Z",
     "status": "draft",
     "note": "Share the original review image separately. This file contains no map image and does not imply approval.",
     "map": {
@@ -89,6 +97,14 @@
           "y": 681.9595117193729
         },
         "comment": "Cross-section is misaligned"
+      },
+      {
+        "id": "0e5b3eff-c1f4-4d9f-8205-6a64eddb3e62",
+        "historicPixel": {
+          "x": 3779.1581303405455,
+          "y": 405.9452513900447
+        },
+        "comment": "This is where the historic overlay is relative to the modern equivalent (refer to pin 1)"
       }
     ],
     "controlPoints": [
@@ -97,8 +113,8 @@
         "label": "Candidate landmark 1",
         "kind": "other",
         "historicPixel": {
-          "x": 2937.1780513909584,
-          "y": 1567.9586302121465
+          "x": 2949.4587289518395,
+          "y": 1576.3936255198503
         },
         "modernLocation": {
           "longitude": -85.5819679248923,
@@ -115,12 +131,12 @@
         "label": "Candidate landmark 2",
         "kind": "other",
         "historicPixel": {
-          "x": 1458.179998132315,
-          "y": 3052.263845790904
+          "x": 1450.9130963520458,
+          "y": 3050.92209231405
         },
         "modernLocation": {
-          "longitude": -85.63146915494099,
-          "latitude": 42.86918925619216,
+          "longitude": -85.6314739628383,
+          "latitude": 42.86922383795397,
           "crs": "EPSG:4326"
         },
         "role": "fit",
@@ -133,12 +149,12 @@
         "label": "Candidate landmark 3",
         "kind": "other",
         "historicPixel": {
-          "x": 2452.933025111907,
-          "y": 2836.410270776566
+          "x": 2474.2151976077075,
+          "y": 2821.3356120876865
         },
         "modernLocation": {
-          "longitude": -85.59790736981088,
-          "latitude": 42.87450502202938,
+          "longitude": -85.59789735258738,
+          "latitude": 42.87454487139499,
           "crs": "EPSG:4326"
         },
         "role": "fit",
@@ -155,8 +171,8 @@
           "y": 3667
         },
         "modernLocation": {
-          "longitude": -85.5458796374765,
-          "latitude": 42.85442025988095,
+          "longitude": -85.54582909457423,
+          "latitude": 42.85448555181918,
           "crs": "EPSG:4326"
         },
         "role": "fit",
@@ -187,8 +203,8 @@
         "label": "Candidate landmark 6",
         "kind": "other",
         "historicPixel": {
-          "x": 1050.6144206673732,
-          "y": 2451.2703838098
+          "x": 1032.7589959497154,
+          "y": 2451.614748584258
         },
         "modernLocation": {
           "longitude": -85.64563033661989,
@@ -205,8 +221,8 @@
         "label": "Candidate landmark 7",
         "kind": "other",
         "historicPixel": {
-          "x": 3695.769394573354,
-          "y": 968.9506041819149
+          "x": 3726.1253265192977,
+          "y": 1001.5650716323444
         },
         "modernLocation": {
           "longitude": -85.55655613583582,
@@ -223,12 +239,12 @@
         "label": "Candidate landmark 8",
         "kind": "other",
         "historicPixel": {
-          "x": 2152,
-          "y": 673
+          "x": 2156.572291184074,
+          "y": 674.1285317771739
         },
         "modernLocation": {
-          "longitude": -85.60911896027584,
-          "latitude": 42.92704555637695,
+          "longitude": -85.60914816788409,
+          "latitude": 42.92713743590829,
           "crs": "EPSG:4326"
         },
         "role": "fit",
@@ -241,12 +257,12 @@
         "label": "Candidate landmark 9",
         "kind": "other",
         "historicPixel": {
-          "x": 505,
-          "y": 3350
+          "x": 507.7811685261287,
+          "y": 3339.075324517801
         },
         "modernLocation": {
-          "longitude": -85.66385697889443,
-          "latitude": 42.86201481890211,
+          "longitude": -85.66399829849809,
+          "latitude": 42.862212722100395,
           "crs": "EPSG:4326"
         },
         "role": "fit",
@@ -259,8 +275,8 @@
         "label": "Candidate landmark 10",
         "kind": "other",
         "historicPixel": {
-          "x": 2196.7765504395747,
-          "y": 3052.4392011415516
+          "x": 2206.3399128165247,
+          "y": 3043.212409869134
         },
         "modernLocation": {
           "longitude": -85.60637738381274,
@@ -277,15 +293,159 @@
         "label": "Candidate landmark 11",
         "kind": "other",
         "historicPixel": {
-          "x": 2861.4418314700747,
-          "y": 226.055022128595
+          "x": 2893.4867056737894,
+          "y": 239.2128535908018
         },
         "modernLocation": {
-          "longitude": -85.58521269587703,
-          "latitude": 42.937793430036294,
+          "longitude": -85.58520904842499,
+          "latitude": 42.93781597541067,
           "crs": "EPSG:4326"
         },
         "role": "check",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798042455630",
+        "label": "Candidate landmark 12",
+        "kind": "other",
+        "historicPixel": {
+          "x": 3732.7969218103553,
+          "y": 379.26496481219306
+        },
+        "modernLocation": {
+          "longitude": -85.55556879572504,
+          "latitude": 42.93417460809158,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798042533155",
+        "label": "Candidate landmark 13",
+        "kind": "other",
+        "historicPixel": {
+          "x": 1060,
+          "y": 3047
+        },
+        "modernLocation": {
+          "longitude": -85.64514263841112,
+          "latitude": 42.869317030011274,
+          "crs": "EPSG:4326"
+        },
+        "role": "check",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798043791109",
+        "label": "Candidate landmark 14",
+        "kind": "other",
+        "historicPixel": {
+          "x": 1085.3118859972026,
+          "y": 3636.723188771485
+        },
+        "modernLocation": {
+          "longitude": -85.64463640858958,
+          "latitude": 42.85482214987255,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798044441670",
+        "label": "Candidate landmark 15",
+        "kind": "other",
+        "historicPixel": {
+          "x": 3349.5438847723626,
+          "y": 691.6821205703634
+        },
+        "modernLocation": {
+          "longitude": -85.56956165053504,
+          "latitude": 42.92698947702263,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798358448233",
+        "label": "Candidate landmark 16",
+        "kind": "other",
+        "historicPixel": {
+          "x": 2201.042337766751,
+          "y": 2452.756572853714
+        },
+        "modernLocation": {
+          "longitude": -85.60652754252288,
+          "latitude": 42.88376920318561,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798419660733",
+        "label": "Candidate landmark 17",
+        "kind": "other",
+        "historicPixel": {
+          "x": 2893.5231699604337,
+          "y": 238.68732196167323
+        },
+        "modernLocation": {
+          "longitude": -85.5852704607812,
+          "latitude": 42.93781396284811,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798420865237",
+        "label": "Candidate landmark 18",
+        "kind": "other",
+        "historicPixel": {
+          "x": 3382,
+          "y": 3067
+        },
+        "modernLocation": {
+          "longitude": -85.56630127032571,
+          "latitude": 42.86901194044134,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798420880861",
+        "label": "Candidate landmark 19",
+        "kind": "other",
+        "historicPixel": {
+          "x": 470,
+          "y": 2451
+        },
+        "modernLocation": {
+          "longitude": -85.66475372442977,
+          "latitude": 42.88400389975004,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
         "confidence": "medium",
         "enabled": true,
         "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
@@ -297,31 +457,39 @@
         "targetCrs": "EPSG:3857",
         "parameterOrder": "x'=a*x+b*y+c; y'=d*x+e*y+f",
         "parameters": [
-          3.776977256502505,
-          0.048293707905031624,
-          -9538117.312058628,
-          0.004726034738268936,
-          -3.6873392253301063,
-          5303337.156404688
+          3.7603977140190636,
+          0.06453463726916198,
+          -9538142.154144935,
+          0.011707299989893727,
+          -3.7035471499152663,
+          5303370.0480076885
         ]
       },
       "residualUnits": "EPSG:3857 projected metres; not ground-distance measurements",
       "residualMetersByPointId": {
-        "browser-gcp-1795983515923": 10.66436855304982,
-        "browser-gcp-1795983569264": 12.940966219234369,
-        "browser-gcp-1795983803725": 0.3147041240884063,
-        "browser-gcp-1795985082832": 6.658681705674152,
-        "browser-gcp-1795985125365": 5.334751975166735,
-        "browser-gcp-1795985157877": 3.9272154737973968,
-        "browser-gcp-1795985190669": 0.8176224181673349,
-        "browser-gcp-1796156296124": 10.693251891667678,
-        "browser-gcp-1796156405480": 10.453077295843428,
-        "browser-gcp-1796156441500": 20.153654736388237,
-        "browser-gcp-1796158124345": 9.636420274831282
+        "browser-gcp-1795983515923": 9.633468769546116,
+        "browser-gcp-1795983569264": 37.17735482344646,
+        "browser-gcp-1795983803725": 79.67969746821872,
+        "browser-gcp-1795985082832": 34.98980397427199,
+        "browser-gcp-1795985125365": 43.98009035249942,
+        "browser-gcp-1795985157877": 72.41863101324002,
+        "browser-gcp-1795985190669": 89.81967307091338,
+        "browser-gcp-1796156296124": 24.70684655547191,
+        "browser-gcp-1796156405480": 56.98917688518946,
+        "browser-gcp-1796156441500": 48.0609534509759,
+        "browser-gcp-1796158124345": 56.20023404113945,
+        "browser-gcp-1798042455630": 93.74801881981224,
+        "browser-gcp-1798042533155": 14.704924366789552,
+        "browser-gcp-1798043791109": 92.07470153711107,
+        "browser-gcp-1798044441670": 60.82745063834623,
+        "browser-gcp-1798358448233": 35.306757793323925,
+        "browser-gcp-1798419660733": 63.36772593316916,
+        "browser-gcp-1798420865237": 29.81199111542609,
+        "browser-gcp-1798420880861": 69.08090758754759
       },
-      "fitRmseMeters": 8.406384722591039,
-      "checkRmseMeters": 13.260090165395669,
-      "coverageRatio": 0.6706084084355304,
+      "fitRmseMeters": 62.24023844764913,
+      "checkRmseMeters": 43.64288229752572,
+      "coverageRatio": 0.7756283464967267,
       "coverage": "good",
       "warnings": []
     },
@@ -329,55 +497,21 @@
   },
   "referenceContext": {
     "version": "1.0",
-    "source": "OpenFreeMap / OpenMapTiles / OpenStreetMap contributors",
-    "sourceUrl": "https://openfreemap.org/",
-    "coverage": "loaded-viewport-only",
-    "attribution": "© OpenStreetMap contributors; OpenMapTiles; OpenFreeMap",
-    "attributionUrl": "https://www.openstreetmap.org/copyright",
-    "license": "OpenStreetMap data: ODbL-1.0",
-    "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "source": null,
+    "sourceUrl": null,
+    "coverage": null,
+    "attribution": null,
+    "attributionUrl": null,
+    "license": null,
+    "licenseUrl": null,
     "crs": "EPSG:4326",
     "radiusMeters": 100,
     "note": "Partial, unverified candidates from loaded map tiles only; roads or crossings may be missing, split, duplicated or grade-separated. Not evidence of a historical match.",
     "points": [
       {
         "pointId": "browser-gcp-1795983515923",
-        "status": "available",
-        "capturedAt": "2026-12-22T21:56:10.890Z",
-        "zoom": 14.58,
-        "roads": [
-          {
-            "name": "32nd Street Southeast",
-            "distanceMeters": 0.8,
-            "nearest": {
-              "longitude": -85.581968,
-              "latitude": 42.905259
-            }
-          },
-          {
-            "name": "Broadmoor Avenue Southeast",
-            "distanceMeters": 0.8,
-            "nearest": {
-              "longitude": -85.5819775,
-              "latitude": 42.9052492
-            }
-          }
-        ],
-        "intersections": [
-          {
-            "roads": [
-              "32nd Street Southeast",
-              "Broadmoor Avenue Southeast"
-            ],
-            "distanceMeters": 1.4,
-            "location": {
-              "longitude": -85.581982,
-              "latitude": 42.9052589
-            },
-            "gradeUnverified": true
-          }
-        ],
-        "truncated": false
+        "status": "unavailable",
+        "reason": "not-captured"
       },
       {
         "pointId": "browser-gcp-1795983569264",
@@ -406,37 +540,8 @@
       },
       {
         "pointId": "browser-gcp-1795985190669",
-        "status": "available",
-        "capturedAt": "2026-12-22T21:55:46.317Z",
-        "zoom": 14.58,
-        "roads": [
-          {
-            "name": "Burton Street Southeast",
-            "distanceMeters": 1.5,
-            "nearest": {
-              "longitude": -85.5565623,
-              "latitude": 42.9198447
-            }
-          },
-          {
-            "name": "Farm Court Southeast",
-            "distanceMeters": 76,
-            "nearest": {
-              "longitude": -85.5572301,
-              "latitude": 42.9203296
-            }
-          },
-          {
-            "name": "Bluff Meadows Drive Southeast",
-            "distanceMeters": 78,
-            "nearest": {
-              "longitude": -85.556438,
-              "latitude": 42.9191607
-            }
-          }
-        ],
-        "intersections": [],
-        "truncated": false
+        "status": "unavailable",
+        "reason": "not-captured"
       },
       {
         "pointId": "browser-gcp-1796156296124",
@@ -445,54 +550,8 @@
       },
       {
         "pointId": "browser-gcp-1796156405480",
-        "status": "available",
-        "capturedAt": "2026-12-22T21:55:30.668Z",
-        "zoom": 14.88,
-        "roads": [
-          {
-            "name": "Division Avenue South",
-            "distanceMeters": 9.9,
-            "nearest": {
-              "longitude": -85.6639779,
-              "latitude": 42.8620115
-            }
-          },
-          {
-            "name": "56th Street Southwest",
-            "distanceMeters": 20.3,
-            "nearest": {
-              "longitude": -85.6639838,
-              "latitude": 42.8621719
-            }
-          }
-        ],
-        "intersections": [
-          {
-            "roads": [
-              "56th Street Southwest",
-              "Division Avenue South"
-            ],
-            "distanceMeters": 20.4,
-            "location": {
-              "longitude": -85.663986,
-              "latitude": 42.862172
-            },
-            "gradeUnverified": true
-          },
-          {
-            "roads": [
-              "56th Street Southwest",
-              "Division Avenue South"
-            ],
-            "distanceMeters": 26.7,
-            "location": {
-              "longitude": -85.6639892,
-              "latitude": 42.8622348
-            },
-            "gradeUnverified": true
-          }
-        ],
-        "truncated": false
+        "status": "unavailable",
+        "reason": "not-captured"
       },
       {
         "pointId": "browser-gcp-1796156441500",
@@ -501,6 +560,46 @@
       },
       {
         "pointId": "browser-gcp-1796158124345",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798042455630",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798042533155",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798043791109",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798044441670",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798358448233",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798419660733",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798420865237",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798420880861",
         "status": "unavailable",
         "reason": "not-captured"
       }
