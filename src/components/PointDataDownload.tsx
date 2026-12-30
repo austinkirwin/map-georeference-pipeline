@@ -35,7 +35,7 @@ export function issueReviewFeedback(result: GitHubReviewResult, issue: number, c
     return {
       kind: "warning" as const,
       message:
-        "The review file update could not be confirmed. Check the repository before trying again."
+        "The review may or may not have been saved. Download the review submission JSON to preserve your work, then check the repository file and Issue label before retrying or reloading."
     };
   if (result.status === "saved-label-incomplete")
     return {

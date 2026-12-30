@@ -28,6 +28,13 @@ describe("review submission feedback", () => {
     }
   );
 
+  it("advises preserving the draft when a file write is uncertain", () => {
+    const feedback = issueReviewFeedback({ status: "body-unconfirmed" }, 42, true);
+    expect(feedback.message).toContain("may or may not have been saved");
+    expect(feedback.message).toContain("Download the review submission JSON");
+    expect(feedback.message).toContain("before retrying or reloading");
+  });
+
   it("reports rejected and invalid reviews as errors", () => {
     expect(issueReviewFeedback({ status: "rejected" }, 42, true).kind).toBe("error");
     expect(issueReviewFeedback({ status: "invalid-review", message: "Invalid" }, 42, true)).toEqual(

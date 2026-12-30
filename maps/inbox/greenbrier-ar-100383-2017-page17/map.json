@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "0.1",
+  "id": "greenbrier-ar-100383-2017-page17",
+  "title": "Greenbrier East Main map sheet — date unverified",
+  "placeName": "Greenbrier, Arkansas",
+  "mapDate": "2017-01-01",
+  "reviewImage": "review-copy.png",
+  "widthPx": 1850,
+  "heightPx": 2400,
+  "targetCrs": "EPSG:3857",
+  "modernMapView": {
+    "longitude": -92.37,
+    "latitude": 35.228,
+    "zoom": 13
+  },
+  "source": {
+    "title": "Greenbrier East Main map sheet — date unverified",
+    "repository": "User-supplied local copy",
+    "locator": "Contributor-supplied PDF 100383_2017_page17.pdf; date from filename, unverified; month and day are placeholders.",
+    "accessedAt": "2026-12-29"
+  }
+}

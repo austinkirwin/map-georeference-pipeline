@@ -306,11 +306,34 @@ export async function markGitHubReview(
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
+    if (update.status === 401)
+      return {
+        status: "invalid-review",
+        message:
+          "GitHub rejected the saved token (HTTP 401). Check its validity and repository access, then save an updated token in this browser."
+      };
+    if (update.status === 403)
+      return {
+        status: "invalid-review",
+        message:
+          "GitHub denied the review file write (HTTP 403). Check that your token has Contents read and write access to this repository, and check branch protection or rate limits."
+      };
+    if (update.status === 404)
+      return {
+        status: "invalid-review",
+        message:
+          "GitHub could not access the repository or review-data branch for writing (HTTP 404). Check the token's repository access and branch availability."
+      };
+    if (update.status === 429)
+      return {
+        status: "invalid-review",
+        message: "GitHub rate-limited the review file write (HTTP 429). Wait before trying again."
+      };
     if (update.status === 409 || update.status === 422)
       return {
         status: "invalid-review",
         message:
-          "The review file changed or GitHub rejected the write. Reload the page and check branch permissions."
+          "The review file changed or GitHub rejected the write. Download the review submission JSON to preserve your work, then check for conflicting changes and branch permissions before reloading or retrying."
       };
     if (!update.ok) return { status: "body-unconfirmed" };
     const saved = await readReviewSubmissionFile(input, fetchImplementation);

@@ -171,6 +171,45 @@ describe("direct GitHub Issue review", () => {
     expect(await invoke(fake)).toEqual({ status: "body-unconfirmed" });
     expect(fake).toHaveBeenCalledTimes(5);
   });
+  it.each([
+    [401, "HTTP 401"],
+    [403, "Contents read and write"],
+    [404, "repository access"],
+    [429, "rate-limited"],
+    [409, "Download the review submission JSON"],
+    [422, "Download the review submission JSON"]
+  ])(
+    "explains a rejected file write (HTTP %i) without exposing the response",
+    async (status, hint) => {
+      const fake = fetchStub(
+        Response.json(issue),
+        branch(),
+        missingFile(),
+        Response.json(issue),
+        new Response(`Do not show ${request.token}`, { status })
+      );
+      const result = await invoke(fake);
+      expect(result.status).toBe("invalid-review");
+      if (result.status === "invalid-review") {
+        expect(result.message).toContain(hint);
+        expect(result.message).not.toContain(request.token);
+        expect(result.message).not.toContain("Do not show");
+      }
+      expect(fake).toHaveBeenCalledTimes(5);
+      expect(fake.mock.calls.every(([url]) => !String(url).endsWith("/labels"))).toBe(true);
+    }
+  );
+  it("reports a server error as unconfirmed and does not label the Issue", async () => {
+    const fake = fetchStub(
+      Response.json(issue),
+      branch(),
+      missingFile(),
+      Response.json(issue),
+      new Response(null, { status: 503 })
+    );
+    expect(await invoke(fake)).toEqual({ status: "body-unconfirmed" });
+    expect(fake).toHaveBeenCalledTimes(5);
+  });
   it("reports saved review but incomplete label update", async () => {
     const fake = fetchStub(
       Response.json(issue),

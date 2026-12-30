@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "0.1",
+  "id": "fairbanks-ak-100216-1949-page16",
+  "title": "Town of Fairbanks zoning map — February 28, 1949",
+  "placeName": "Fairbanks, Alaska",
+  "mapDate": "1949-02-28",
+  "reviewImage": "review-copy.png",
+  "widthPx": 2400,
+  "heightPx": 1855,
+  "targetCrs": "EPSG:3857",
+  "modernMapView": {
+    "longitude": -147.72,
+    "latitude": 64.84,
+    "zoom": 13
+  },
+  "source": {
+    "title": "Town of Fairbanks zoning map — February 28, 1949",
+    "repository": "User-supplied local copy",
+    "locator": "Contributor-supplied PDF 100216_1949_page16.pdf; map dated February 28, 1949.",
+    "accessedAt": "2026-12-29"
+  }
+}

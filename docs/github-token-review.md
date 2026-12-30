@@ -66,3 +66,11 @@ when needed. The label is a queue signal, not proof that Codex ran or a human
 approved the result. Existing Issue-body drafts remain supported; the new
 workflow does not delete their data or unrelated Issue notes. See the
 [manual review guide](manual-codex-review.md) for the operator workflow.
+
+If GitHub denies the file write, check that the token is unexpired, selects
+this repository and has **Contents: Read and write** and **Issues: Read and
+write**. Also check whether a branch rule blocks direct writes to
+`georeference-review-data`. If a network error makes the result uncertain,
+download the review submission JSON before reloading, then inspect both the
+repository file and the Issue label before retrying. A successful file write
+and the label update are separate operations.

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "0.1",
+  "id": "chickasaw-al-100086-2021",
+  "title": "City of Chickasaw zoning districts map — June 2021",
+  "placeName": "Chickasaw, Alabama",
+  "mapDate": "2021-06-01",
+  "reviewImage": "review-copy.png",
+  "widthPx": 2300,
+  "heightPx": 1489,
+  "targetCrs": "EPSG:3857",
+  "modernMapView": {
+    "longitude": -88.08,
+    "latitude": 30.77,
+    "zoom": 13
+  },
+  "source": {
+    "title": "City of Chickasaw zoning districts map — June 2021",
+    "repository": "User-supplied local copy",
+    "locator": "Contributor-supplied PDF 100086_2021.pdf; sheet updated June 2021; day is a placeholder.",
+    "accessedAt": "2026-12-29"
+  }
+}

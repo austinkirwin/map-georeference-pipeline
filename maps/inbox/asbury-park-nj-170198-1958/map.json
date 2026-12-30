@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "0.1",
+  "id": "asbury-park-nj-170198-1958",
+  "title": "Asbury Park master plan — December 1958",
+  "placeName": "Asbury Park, New Jersey",
+  "mapDate": "1958-12-01",
+  "reviewImage": "review-copy.png",
+  "widthPx": 1855,
+  "heightPx": 2400,
+  "targetCrs": "EPSG:3857",
+  "modernMapView": {
+    "longitude": -74.008,
+    "latitude": 40.22,
+    "zoom": 13
+  },
+  "source": {
+    "title": "Asbury Park master plan — December 1958",
+    "repository": "User-supplied local copy",
+    "locator": "Contributor-supplied PDF 170198_1958.pdf; master plan dated December 1958; day is a placeholder.",
+    "accessedAt": "2026-12-29"
+  }
+}
