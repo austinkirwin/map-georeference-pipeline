@@ -5,7 +5,7 @@
   "mapId": "greenbrier-ar-100383-2017-page17",
   "issueNumber": 20,
   "round": 1,
-  "createdAt": "2026-12-30T23:15:36.085Z",
+  "createdAt": "2026-12-31T23:23:41.057Z",
   "suggestionPins": [
     {
       "id": "9892d680-0f62-4818-b8f0-90f9c7a4489a",
@@ -24,7 +24,7 @@
   "pointData": {
     "format": "map-georeference-point-data",
     "version": "1.0",
-    "exportedAt": "2026-12-30T23:15:36.085Z",
+    "exportedAt": "2026-12-31T23:23:41.057Z",
     "status": "draft",
     "note": "Share the original review image separately. This file contains no map image and does not imply approval.",
     "map": {
@@ -65,12 +65,12 @@
         "label": "Eastside school label — approximate anchor",
         "kind": "other",
         "historicPixel": {
-          "x": 135,
-          "y": 1830
+          "x": 78,
+          "y": 1977
         },
         "modernLocation": {
-          "longitude": -92.379447,
-          "latitude": 35.222977,
+          "longitude": -92.38006565742904,
+          "latitude": 35.221528748929444,
           "crs": "EPSG:4326"
         },
         "role": "fit",
@@ -99,12 +99,12 @@
         "label": "Northeast grid initializer — calculated",
         "kind": "other",
         "historicPixel": {
-          "x": 1700,
-          "y": 510
+          "x": 1091,
+          "y": 136
         },
         "modernLocation": {
-          "longitude": -92.3615980774,
-          "latitude": 35.2356210357,
+          "longitude": -92.36845799634602,
+          "latitude": 35.23885683538421,
           "crs": "EPSG:4326"
         },
         "role": "fit",
@@ -188,12 +188,12 @@
         "label": "Candidate landmark 8",
         "kind": "other",
         "historicPixel": {
-          "x": 926,
-          "y": 1241
+          "x": 1615,
+          "y": 1480
         },
         "modernLocation": {
-          "longitude": -92.37097996449131,
-          "latitude": 35.22866926634346,
+          "longitude": -92.36232745100233,
+          "latitude": 35.22626911929777,
           "crs": "EPSG:4326"
         },
         "role": "fit",
@@ -208,28 +208,28 @@
         "targetCrs": "EPSG:3857",
         "parameterOrder": "x'=a*x+b*y+c; y'=d*x+e*y+f",
         "parameters": [
-          1.247058418603956,
-          -0.020613401225091366,
-          -10283775.800998537,
-          0.03133767311464908,
-          -1.2631007654940731,
-          4196536.027076517
+          1.2808955135933502,
+          0.0036896752571919933,
+          -10283803.544139914,
+          0.005073705241557036,
+          -1.276271858239852,
+          4196554.131075253
         ]
       },
       "residualUnits": "EPSG:3857 projected metres; not ground-distance measurements",
       "residualMetersByPointId": {
-        "fit-school-proxy": 12.982292172721358,
-        "fit-grid-nw": 16.31122555092747,
-        "fit-grid-ne": 20.373656364653314,
-        "browser-gcp-1798671421459": 10.292252300359047,
-        "browser-gcp-1798671444633": 6.576227448396616,
-        "browser-gcp-1798671795413": 14.548189172272092,
-        "browser-gcp-1798672151793": 7.805813973169205,
-        "browser-gcp-1798672266766": 43.91491397205663
+        "fit-school-proxy": 7.078895657602633,
+        "fit-grid-nw": 4.223046987025929,
+        "fit-grid-ne": 4.723579957065275,
+        "browser-gcp-1798671421459": 11.598824248259785,
+        "browser-gcp-1798671444633": 1.442934295686561,
+        "browser-gcp-1798671795413": 7.906840301952642,
+        "browser-gcp-1798672151793": 3.9803669526512313,
+        "browser-gcp-1798672266766": 2.2468484143816485
       },
-      "fitRmseMeters": 19.999872801821997,
+      "fitRmseMeters": 6.227777020694067,
       "checkRmseMeters": null,
-      "coverageRatio": 0.6020315315315315,
+      "coverageRatio": 0.6421475225225225,
       "coverage": "good",
       "warnings": [
         "Add at least one independent check point; it must not be used to fit the transform."
@@ -253,17 +253,47 @@
       {
         "pointId": "fit-school-proxy",
         "status": "available",
-        "capturedAt": "2026-12-30T23:10:33.586Z",
-        "zoom": 14.87,
-        "roads": [],
-        "intersections": [],
+        "capturedAt": "2026-12-31T23:22:39.462Z",
+        "zoom": 14.08,
+        "roads": [
+          {
+            "name": "Golden Leaf Drive",
+            "distanceMeters": 0.2,
+            "nearest": {
+              "longitude": -92.3800636,
+              "latitude": 35.2215287
+            }
+          },
+          {
+            "name": "Wilson Farm Road",
+            "distanceMeters": 0.4,
+            "nearest": {
+              "longitude": -92.3800655,
+              "latitude": 35.221532
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "Golden Leaf Drive",
+              "Wilson Farm Road"
+            ],
+            "distanceMeters": 0.4,
+            "location": {
+              "longitude": -92.3800636,
+              "latitude": 35.221532
+            },
+            "gradeUnverified": true
+          }
+        ],
         "truncated": false
       },
       {
         "pointId": "fit-grid-nw",
         "status": "available",
-        "capturedAt": "2026-12-30T23:11:26.834Z",
-        "zoom": 16.23,
+        "capturedAt": "2026-12-31T23:23:19.631Z",
+        "zoom": 16.18,
         "roads": [
           {
             "name": "Pine Street",
@@ -288,26 +318,47 @@
       {
         "pointId": "fit-grid-ne",
         "status": "available",
-        "capturedAt": "2026-12-30T23:09:20.150Z",
-        "zoom": 14.42,
+        "capturedAt": "2026-12-31T23:23:15.178Z",
+        "zoom": 15.29,
         "roads": [
           {
-            "name": "Cedar Street",
-            "distanceMeters": 39.2,
+            "name": "Blair Road",
+            "distanceMeters": 0.8,
             "nearest": {
-              "longitude": -92.3616094,
-              "latitude": 35.2352683
+              "longitude": -92.368465,
+              "latitude": 35.2388615
+            }
+          },
+          {
+            "name": "Mary Drive",
+            "distanceMeters": 1.5,
+            "nearest": {
+              "longitude": -92.3684674,
+              "latitude": 35.2388452
             }
           }
         ],
-        "intersections": [],
+        "intersections": [
+          {
+            "roads": [
+              "Blair Road",
+              "Mary Drive"
+            ],
+            "distanceMeters": 1.8,
+            "location": {
+              "longitude": -92.3684764,
+              "latitude": 35.2388501
+            },
+            "gradeUnverified": true
+          }
+        ],
         "truncated": false
       },
       {
         "pointId": "browser-gcp-1798671421459",
         "status": "available",
-        "capturedAt": "2026-12-30T23:11:26.834Z",
-        "zoom": 16.23,
+        "capturedAt": "2026-12-31T23:23:15.178Z",
+        "zoom": 15.29,
         "roads": [
           {
             "name": "Tanzanite Drive",
@@ -353,8 +404,8 @@
       {
         "pointId": "browser-gcp-1798671444633",
         "status": "available",
-        "capturedAt": "2026-12-30T23:11:10.699Z",
-        "zoom": 15.19,
+        "capturedAt": "2026-12-31T23:23:15.178Z",
+        "zoom": 15.29,
         "roads": [
           {
             "name": "Mallori",
@@ -392,8 +443,8 @@
       {
         "pointId": "browser-gcp-1798671795413",
         "status": "available",
-        "capturedAt": "2026-12-30T23:11:10.699Z",
-        "zoom": 15.19,
+        "capturedAt": "2026-12-31T23:22:39.462Z",
+        "zoom": 14.08,
         "roads": [
           {
             "name": "Glenn Lane",
@@ -439,8 +490,8 @@
       {
         "pointId": "browser-gcp-1798672151793",
         "status": "available",
-        "capturedAt": "2026-12-30T23:11:26.834Z",
-        "zoom": 16.23,
+        "capturedAt": "2026-12-31T23:23:19.631Z",
+        "zoom": 16.18,
         "roads": [
           {
             "name": "Onyx Drive",
@@ -497,21 +548,8 @@
       },
       {
         "pointId": "browser-gcp-1798672266766",
-        "status": "available",
-        "capturedAt": "2026-12-30T23:11:10.699Z",
-        "zoom": 15.19,
-        "roads": [
-          {
-            "name": "East Main Street",
-            "distanceMeters": 0,
-            "nearest": {
-              "longitude": -92.3709801,
-              "latitude": 35.228669
-            }
-          }
-        ],
-        "intersections": [],
-        "truncated": false
+        "status": "unavailable",
+        "reason": "not-captured"
       }
     ]
   }
