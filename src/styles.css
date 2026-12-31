@@ -2030,6 +2030,14 @@ td small {
   margin: 0 1rem 0 0;
 }
 
+/* Both maps share a viewport-relative stage; the historic canvas keeps its
+   aspect ratio and fits the height at 100% zoom, including after rotation. */
+.workspace-maps.is-side-by-side .historic-map-stage,
+.workspace-maps.is-side-by-side .modern-map-stage {
+  height: 60vh;
+  aspect-ratio: auto !important;
+}
+
 .workspace-review-actions {
   display: flex;
   flex-wrap: wrap;

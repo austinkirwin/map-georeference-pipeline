@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { demoProject } from "../data/demoProject";
 import type { RevisionFinding } from "./reviewRevision";
-import { findingHistoricPixel } from "./aiFindingLocation";
+import { findingHistoricPixel, findingViewportFraction } from "./aiFindingLocation";
 
 describe("AI finding locations", () => {
+  it("locates a selected historic pixel for each scan rotation and rejects cropped positions", () => {
+    const pixel = { x: 25, y: 40 };
+    expect(findingViewportFraction(pixel, 100, 200, 0)).toEqual({ x: 0.25, y: 0.2 });
+    expect(findingViewportFraction(pixel, 100, 200, 90)).toEqual({ x: 0.8, y: 0.25 });
+    expect(findingViewportFraction(pixel, 100, 200, 180)).toEqual({ x: 0.75, y: 0.8 });
+    expect(findingViewportFraction(pixel, 100, 200, 270)).toEqual({ x: 0.2, y: 0.75 });
+    expect(findingViewportFraction({ x: 25, y: 201 }, 100, 200, 0)).toBeUndefined();
+  });
   it("resolves point findings against the current, possibly moved historic point", () => {
     const original = demoProject.controlPoints[0];
     const finding: RevisionFinding = {

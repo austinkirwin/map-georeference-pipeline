@@ -13,6 +13,8 @@ import type {
   HistoricPixel
 } from "../domain/types";
 import { controlPointNumbers } from "../lib/controlPointNumbers";
+import { findingHistoricPixel, findingViewportFraction } from "../lib/aiFindingLocation";
+import type { RevisionFinding } from "../lib/reviewRevision";
 import { historicPixelAfterDrag, releaseHistoricMarkerCapture } from "../lib/historicPointDrag";
 import {
   inverseRotateMovement,
@@ -25,12 +27,27 @@ const minimumHistoricZoom = 1;
 const maximumHistoricZoom = 4;
 const historicZoomStep = 0.25;
 const pointPlacementDragThreshold = 8;
+// Keep in sync with the side-by-side stage height in styles.css. At 100% zoom,
+// the rotated scan fits inside that height without changing its proportions.
+const sideBySideStageHeightVh = 60;
+
+export function historicCanvasMaxWidthVh(
+  width: number,
+  height: number,
+  rotation: HistoricRotation,
+  zoom: number
+) {
+  const aspectRatio = rotation % 180 === 0 ? width / height : height / width;
+  return sideBySideStageHeightVh * aspectRatio * zoom;
+}
 
 export type HistoricMapInteractionMode = "place" | "navigate";
 
 interface HistoricMapPaneProps {
   map: HistoricMap;
   controlPoints: GroundControlPoint[];
+  findingFocus?: { finding: RevisionFinding; sequence: number };
+  findingFocusIsReviewer?: boolean;
   interactionMode: HistoricMapInteractionMode;
   nextPointRole: ControlPointRole;
   onInteractionModeChange: (mode: HistoricMapInteractionMode) => void;
@@ -86,6 +103,8 @@ interface MarkerDragState {
 export function HistoricMapPane({
   map,
   controlPoints,
+  findingFocus,
+  findingFocusIsReviewer = false,
   interactionMode,
   nextPointRole,
   onInteractionModeChange,
@@ -111,6 +130,9 @@ export function HistoricMapPane({
   >();
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const pointsRef = useRef(controlPoints);
+  pointsRef.current = controlPoints;
   const markerDragRef = useRef<MarkerDragState | undefined>(undefined);
   const [markerPreview, setMarkerPreview] = useState<{ id: string; pixel: HistoricPixel }>();
   const zoomRef = useRef(minimumHistoricZoom);
@@ -122,6 +144,26 @@ export function HistoricMapPane({
   const pointNumberById = controlPointNumbers(controlPoints);
   const zoomPercent = Math.round(zoom * 100);
   const displayHeight = map.reviewDisplayHeightPx ?? map.heightPx;
+  const findingPixel = findingFocus
+    ? findingHistoricPixel(findingFocus.finding, controlPoints)
+    : undefined;
+  const findingVisible =
+    findingPixel && findingViewportFraction(findingPixel, map.widthPx, displayHeight, rotation);
+
+  useEffect(() => {
+    if (!findingFocus) return;
+    const stage = stageRef.current;
+    const canvas = canvasRef.current;
+    const pixel = findingHistoricPixel(findingFocus.finding, pointsRef.current);
+    const fraction = pixel && findingViewportFraction(pixel, map.widthPx, displayHeight, rotation);
+    if (!stage || !canvas || !fraction) return;
+    const stageBounds = stage.getBoundingClientRect();
+    const bounds = canvas.getBoundingClientRect();
+    stage.scrollLeft +=
+      bounds.left - stageBounds.left + fraction.x * bounds.width - stage.clientWidth / 2;
+    stage.scrollTop +=
+      bounds.top - stageBounds.top + fraction.y * bounds.height - stage.clientHeight / 2;
+  }, [findingFocus, map.widthPx, displayHeight, rotation]);
 
   useEffect(() => {
     function cancelMarkerDrag() {
@@ -184,13 +226,16 @@ export function HistoricMapPane({
       return;
     }
     pendingViewportAnchorRef.current = undefined;
+    const canvas = stage.firstElementChild as HTMLElement | null;
+    const canvasWidth = canvas?.offsetWidth || stage.scrollWidth;
+    const canvasHeight = canvas?.offsetHeight || stage.scrollHeight;
     stage.scrollLeft = clamp(
-      anchor.x * stage.scrollWidth - anchor.viewportX,
+      (canvas?.offsetLeft ?? 0) + anchor.x * canvasWidth - anchor.viewportX,
       0,
       Math.max(0, stage.scrollWidth - stage.clientWidth)
     );
     stage.scrollTop = clamp(
-      anchor.y * stage.scrollHeight - anchor.viewportY,
+      (canvas?.offsetTop ?? 0) + anchor.y * canvasHeight - anchor.viewportY,
       0,
       Math.max(0, stage.scrollHeight - stage.clientHeight)
     );
@@ -721,6 +766,7 @@ export function HistoricMapPane({
           <div
             style={{
               width: zoom * 100 + "%",
+              maxWidth: historicCanvasMaxWidthVh(map.widthPx, displayHeight, rotation, zoom) + "vh",
               aspectRatio:
                 rotation % 180 === 0
                   ? map.widthPx + " / " + displayHeight
@@ -730,6 +776,7 @@ export function HistoricMapPane({
           >
             <div
               className="historic-map-canvas"
+              ref={canvasRef}
               style={{
                 position: "absolute",
                 minWidth: 0,
@@ -748,6 +795,25 @@ export function HistoricMapPane({
                 draggable={false}
                 onClick={handleImageClick}
               />
+              {findingVisible && findingPixel ? (
+                <span
+                  className={
+                    findingFocusIsReviewer
+                      ? "ai-finding-pin reviewer-finding-pin"
+                      : "ai-finding-pin"
+                  }
+                  aria-label={
+                    findingFocusIsReviewer ? "Selected reviewer pin" : "Selected AI finding"
+                  }
+                  style={{
+                    left: (findingPixel.x / map.widthPx) * 100 + "%",
+                    top: (findingPixel.y / displayHeight) * 100 + "%",
+                    transform: `translate(0.5rem, calc(-100% - 0.5rem)) rotate(${-rotation}deg)`
+                  }}
+                >
+                  {findingFocusIsReviewer ? "R" : "AI"}
+                </span>
+              ) : null}
               {controlPoints
                 .filter((controlPoint) => controlPoint.historicPixel.y <= displayHeight)
                 .map((controlPoint) => (
@@ -852,14 +918,25 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(Math.max(value, minimum), maximum);
 }
 
-function viewportAnchor(
+export function viewportAnchor(
   stage: HTMLDivElement,
   viewportX: number,
   viewportY: number
 ): ViewportAnchor {
+  const canvas = stage.firstElementChild as HTMLElement | null;
   return {
-    x: (stage.scrollLeft + viewportX) / Math.max(stage.scrollWidth, 1),
-    y: (stage.scrollTop + viewportY) / Math.max(stage.scrollHeight, 1),
+    x: clamp(
+      (stage.scrollLeft + viewportX - (canvas?.offsetLeft ?? 0)) /
+        Math.max(canvas?.offsetWidth || stage.scrollWidth, 1),
+      0,
+      1
+    ),
+    y: clamp(
+      (stage.scrollTop + viewportY - (canvas?.offsetTop ?? 0)) /
+        Math.max(canvas?.offsetHeight || stage.scrollHeight, 1),
+      0,
+      1
+    ),
     viewportX,
     viewportY
   };

@@ -346,7 +346,16 @@ export function ModernMapPane({
   }, [comparisonMode, selectedComparisonId]);
 
   useEffect(() => {
-    if (!comparisonMode || !findingFocus || !historicTransformRef.current) return;
+    if (!findingFocus) return;
+    if (!comparisonMode && findingFocus.finding.target.kind === "point") {
+      const pointId = findingFocus.finding.target.pointId;
+      const location = pointsRef.current.find((point) => point.id === pointId)?.modernLocation;
+      if (location && Number.isFinite(location.longitude) && Number.isFinite(location.latitude)) {
+        mapRef.current?.jumpTo({ center: [location.longitude, location.latitude] });
+        return;
+      }
+    }
+    if (!historicTransformRef.current) return;
     const pixel = findingHistoricPixel(findingFocus.finding, pointsRef.current);
     if (!pixel) return;
     const location = fromWebMercator(applyAffineTransform(historicTransformRef.current, pixel));

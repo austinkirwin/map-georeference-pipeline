@@ -1089,10 +1089,7 @@ export default function App() {
             controlPoints={visiblePoints}
             transformAvailable={Boolean(visibleAnalysis.transform)}
             selectedId={comparisonFindingFocus?.finding.id}
-            onSelect={(finding) => {
-              setWorkspaceView("overlay");
-              selectAiFinding(finding);
-            }}
+            onSelect={selectAiFinding}
             showReviewerFindings={false}
           />
         </details>
@@ -1122,10 +1119,7 @@ export default function App() {
             controlPoints={visiblePoints}
             transformAvailable={Boolean(visibleAnalysis.transform)}
             selectedId={comparisonFindingFocus?.finding.id}
-            onSelect={(finding) => {
-              setWorkspaceView("overlay");
-              selectAiFinding(finding);
-            }}
+            onSelect={selectAiFinding}
             showAiFindings={false}
           />
         </details>
@@ -1380,6 +1374,12 @@ export default function App() {
                   <HistoricMapPane
                     key={suggestionIdentity}
                     controlPoints={visiblePoints}
+                    findingFocus={
+                      workspaceView === "side-by-side" ? comparisonFindingFocus : undefined
+                    }
+                    findingFocusIsReviewer={reviewerFindings.some(
+                      (finding) => finding.id === comparisonFindingFocus?.finding.id
+                    )}
                     interactionMode={candidateVisible ? "navigate" : historicInteractionMode}
                     map={
                       candidateVisible && candidateImage

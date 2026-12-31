@@ -2,9 +2,70 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { demoProject } from "../data/demoProject";
-import { HistoricMapPane } from "./HistoricMapPane";
+import { HistoricMapPane, historicCanvasMaxWidthVh, viewportAnchor } from "./HistoricMapPane";
 
 describe("historic point marker controls", () => {
+  it("marks selected historic findings on the scan without inventing a location for map-wide findings", () => {
+    const props = {
+      map: demoProject.historicMap,
+      controlPoints: demoProject.controlPoints,
+      interactionMode: "navigate" as const,
+      nextPointRole: "fit" as const,
+      onInteractionModeChange: vi.fn(),
+      onPointRoleChange: vi.fn(),
+      onClearPoints: vi.fn(),
+      onPick: vi.fn()
+    };
+    const finding = {
+      id: "one",
+      text: "Review location",
+      target: { kind: "pixel" as const, historicPixel: { x: 100, y: 200 } }
+    };
+    const html = renderToStaticMarkup(
+      createElement(HistoricMapPane, {
+        ...props,
+        findingFocus: { finding, sequence: 1 }
+      })
+    );
+    expect(html).toContain('aria-label="Selected AI finding"');
+    const reviewer = renderToStaticMarkup(
+      createElement(HistoricMapPane, {
+        ...props,
+        findingFocus: { finding, sequence: 1 },
+        findingFocusIsReviewer: true
+      })
+    );
+    expect(reviewer).toContain('aria-label="Selected reviewer pin"');
+    const mapWide = renderToStaticMarkup(
+      createElement(HistoricMapPane, {
+        ...props,
+        findingFocus: { finding: { ...finding, target: { kind: "map" as const } }, sequence: 2 }
+      })
+    );
+    expect(mapWide).not.toContain('aria-label="Selected AI finding"');
+  });
+  it("fits the full historic scan to the viewport before and after rotation while allowing zoom", () => {
+    // A 1000 × 2000 scan at a 60vh stage height occupies at most 30vh in width.
+    expect(historicCanvasMaxWidthVh(1000, 2000, 0, 1)).toBe(30);
+    expect(historicCanvasMaxWidthVh(1000, 2000, 90, 1)).toBe(120);
+    expect(historicCanvasMaxWidthVh(1000, 2000, 90, 2)).toBe(240);
+    expect(historicCanvasMaxWidthVh(1000, 2000, 180, 1)).toBe(30);
+  });
+  it("anchors zoom to the fitted scan even when the stage has empty space", () => {
+    const stage = {
+      scrollLeft: 0,
+      scrollTop: 0,
+      scrollWidth: 800,
+      scrollHeight: 600,
+      firstElementChild: { offsetLeft: 0, offsetTop: 0, offsetWidth: 400, offsetHeight: 600 }
+    } as unknown as HTMLDivElement;
+    expect(viewportAnchor(stage, 200, 300)).toEqual({
+      x: 0.5,
+      y: 0.5,
+      viewportX: 200,
+      viewportY: 300
+    });
+  });
   it("offers pair removal for fit and excluded check markers when remove mode is selected", () => {
     const [fit, , , , , check] = demoProject.controlPoints;
     const markup = renderToStaticMarkup(
