@@ -104,6 +104,17 @@ describe("overlay suggestion sidebar", () => {
     expect(sideBySide).not.toContain('aria-label="Saved suggestions"');
   });
 
+  it("labels map-wide and legacy area suggestions in the sidebar", () => {
+    const html = renderToStaticMarkup(
+      createElement(ModernMapPane, {
+        ...props,
+        suggestionPins: [{ ...props.suggestionPins[0], scope: "map" }, props.suggestionPins[1]]
+      })
+    );
+    expect(html).toContain("Suggestion 1 · Entire map");
+    expect(html).toContain("Suggestion 2 · Small area");
+  });
+
   it("disables the saved list while another suggestion is being edited", () => {
     const html = renderToStaticMarkup(
       createElement(ModernMapPane, { ...props, editingSuggestion: props.suggestionPins[0] })

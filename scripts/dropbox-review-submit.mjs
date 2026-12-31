@@ -39,6 +39,7 @@ function validSuggestionPins(pins, map) {
       typeof pin.comment !== "string" ||
       !pin.comment.trim() ||
       pin.comment.length > 2000 ||
+      (pin.scope !== undefined && pin.scope !== "area" && pin.scope !== "map") ||
       (pin.linkedPinIds !== undefined &&
         (!Array.isArray(pin.linkedPinIds) ||
           pin.linkedPinIds.length >= 100 ||
@@ -70,6 +71,7 @@ function matchingPinCopies(first, second) {
         pin.historicPixel.x === other.historicPixel.x &&
         pin.historicPixel.y === other.historicPixel.y &&
         pin.comment === other.comment &&
+        (pin.scope ?? "area") === (other.scope ?? "area") &&
         JSON.stringify([...(pin.linkedPinIds ?? [])].sort()) ===
           JSON.stringify([...(other.linkedPinIds ?? [])].sort())
       );

@@ -64,7 +64,9 @@ export function buildIssueReviewRequest({
   const pinNumbers = new Map(exported.suggestionPins.map((pin, index) => [pin.id, index + 1]));
   const pinLines = exported.suggestionPins.map((pin, index) => {
     const linked = (pin.linkedPinIds ?? []).map((id) => `Pin ${pinNumbers.get(id)}`).join(", ");
-    return `- Pin ${index + 1}, historic image pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${linked ? `; linked to ${linked}` : ""}: ${escapeText(pin.comment).replaceAll("\n", " ")}`;
+    const scope =
+      pin.scope === "map" ? "entire map; anchor " : pin.scope === "area" ? "small area; " : "";
+    return `- Pin ${index + 1}, ${scope}historic image pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${linked ? `; linked to ${linked}` : ""}: ${escapeText(pin.comment).replaceAll("\n", " ")}`;
   });
   const section = [
     "",

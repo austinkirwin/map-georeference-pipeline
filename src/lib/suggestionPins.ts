@@ -3,6 +3,8 @@ export interface SuggestionPin {
   id: string;
   historicPixel: { x: number; y: number };
   comment: string;
+  /** Missing on older pins, which are interpreted as small-area suggestions. */
+  scope?: "area" | "map";
   /** Linked pin IDs are reciprocal and identify relationships within this map review. */
   linkedPinIds?: string[];
 }
@@ -27,7 +29,7 @@ export function validateSuggestionPins(
     throw new Error("Invalid suggestion pins or map dimensions.");
   }
   const ids = new Set<string>();
-  const pins = value.map((pin: unknown) => {
+  const pins = value.map((pin: unknown): SuggestionPin => {
     if (!pin || typeof pin !== "object" || Array.isArray(pin)) {
       throw new Error("Invalid suggestion pin.");
     }
@@ -52,6 +54,7 @@ export function validateSuggestionPins(
       typeof entry.comment !== "string" ||
       entry.comment.length > MAX_SUGGESTION_COMMENT_LENGTH ||
       !entry.comment.trim() ||
+      (entry.scope !== undefined && entry.scope !== "area" && entry.scope !== "map") ||
       (entry.linkedPinIds !== undefined &&
         (!Array.isArray(entry.linkedPinIds) ||
           entry.linkedPinIds.length >= MAX_SUGGESTION_PINS ||
@@ -68,6 +71,7 @@ export function validateSuggestionPins(
       id: entry.id,
       historicPixel: { x, y },
       comment: entry.comment.trim(),
+      ...(entry.scope === "area" || entry.scope === "map" ? { scope: entry.scope } : {}),
       ...(linkedPinIds?.length ? { linkedPinIds: [...linkedPinIds].sort() } : {})
     };
   });

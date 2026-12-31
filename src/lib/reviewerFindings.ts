@@ -1,10 +1,11 @@
 import type { RevisionFinding } from "./reviewRevision";
 import { validateSuggestionPins, type SuggestionPin } from "./suggestionPins";
 
-/** A reviewer comment from the verified source submission, shown at its original pixel. */
+/** A reviewer comment from the verified source submission. */
 export interface ReviewerFinding extends RevisionFinding {
   origin: "reviewer";
   reviewerPinNumber: number;
+  scope?: "area" | "map";
   linkedPinNumbers?: number[];
 }
 
@@ -28,6 +29,7 @@ function samePins(first: SuggestionPin[], second: SuggestionPin[]): boolean {
         pin.comment === other.comment &&
         pin.historicPixel.x === other.historicPixel.x &&
         pin.historicPixel.y === other.historicPixel.y &&
+        (pin.scope ?? "area") === (other.scope ?? "area") &&
         JSON.stringify(pin.linkedPinIds ?? []) === JSON.stringify(other.linkedPinIds ?? [])
       );
     })
@@ -64,13 +66,15 @@ export function separateReviewerFindings(
 
   const aiFindings = findings.filter((finding) => {
     const match = /^reviewer-pin-([1-9][0-9]*)$/.exec(finding.id);
-    if (!match || finding.target.kind !== "pixel") return true;
+    if (!match) return true;
     const number = Number(match[1]);
     const pin = Number.isSafeInteger(number) ? pins[number - 1] : undefined;
     return !(
       pin &&
-      finding.target.historicPixel.x === pin.historicPixel.x &&
-      finding.target.historicPixel.y === pin.historicPixel.y &&
+      ((finding.target.kind === "pixel" &&
+        finding.target.historicPixel.x === pin.historicPixel.x &&
+        finding.target.historicPixel.y === pin.historicPixel.y) ||
+        (pin.scope === "map" && finding.target.kind === "map")) &&
       finding.text === `Reviewer pin ${number}: ${pin.comment}`
     );
   });
@@ -86,8 +90,12 @@ export function separateReviewerFindings(
       id,
       origin: "reviewer",
       text: pin.comment,
-      target: { kind: "pixel", historicPixel: { ...pin.historicPixel } },
+      target:
+        pin.scope === "map"
+          ? { kind: "map" }
+          : { kind: "pixel", historicPixel: { ...pin.historicPixel } },
       reviewerPinNumber: index + 1,
+      ...(pin.scope ? { scope: pin.scope } : {}),
       ...(pin.linkedPinIds?.length
         ? { linkedPinNumbers: pin.linkedPinIds.map((id) => pinNumbers.get(id)!) }
         : {})

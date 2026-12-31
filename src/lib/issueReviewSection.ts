@@ -68,7 +68,9 @@ export function buildReviewIssueBody(
   const pinNumbers = new Map(submission.suggestionPins.map((pin, index) => [pin.id, index + 1]));
   const pins = submission.suggestionPins.map((pin, index) => {
     const linked = (pin.linkedPinIds ?? []).map((id) => `Pin ${pinNumbers.get(id)}`).join(", ");
-    return `- Pin ${index + 1}, pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${linked ? `; linked to ${linked}` : ""}: ${safeText(pin.comment)}`;
+    const scope =
+      pin.scope === "map" ? "entire map; anchor " : pin.scope === "area" ? "small area; " : "";
+    return `- Pin ${index + 1}, ${scope}pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${linked ? `; linked to ${linked}` : ""}: ${safeText(pin.comment)}`;
   });
   const reference = submission.referenceContext;
   const captured = reference?.points.filter((point) => point.status === "available") ?? [];

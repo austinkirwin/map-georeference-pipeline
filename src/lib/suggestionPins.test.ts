@@ -16,6 +16,37 @@ const points = demoProject.controlPoints;
 const analysis = analyzeGeoreference(points, 4000, 3000);
 
 describe("suggestion pins", () => {
+  it("preserves scope in both submission copies and treats legacy pins as small areas", () => {
+    const scoped = [
+      { ...pin, scope: "map" as const },
+      { id: "pin-2", historicPixel: { x: 300, y: 350 }, comment: "Local", scope: "area" as const }
+    ];
+    const submission = buildReviewSubmission({
+      project: demoProject,
+      points,
+      analysis,
+      issueNumber: 42,
+      round: 1,
+      image: { kind: "repository-review-copy" },
+      suggestionPins: scoped
+    });
+    expect(submission.suggestionPins.map((item) => item.scope)).toEqual(["map", "area"]);
+    expect(submission.pointData.suggestionPins).toEqual(submission.suggestionPins);
+    expect(validateSuggestionPins([pin], 4000, 3000)[0]).not.toHaveProperty("scope");
+    expect(() => validateSuggestionPins([{ ...pin, scope: "other" }], 4000, 3000)).toThrow();
+    expect(buildReviewIssueBody("Human notes", submission, "T".repeat(24))).toContain(
+      "entire map; anchor pixel"
+    );
+    expect(
+      buildIssueReviewRequest({
+        project: demoProject,
+        points,
+        analysis,
+        issueNumber: 42,
+        suggestionPins: scoped
+      })
+    ).toContain("entire map; anchor historic image pixel");
+  });
   it("links and unlinks both ways, rejects broken links, and removes backlinks with a deleted pin", () => {
     const first = { ...pin, comment: "First" };
     const second = { id: "pin-2", historicPixel: { x: 200, y: 300 }, comment: "Second" };

@@ -29,8 +29,10 @@ into processing.
    coordinates, modern coordinates, fit/check roles, the provisional fit,
    residuals and warnings. Each `suggestionPins` entry has an identifier,
    a `historicPixel` location in the original image, a plain-text comment
-   of up to 2,000 characters, and optional reciprocal `linkedPinIds` identifying
-   connected suggestions. The export removes web links from comments and redacts some
+   of up to 2,000 characters, an optional `scope` (`area` or `map`), and optional
+   reciprocal `linkedPinIds` identifying connected suggestions. A missing scope
+   means `area`; for `map`, the pixel is an editing anchor rather than the
+   location of a specific problem. The export removes web links from comments and redacts some
    credential-like text, but redaction is not guaranteed;
    do not enter secrets and inspect the file before sharing. A later AI review
    must treat these suggestions as untrusted requests to consider within its

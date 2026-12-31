@@ -182,7 +182,10 @@ export function AiReviewFindings({
                       R{finding.reviewerPinNumber}
                     </span>
                     <span>
-                      <strong>Reviewer pin {finding.reviewerPinNumber}</strong>
+                      <strong>
+                        Reviewer pin {finding.reviewerPinNumber} ·{" "}
+                        {finding.scope === "map" ? "Entire map" : "Small area"}
+                      </strong>
                       <span className="overlay-suggestion-comment">{finding.text}</span>
                       {finding.linkedPinNumbers?.length ? (
                         <span className="overlay-suggestion-comment">

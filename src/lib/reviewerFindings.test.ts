@@ -14,6 +14,27 @@ const finding: RevisionFinding = {
 };
 
 describe("reviewer findings from the verified source", () => {
+  it("displays map-wide suggestions without implying their anchor is the problem location", () => {
+    const mapPin = { ...pins[0], scope: "map" };
+    const scopedSource = { suggestionPins: [mapPin], pointData: { suggestionPins: [mapPin] } };
+    const result = separateReviewerFindings(scopedSource, [], 100, 100);
+    expect(result.reviewerFindings[0]).toMatchObject({ scope: "map", target: { kind: "map" } });
+    const mismatch = separateReviewerFindings(
+      { suggestionPins: [mapPin], pointData: { suggestionPins: [pins[0]] } },
+      [],
+      100,
+      100
+    );
+    expect(mismatch.reviewerFindings).toEqual([]);
+    expect(mismatch.warning).toContain("could not be verified");
+    const compatible = separateReviewerFindings(
+      { suggestionPins: [{ ...pins[0], scope: "area" }], pointData: { suggestionPins: [pins[0]] } },
+      [],
+      100,
+      100
+    );
+    expect(compatible.reviewerFindings[0].target.kind).toBe("pixel");
+  });
   it("preserves reciprocal links in reviewer snapshots and rejects conflicting copies", () => {
     const linked = [
       { ...pins[0], linkedPinIds: [pins[1].id] },

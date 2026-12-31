@@ -8,6 +8,7 @@ import {
   aiDraftSubmissionGuidance,
   confirmAiDraftSubmission,
   confirmReviewApproval,
+  issueReviewCompletionFeedback,
   issueReviewFeedback,
   PointDataDownload,
   reviewSnapshotGuidance
@@ -139,6 +140,50 @@ describe("explicit human approval", () => {
 });
 
 describe("review submission feedback", () => {
+  it("shows a completion popup only for a confirmed review, including any image or snapshot warning", () => {
+    const notify = vi.fn();
+    const submitted = { status: "submitted" as const, savedSubmissionSha: "a".repeat(40) };
+    const feedback = issueReviewCompletionFeedback(
+      submitted,
+      42,
+      false,
+      "changes-requested",
+      true,
+      notify
+    );
+    expect(feedback.kind).toBe("warning");
+    expect(notify).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining("Issue #42"));
+    expect(notify.mock.calls[0][0]).toContain("checksum was unavailable");
+    expect(notify.mock.calls[0][0]).toContain("earlier snapshot");
+    expect(notify.mock.calls[0][0]).toContain("not included");
+    notify.mockClear();
+    issueReviewCompletionFeedback(
+      { status: "body-unconfirmed" },
+      42,
+      true,
+      "changes-requested",
+      false,
+      notify
+    );
+    issueReviewCompletionFeedback(
+      { status: "saved-label-incomplete", savedSubmissionSha: "a".repeat(40) },
+      42,
+      true,
+      "changes-requested",
+      false,
+      notify
+    );
+    issueReviewCompletionFeedback(
+      { status: "rejected" },
+      42,
+      true,
+      "changes-requested",
+      false,
+      notify
+    );
+    expect(notify).not.toHaveBeenCalled();
+  });
   it("confirms only fully submitted reviews and identifies the Issue", () => {
     expect(
       issueReviewFeedback({ status: "submitted", savedSubmissionSha: "a".repeat(40) }, 42, true)

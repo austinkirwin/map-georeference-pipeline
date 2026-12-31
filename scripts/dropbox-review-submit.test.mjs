@@ -120,6 +120,22 @@ describe("Dropbox review submission", () => {
       }
     };
     expect(validateReviewSubmission(bytes(withPins))).toMatchObject({ mapId: "sample-map" });
+    const mapPin = { ...pin, scope: "map" };
+    const mapReview = {
+      ...withPins,
+      suggestionPins: [mapPin],
+      pointData: { ...withPins.pointData, suggestionPins: [mapPin] }
+    };
+    expect(() => validateReviewSubmission(bytes(mapReview))).not.toThrow();
+    expect(() =>
+      validateReviewSubmission(bytes({ ...mapReview, pointData: withPins.pointData }))
+    ).toThrow();
+    expect(() =>
+      validateReviewSubmission(bytes({ ...withPins, suggestionPins: [{ ...pin, scope: "other" }] }))
+    ).toThrow();
+    expect(() =>
+      validateReviewSubmission(bytes({ ...withPins, suggestionPins: [{ ...pin, scope: "area" }] }))
+    ).not.toThrow();
     for (const invalid of [
       { ...withPins, suggestionPins: [{ ...pin, historicPixel: { x: 101, y: 75 } }] },
       { ...withPins, suggestionPins: [{ ...pin, comment: " " }] },

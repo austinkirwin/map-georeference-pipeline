@@ -142,6 +142,29 @@ export function issueReviewFeedback(
   };
 }
 
+/** Notify only when GitHub confirms the file and Issue update. */
+export function issueReviewCompletionFeedback(
+  result: GitHubReviewResult,
+  issue: number,
+  checksum: boolean,
+  target: ReviewTarget,
+  earlierSnapshot: boolean,
+  notify: (message: string) => void
+) {
+  const feedback = issueReviewFeedback(result, issue, checksum, target);
+  if (result.status !== "submitted") return feedback;
+  const displayed = earlierSnapshot
+    ? {
+        kind: "warning" as const,
+        message:
+          feedback.message +
+          " This used an earlier snapshot. Changes to the displayed map or review made since submission are not included."
+      }
+    : feedback;
+  notify(displayed.message);
+  return displayed;
+}
+
 async function reviewImageSha(url: string): Promise<string | undefined> {
   try {
     if (!window.crypto?.subtle) throw new Error("SHA-256 unavailable");
@@ -679,36 +702,28 @@ export function PointDataDownload({
           issue: issueInput
         });
       }
-      const feedback = issueReviewFeedback(
+      const earlierSnapshot =
+        currentContextRef.current.controlPoints !== controlPoints ||
+        currentContextRef.current.suggestionPins !== suggestionPins ||
+        currentContextRef.current.requestAiControlPoints !== requestAiControlPoints ||
+        currentContextRef.current.imageSourceUrl !== imageSourceUrl ||
+        currentContextRef.current.usingAiDraftPreview !== usingAiDraftPreview ||
+        currentContextRef.current.aiDraftWarning !== aiDraftWarning ||
+        currentContextRef.current.aiDraftRevisionSha256 !== aiDraftRevisionSha256 ||
+        currentContextRef.current.disabled ||
+        currentContextRef.current.hasPendingPoint ||
+        currentContextRef.current.isMovePending ||
+        currentContextRef.current.hasPendingSuggestion;
+      const feedback = issueReviewCompletionFeedback(
         result,
         Number(issueInput),
         Boolean(sha256),
-        targetStatus
+        targetStatus,
+        earlierSnapshot,
+        (message) => window.alert(message)
       );
-      if (
-        result.status === "submitted" &&
-        (currentContextRef.current.controlPoints !== controlPoints ||
-          currentContextRef.current.suggestionPins !== suggestionPins ||
-          currentContextRef.current.requestAiControlPoints !== requestAiControlPoints ||
-          currentContextRef.current.imageSourceUrl !== imageSourceUrl ||
-          currentContextRef.current.usingAiDraftPreview !== usingAiDraftPreview ||
-          currentContextRef.current.aiDraftWarning !== aiDraftWarning ||
-          currentContextRef.current.aiDraftRevisionSha256 !== aiDraftRevisionSha256 ||
-          currentContextRef.current.disabled ||
-          currentContextRef.current.hasPendingPoint ||
-          currentContextRef.current.isMovePending ||
-          currentContextRef.current.hasPendingSuggestion)
-      ) {
-        setPostKind("warning");
-        setPostMessage(
-          targetStatus === "approved"
-            ? `Issue #${issueInput} was marked approved using an earlier snapshot. Changes to the displayed map or review made since approval are not included.`
-            : `Review submitted to Issue #${issueInput} using an earlier snapshot. Changes to the displayed map or review made since submission are not included. Share the authorized map image separately.`
-        );
-      } else {
-        setPostKind(feedback.kind);
-        setPostMessage(feedback.message);
-      }
+      setPostKind(feedback.kind);
+      setPostMessage(feedback.message);
     } catch (error) {
       if (
         currentContextRef.current.mapId !== project.id ||

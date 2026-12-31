@@ -365,8 +365,10 @@ cannot be imported back into the picker.
 
 **Prepare a review round** can also download a versioned draft submission containing
 the point data, Issue number, review round, and an image checksum when
-available. Location-specific suggestion pins identify parts of the historic
-scan for a future AI-assisted review. Their comments and native image-pixel
+available. Suggestion pins can be marked **Small area** or **Entire map**.
+For an entire-map suggestion, the pin is an editing anchor rather than the
+location of a specific problem. Older pins without a scope are treated as small
+area suggestions. Their comments, scope and native image-pixel
 locations are included in the draft, with links and some credential-like text
 redacted; inspect it and do not enter secrets. A separate local command can
 upload the JSON to a Dropbox review

@@ -264,7 +264,8 @@ export function ModernMapPane({
     state.onEditingSuggestionChange?.({
       id: crypto.randomUUID(),
       historicPixel: result.pixel,
-      comment: ""
+      comment: "",
+      scope: "area"
     });
   }
 
@@ -868,7 +869,7 @@ export function ModernMapPane({
     ? Math.max(0, Math.min(editorPoint.x + 14, stageWidth - editorWidth - 4))
     : 0;
   const editorTop = editorPoint
-    ? Math.max(0, Math.min(editorPoint.y + 14, stageHeight - Math.min(stageHeight, 220)))
+    ? Math.max(0, Math.min(editorPoint.y + 14, stageHeight - Math.min(stageHeight, 300)))
     : 0;
 
   const suggestionList = (
@@ -903,7 +904,9 @@ export function ModernMapPane({
                     {index + 1}
                   </span>
                   <span>
-                    <strong>Suggestion {index + 1}</strong>
+                    <strong>
+                      Suggestion {index + 1} · {pin.scope === "map" ? "Entire map" : "Small area"}
+                    </strong>
                     <span className="overlay-suggestion-comment">{pin.comment}</span>
                   </span>
                 </button>
@@ -1369,7 +1372,26 @@ export function ModernMapPane({
                 maxHeight: Math.max(80, stageHeight - editorTop - 4)
               }}
             >
-              <label htmlFor="overlay-suggestion-comment">Suggestion at this location</label>
+              <label htmlFor="overlay-suggestion-scope">Scope</label>
+              <select
+                id="overlay-suggestion-scope"
+                value={editingSuggestion.scope ?? "area"}
+                onChange={(event) =>
+                  onEditingSuggestionChange?.({
+                    ...editingSuggestion,
+                    scope: event.currentTarget.value === "map" ? "map" : "area"
+                  })
+                }
+              >
+                <option value="area">Small area</option>
+                <option value="map">Entire map</option>
+              </select>
+              {editingSuggestion.scope === "map" ? (
+                <p className="panel-note">
+                  The pin is an editing anchor; this suggestion concerns the entire map.
+                </p>
+              ) : null}
+              <label htmlFor="overlay-suggestion-comment">Suggestion</label>
               <textarea
                 id="overlay-suggestion-comment"
                 maxLength={2000}
