@@ -1,0 +1,526 @@
+{
+  "format": "map-georeference-review-submission",
+  "version": "1.0",
+  "status": "draft",
+  "mapId": "fairbanks-ak-100216-1949-page16",
+  "issueNumber": 21,
+  "round": 1,
+  "createdAt": "2027-01-01T01:38:16.925Z",
+  "suggestionPins": [],
+  "image": {
+    "kind": "repository-review-copy",
+    "sha256": "03c2a388e72848a0e0bc98d3b09acd3ca2ca4f2145dc5069565f1e7380bd8f8f",
+    "note": "Image is not included; share an authorized copy separately. The digest, when provided, describes bytes fetched when this draft was prepared, which may differ from a previously displayed image."
+  },
+  "pointData": {
+    "format": "map-georeference-point-data",
+    "version": "1.0",
+    "exportedAt": "2027-01-01T01:38:16.925Z",
+    "status": "draft",
+    "note": "Share the original review image separately. This file contains no map image and does not imply approval.",
+    "map": {
+      "id": "fairbanks-ak-100216-1949-page16",
+      "title": "Town of Fairbanks zoning map — February 28, 1949",
+      "historicMapId": "fairbanks-ak-100216-1949-page16",
+      "placeName": "Fairbanks, Alaska",
+      "mapDate": "1949-02-28",
+      "sheet": "1 of 1",
+      "widthPx": 2400,
+      "heightPx": 1855,
+      "source": {
+        "id": "source-fairbanks-ak-100216-1949-page16",
+        "title": "Town of Fairbanks zoning map — February 28, 1949",
+        "repository": "User-supplied local copy",
+        "locator": "Contributor-supplied PDF 100216_1949_page16.pdf; map dated February 28, 1949.",
+        "accessedAt": "2026-12-29"
+      },
+      "targetCrs": "EPSG:3857"
+    },
+    "pointCoordinates": {
+      "historic": "Image pixels from top-left origin; x increases right, y increases down.",
+      "modern": "Longitude and latitude in the CRS stated for each point."
+    },
+    "suggestionPins": [],
+    "controlPoints": [
+      {
+        "id": "browser-gcp-1798765226446",
+        "label": "Candidate landmark 1",
+        "kind": "other",
+        "historicPixel": {
+          "x": 1325,
+          "y": 737
+        },
+        "modernLocation": {
+          "longitude": -147.7258203585343,
+          "latitude": 64.84418213272778,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798767399540",
+        "label": "Candidate landmark 2",
+        "kind": "other",
+        "historicPixel": {
+          "x": 1738,
+          "y": 653
+        },
+        "modernLocation": {
+          "longitude": -147.71786058181516,
+          "latitude": 64.84478915697764,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798767419795",
+        "label": "Candidate landmark 3",
+        "kind": "other",
+        "historicPixel": {
+          "x": 623,
+          "y": 397
+        },
+        "modernLocation": {
+          "longitude": -147.7389581595025,
+          "latitude": 64.84692737284522,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798767440475",
+        "label": "Candidate landmark 4",
+        "kind": "other",
+        "historicPixel": {
+          "x": 796,
+          "y": 1226
+        },
+        "modernLocation": {
+          "longitude": -147.73417294374826,
+          "latitude": 64.84125566248139,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798767479681",
+        "label": "Candidate landmark 5",
+        "kind": "other",
+        "historicPixel": {
+          "x": 1964,
+          "y": 1490
+        },
+        "modernLocation": {
+          "longitude": -147.71370891256265,
+          "latitude": 64.83821248739642,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      }
+    ],
+    "provisionalAnalysis": {
+      "transform": {
+        "method": "affine",
+        "targetCrs": "EPSG:3857",
+        "parameterOrder": "x'=a*x+b*y+c; y'=d*x+e*y+f",
+        "parameters": [
+          1.9945507942293261,
+          0.1260178533684666,
+          -16447479.56200475,
+          -0.1690027941021981,
+          -1.880702654992092,
+          9569068.901816973
+        ]
+      },
+      "residualUnits": "EPSG:3857 projected metres; not ground-distance measurements",
+      "residualMetersByPointId": {
+        "browser-gcp-1798765226446": 22.282370904552252,
+        "browser-gcp-1798767399540": 80.13935121651947,
+        "browser-gcp-1798767419795": 63.55830694643016,
+        "browser-gcp-1798767440475": 68.89933793176124,
+        "browser-gcp-1798767479681": 64.4950378551207
+      },
+      "fitRmseMeters": 63.03206600421378,
+      "checkRmseMeters": null,
+      "coverageRatio": 0.3292257412398922,
+      "coverage": "adequate",
+      "warnings": [
+        "Add at least one independent check point; it must not be used to fit the transform."
+      ]
+    },
+    "redactionNotice": "Source URLs, runtime image URLs, and URLs or credential-like assignments in free text are excluded or redacted."
+  },
+  "referenceContext": {
+    "version": "1.0",
+    "source": "OpenFreeMap / OpenMapTiles / OpenStreetMap contributors",
+    "sourceUrl": "https://openfreemap.org/",
+    "coverage": "loaded-viewport-only",
+    "attribution": "© OpenStreetMap contributors; OpenMapTiles; OpenFreeMap",
+    "attributionUrl": "https://www.openstreetmap.org/copyright",
+    "license": "OpenStreetMap data: ODbL-1.0",
+    "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "crs": "EPSG:4326",
+    "radiusMeters": 100,
+    "note": "Partial, unverified candidates from loaded map tiles only; roads or crossings may be missing, split, duplicated or grade-separated. Not evidence of a historical match.",
+    "points": [
+      {
+        "pointId": "browser-gcp-1798765226446",
+        "status": "available",
+        "capturedAt": "2027-01-01T01:38:08.998Z",
+        "zoom": 14.04,
+        "roads": [
+          {
+            "name": "1st Avenue",
+            "distanceMeters": 0,
+            "nearest": {
+              "longitude": -147.7258205,
+              "latitude": 64.844182
+            }
+          },
+          {
+            "name": "Wickersham Street",
+            "distanceMeters": 0.3,
+            "nearest": {
+              "longitude": -147.7258266,
+              "latitude": 64.844183
+            }
+          },
+          {
+            "name": "2nd Avenue",
+            "distanceMeters": 61.7,
+            "nearest": {
+              "longitude": -147.7265258,
+              "latitude": 64.8437151
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "1st Avenue",
+              "Wickersham Street"
+            ],
+            "distanceMeters": 0.3,
+            "location": {
+              "longitude": -147.7258265,
+              "latitude": 64.8441832
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "2nd Avenue",
+              "Wickersham Street"
+            ],
+            "distanceMeters": 63.5,
+            "location": {
+              "longitude": -147.726261,
+              "latitude": 64.8436428
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "1st Avenue",
+              "Cowles Street"
+            ],
+            "distanceMeters": 98.3,
+            "location": {
+              "longitude": -147.7275163,
+              "latitude": 64.844694
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": true
+      },
+      {
+        "pointId": "browser-gcp-1798767399540",
+        "status": "available",
+        "capturedAt": "2027-01-01T01:38:08.998Z",
+        "zoom": 14.04,
+        "roads": [
+          {
+            "name": "Lacey Street",
+            "distanceMeters": 1.1,
+            "nearest": {
+              "longitude": -147.71788,
+              "latitude": 64.8447954
+            }
+          },
+          {
+            "name": "Wendell Avenue",
+            "distanceMeters": 8.5,
+            "nearest": {
+              "longitude": -147.717737,
+              "latitude": 64.8448445
+            }
+          },
+          {
+            "name": "Golden Heart Plaza",
+            "distanceMeters": 52.6,
+            "nearest": {
+              "longitude": -147.7189571,
+              "latitude": 64.84471
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "Lacey Street",
+              "Wendell Avenue"
+            ],
+            "distanceMeters": 8.5,
+            "location": {
+              "longitude": -147.717737,
+              "latitude": 64.8448445
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "1st Avenue",
+              "Lacey Street"
+            ],
+            "distanceMeters": 71.1,
+            "location": {
+              "longitude": -147.7176904,
+              "latitude": 64.8441538
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "Noble Street",
+              "Wendell Avenue"
+            ],
+            "distanceMeters": 85.1,
+            "location": {
+              "longitude": -147.7160847,
+              "latitude": 64.8449175
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": true
+      },
+      {
+        "pointId": "browser-gcp-1798767419795",
+        "status": "available",
+        "capturedAt": "2027-01-01T01:38:08.998Z",
+        "zoom": 14.04,
+        "roads": [
+          {
+            "name": "Badger Street",
+            "distanceMeters": 0.1,
+            "nearest": {
+              "longitude": -147.7389566,
+              "latitude": 64.8469275
+            }
+          },
+          {
+            "name": "1st Avenue",
+            "distanceMeters": 0.4,
+            "nearest": {
+              "longitude": -147.7389599,
+              "latitude": 64.8469307
+            }
+          },
+          {
+            "name": "2nd Avenue",
+            "distanceMeters": 66.4,
+            "nearest": {
+              "longitude": -147.7386928,
+              "latitude": 64.846341
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "1st Avenue",
+              "Badger Street"
+            ],
+            "distanceMeters": 0.4,
+            "location": {
+              "longitude": -147.7389578,
+              "latitude": 64.8469309
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "2nd Avenue",
+              "Badger Street"
+            ],
+            "distanceMeters": 66.8,
+            "location": {
+              "longitude": -147.7388406,
+              "latitude": 64.8463289
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": false
+      },
+      {
+        "pointId": "browser-gcp-1798767440475",
+        "status": "available",
+        "capturedAt": "2027-01-01T01:38:08.998Z",
+        "zoom": 14.04,
+        "roads": [
+          {
+            "name": "Cowles Street",
+            "distanceMeters": 0.1,
+            "nearest": {
+              "longitude": -147.734172,
+              "latitude": 64.8412554
+            }
+          },
+          {
+            "name": "9th Avenue",
+            "distanceMeters": 0.3,
+            "nearest": {
+              "longitude": -147.7341682,
+              "latitude": 64.8412574
+            }
+          },
+          {
+            "name": "8th Avenue",
+            "distanceMeters": 63.8,
+            "nearest": {
+              "longitude": -147.73321,
+              "latitude": 64.841658
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "9th Avenue",
+              "Cowles Street"
+            ],
+            "distanceMeters": 0.3,
+            "location": {
+              "longitude": -147.7341682,
+              "latitude": 64.8412574
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "8th Avenue",
+              "Cowles Street"
+            ],
+            "distanceMeters": 64.1,
+            "location": {
+              "longitude": -147.7332949,
+              "latitude": 64.8416947
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "Cowles Street",
+              "Smythe Street"
+            ],
+            "distanceMeters": 76.6,
+            "location": {
+              "longitude": -147.735182,
+              "latitude": 64.8407169
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": true
+      },
+      {
+        "pointId": "browser-gcp-1798767479681",
+        "status": "available",
+        "capturedAt": "2027-01-01T01:38:08.998Z",
+        "zoom": 14.04,
+        "roads": [
+          {
+            "name": "12th Avenue",
+            "distanceMeters": 0,
+            "nearest": {
+              "longitude": -147.7137088,
+              "latitude": 64.8382122
+            }
+          },
+          {
+            "name": "Noble Street",
+            "distanceMeters": 0,
+            "nearest": {
+              "longitude": -147.7137091,
+              "latitude": 64.8382125
+            }
+          },
+          {
+            "name": "Lacey Street",
+            "distanceMeters": 56.4,
+            "nearest": {
+              "longitude": -147.7148846,
+              "latitude": 64.8381262
+            }
+          }
+        ],
+        "intersections": [
+          {
+            "roads": [
+              "12th Avenue",
+              "Noble Street"
+            ],
+            "distanceMeters": 0,
+            "location": {
+              "longitude": -147.713709,
+              "latitude": 64.8382122
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "12th Avenue",
+              "Lacey Street"
+            ],
+            "distanceMeters": 56.5,
+            "location": {
+              "longitude": -147.7148938,
+              "latitude": 64.8381488
+            },
+            "gradeUnverified": true
+          },
+          {
+            "roads": [
+              "11th Avenue",
+              "Noble Street"
+            ],
+            "distanceMeters": 65.9,
+            "location": {
+              "longitude": -147.713939,
+              "latitude": 64.8387966
+            },
+            "gradeUnverified": true
+          }
+        ],
+        "truncated": true
+      }
+    ]
+  }
+}
