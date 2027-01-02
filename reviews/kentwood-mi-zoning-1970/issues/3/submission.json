@@ -5,7 +5,7 @@
   "mapId": "kentwood-mi-zoning-1970",
   "issueNumber": 3,
   "round": 1,
-  "createdAt": "2026-12-30T05:26:31.196Z",
+  "createdAt": "2027-01-02T20:21:27.734Z",
   "suggestionPins": [
     {
       "id": "833c36a7-64a1-471e-9bb6-da85a3c2f6b8",
@@ -38,6 +38,24 @@
         "y": 405.9452513900447
       },
       "comment": "This is where the historic overlay is relative to the modern equivalent (refer to pin 1)"
+    },
+    {
+      "id": "45171e4c-3228-4678-8a55-a3931334bfad",
+      "historicPixel": {
+        "x": 504.9785228552925,
+        "y": 3624.101329766054
+      },
+      "comment": "Needs local warp",
+      "scope": "area"
+    },
+    {
+      "id": "7a3fbee8-49d0-47f8-8b2a-9d9e7a00803d",
+      "historicPixel": {
+        "x": 531.125577622586,
+        "y": 2441.890966847664
+      },
+      "comment": "Also needs local warp",
+      "scope": "area"
     }
   ],
   "image": {
@@ -48,7 +66,7 @@
   "pointData": {
     "format": "map-georeference-point-data",
     "version": "1.0",
-    "exportedAt": "2026-12-30T05:26:31.196Z",
+    "exportedAt": "2027-01-02T20:21:27.734Z",
     "status": "draft",
     "note": "Share the original review image separately. This file contains no map image and does not imply approval.",
     "map": {
@@ -105,6 +123,24 @@
           "y": 405.9452513900447
         },
         "comment": "This is where the historic overlay is relative to the modern equivalent (refer to pin 1)"
+      },
+      {
+        "id": "45171e4c-3228-4678-8a55-a3931334bfad",
+        "historicPixel": {
+          "x": 504.9785228552925,
+          "y": 3624.101329766054
+        },
+        "comment": "Needs local warp",
+        "scope": "area"
+      },
+      {
+        "id": "7a3fbee8-49d0-47f8-8b2a-9d9e7a00803d",
+        "historicPixel": {
+          "x": 531.125577622586,
+          "y": 2441.890966847664
+        },
+        "comment": "Also needs local warp",
+        "scope": "area"
       }
     ],
     "controlPoints": [
@@ -311,8 +347,8 @@
         "label": "Candidate landmark 12",
         "kind": "other",
         "historicPixel": {
-          "x": 3732.7969218103553,
-          "y": 379.26496481219306
+          "x": 3779.689161484937,
+          "y": 405.1068227173565
         },
         "modernLocation": {
           "longitude": -85.55556879572504,
@@ -449,6 +485,24 @@
         "confidence": "medium",
         "enabled": true,
         "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
+      },
+      {
+        "id": "browser-gcp-1798845160394",
+        "label": "Candidate landmark 20",
+        "kind": "other",
+        "historicPixel": {
+          "x": 520,
+          "y": 3639
+        },
+        "modernLocation": {
+          "longitude": -85.66372304829133,
+          "latitude": 42.85492633281629,
+          "crs": "EPSG:4326"
+        },
+        "role": "fit",
+        "confidence": "medium",
+        "enabled": true,
+        "reviewerNote": "Added in the browser demo; add a cited landmark source before approval."
       }
     ],
     "provisionalAnalysis": {
@@ -457,38 +511,39 @@
         "targetCrs": "EPSG:3857",
         "parameterOrder": "x'=a*x+b*y+c; y'=d*x+e*y+f",
         "parameters": [
-          3.7603977140190636,
-          0.06453463726916198,
-          -9538142.154144935,
-          0.011707299989893727,
-          -3.7035471499152663,
-          5303370.0480076885
+          3.759440839299259,
+          0.07231854663268678,
+          -9538173.868680095,
+          0.013932190997365979,
+          -3.7087825617400085,
+          5303383.578619863
         ]
       },
       "residualUnits": "EPSG:3857 projected metres; not ground-distance measurements",
       "residualMetersByPointId": {
-        "browser-gcp-1795983515923": 9.633468769546116,
-        "browser-gcp-1795983569264": 37.17735482344646,
-        "browser-gcp-1795983803725": 79.67969746821872,
-        "browser-gcp-1795985082832": 34.98980397427199,
-        "browser-gcp-1795985125365": 43.98009035249942,
-        "browser-gcp-1795985157877": 72.41863101324002,
-        "browser-gcp-1795985190669": 89.81967307091338,
-        "browser-gcp-1796156296124": 24.70684655547191,
-        "browser-gcp-1796156405480": 56.98917688518946,
-        "browser-gcp-1796156441500": 48.0609534509759,
-        "browser-gcp-1796158124345": 56.20023404113945,
-        "browser-gcp-1798042455630": 93.74801881981224,
-        "browser-gcp-1798042533155": 14.704924366789552,
-        "browser-gcp-1798043791109": 92.07470153711107,
-        "browser-gcp-1798044441670": 60.82745063834623,
-        "browser-gcp-1798358448233": 35.306757793323925,
-        "browser-gcp-1798419660733": 63.36772593316916,
-        "browser-gcp-1798420865237": 29.81199111542609,
-        "browser-gcp-1798420880861": 69.08090758754759
+        "browser-gcp-1795983515923": 34.83712935046838,
+        "browser-gcp-1795983569264": 46.54331884642233,
+        "browser-gcp-1795983803725": 74.59175376610561,
+        "browser-gcp-1795985082832": 40.58670858589047,
+        "browser-gcp-1795985125365": 61.80608414889658,
+        "browser-gcp-1795985157877": 86.14740343522999,
+        "browser-gcp-1795985190669": 63.209385534512556,
+        "browser-gcp-1796156296124": 56.83981511864511,
+        "browser-gcp-1796156405480": 51.76380472940287,
+        "browser-gcp-1796156441500": 49.66813326662544,
+        "browser-gcp-1796158124345": 34.19911350366062,
+        "browser-gcp-1798042455630": 71.49294573029657,
+        "browser-gcp-1798042533155": 6.521129483955487,
+        "browser-gcp-1798043791109": 87.25331832822516,
+        "browser-gcp-1798044441670": 28.60044561750231,
+        "browser-gcp-1798358448233": 51.03058467559355,
+        "browser-gcp-1798419660733": 40.71925088560491,
+        "browser-gcp-1798420865237": 40.55573326318138,
+        "browser-gcp-1798420880861": 79.94884627647787,
+        "browser-gcp-1798845160394": 88.90002551029673
       },
-      "fitRmseMeters": 62.24023844764913,
-      "checkRmseMeters": 43.64288229752572,
+      "fitRmseMeters": 62.079848137113686,
+      "checkRmseMeters": 43.29844106372228,
       "coverageRatio": 0.7756283464967267,
       "coverage": "good",
       "warnings": []
@@ -600,6 +655,11 @@
       },
       {
         "pointId": "browser-gcp-1798420880861",
+        "status": "unavailable",
+        "reason": "not-captured"
+      },
+      {
+        "pointId": "browser-gcp-1798845160394",
         "status": "unavailable",
         "reason": "not-captured"
       }
