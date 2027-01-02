@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { demoProject } from "../data/demoProject";
-import { ModernMapPane, suggestionLinkGeoJson } from "./ModernMapPane";
+import { ModernMapPane, projectHistoricPixel, suggestionLinkGeoJson } from "./ModernMapPane";
+import { validatePiecewiseWarp } from "../lib/piecewiseWarp";
 
 const props = {
   controlPoints: demoProject.controlPoints,
@@ -22,6 +23,43 @@ const props = {
 };
 
 describe("overlay suggestion sidebar", () => {
+  it("places finding and suggestion coordinates using the displayed warp", () => {
+    const warp = validatePiecewiseWarp(
+      {
+        method: "piecewise-affine",
+        crs: "EPSG:3857",
+        widthPx: 100,
+        heightPx: 100,
+        vertices: [
+          { historicPixel: { x: 0, y: 0 }, projected: { x: 0, y: 0 } },
+          { historicPixel: { x: 100, y: 0 }, projected: { x: 1000, y: 0 } },
+          { historicPixel: { x: 100, y: 100 }, projected: { x: 1000, y: -1000 } },
+          { historicPixel: { x: 0, y: 100 }, projected: { x: 0, y: -1000 } },
+          { historicPixel: { x: 50, y: 50 }, projected: { x: 550, y: -500 } }
+        ],
+        triangles: [
+          [0, 1, 4],
+          [1, 2, 4],
+          [2, 3, 4],
+          [3, 0, 4]
+        ],
+        fitPointIds: ["one", "two", "three"]
+      },
+      100,
+      100
+    );
+    const affine = {
+      parameters: [10, 0, 0, 0, -10, 0] as [number, number, number, number, number, number]
+    };
+    expect(projectHistoricPixel({ x: 25, y: 25 }, affine, warp)).toEqual({ x: 275, y: -250 });
+    const pins = [
+      { ...props.suggestionPins[0], historicPixel: { x: 25, y: 25 }, linkedPinIds: ["two"] },
+      { ...props.suggestionPins[1], historicPixel: { x: 50, y: 50 }, linkedPinIds: ["one"] }
+    ];
+    expect(suggestionLinkGeoJson(pins, affine, warp).features[0].geometry.coordinates).not.toEqual(
+      suggestionLinkGeoJson(pins, affine).features[0].geometry.coordinates
+    );
+  });
   it("keeps map toolbar controls available in both overlay and side-by-side modes", () => {
     const mapOverlayToolbar = createElement(
       "span",
@@ -113,6 +151,16 @@ describe("overlay suggestion sidebar", () => {
     );
     expect(html).toContain("Suggestion 1 · Entire map");
     expect(html).toContain("Suggestion 2 · Small area");
+  });
+
+  it("identifies a local warp assessment request in the suggestion list", () => {
+    const html = renderToStaticMarkup(
+      createElement(ModernMapPane, {
+        ...props,
+        suggestionPins: [{ ...props.suggestionPins[0], requestLocalWarp: true }]
+      })
+    );
+    expect(html).toContain("Local warp assessment requested");
   });
 
   it("disables the saved list while another suggestion is being edited", () => {

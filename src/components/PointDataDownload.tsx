@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { GeoreferenceProject, GroundControlPoint } from "../domain/types";
 import type { GeoreferenceAnalysis } from "../lib/georeference";
+import type { PiecewiseWarp } from "../lib/piecewiseWarp";
 import { buildPointDataExport, SUGGESTION_REDACTION_LENGTH_ERROR } from "../lib/pointDataExport";
 import { buildIssueReviewRequest } from "../lib/issueReviewRequest";
 import {
@@ -21,6 +22,8 @@ import type { RoadCandidateCapture } from "../lib/roadCandidateCapture";
 import { readReviewSubmissionFile } from "../lib/githubReviewStorage";
 
 type FeedbackKind = "neutral" | "success" | "warning" | "error";
+const WARP_IMAGE_MISMATCH =
+  "The draft transformation does not match the current review image. Reload the review before submitting.";
 type ReviewTarget = "changes-requested" | "approved";
 
 /** Confirm a visible AI proposal without applying or approving its points. */
@@ -211,10 +214,14 @@ interface PointDataDownloadProps {
   project: GeoreferenceProject;
   controlPoints: GroundControlPoint[];
   analysis: GeoreferenceAnalysis;
+  draftTransformation?: PiecewiseWarp;
+  draftTransformationImageSha256?: string;
   hasPendingPoint?: boolean;
   hasPendingSuggestion?: boolean;
   isMovePending?: boolean;
   disabled?: boolean;
+  /** Block GitHub writes while the saved transformation is unverified. */
+  remoteSubmitBlocked?: boolean;
   issueNumber?: number;
   localReviewActive?: boolean;
   usingAiDraftPreview?: boolean;
@@ -231,10 +238,13 @@ export function PointDataDownload({
   project,
   controlPoints,
   analysis,
+  draftTransformation,
+  draftTransformationImageSha256,
   hasPendingPoint = false,
   hasPendingSuggestion = false,
   isMovePending = false,
   disabled = false,
+  remoteSubmitBlocked = false,
   issueNumber,
   localReviewActive = false,
   usingAiDraftPreview = false,
@@ -282,6 +292,8 @@ export function PointDataDownload({
     mapId: project.id,
     issueNumber,
     controlPoints,
+    draftTransformation,
+    draftTransformationImageSha256,
     suggestionPins,
     requestAiControlPoints,
     imageSourceUrl,
@@ -289,6 +301,7 @@ export function PointDataDownload({
     aiDraftWarning,
     aiDraftRevisionSha256,
     disabled,
+    remoteSubmitBlocked,
     hasPendingPoint,
     isMovePending,
     hasPendingSuggestion
@@ -297,6 +310,8 @@ export function PointDataDownload({
     mapId: project.id,
     issueNumber,
     controlPoints,
+    draftTransformation,
+    draftTransformationImageSha256,
     suggestionPins,
     requestAiControlPoints,
     imageSourceUrl,
@@ -304,6 +319,7 @@ export function PointDataDownload({
     aiDraftWarning,
     aiDraftRevisionSha256,
     disabled,
+    remoteSubmitBlocked,
     hasPendingPoint,
     isMovePending,
     hasPendingSuggestion
@@ -385,7 +401,8 @@ export function PointDataDownload({
         controlPoints,
         analysis,
         undefined,
-        suggestionPins
+        suggestionPins,
+        draftTransformation
       );
       if (aiDraftGuidance) data.note += " " + aiDraftGuidance;
       objectUrl = URL.createObjectURL(
@@ -439,10 +456,13 @@ export function PointDataDownload({
       // The digest identifies the bytes fetched at preparation time; it is
       // not a claim about an original archival scan or a mutable remote URL.
       const sha256 = await reviewImageSha(imageSourceUrl);
+      if (draftTransformation && (!sha256 || sha256 !== draftTransformationImageSha256))
+        throw new Error(WARP_IMAGE_MISMATCH);
       const data = buildReviewSubmission({
         project,
         points: controlPoints,
         analysis,
+        draftTransformation,
         issueNumber: issueInput ? Number(issueInput) : undefined,
         round: Number(round),
         requestAiControlPoints,
@@ -472,7 +492,11 @@ export function PointDataDownload({
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       setSubmissionMessage(
         error instanceof Error &&
-          [REVIEW_SUBMISSION_SIZE_ERROR, SUGGESTION_REDACTION_LENGTH_ERROR].includes(error.message)
+          [
+            REVIEW_SUBMISSION_SIZE_ERROR,
+            SUGGESTION_REDACTION_LENGTH_ERROR,
+            WARP_IMAGE_MISMATCH
+          ].includes(error.message)
           ? error.message
           : "The review submission could not be prepared. Please try again."
       );
@@ -574,6 +598,7 @@ export function PointDataDownload({
     if (
       !repository ||
       disabled ||
+      remoteSubmitBlocked ||
       controlPoints.length === 0 ||
       hasPendingPoint ||
       isMovePending ||
@@ -641,6 +666,9 @@ export function PointDataDownload({
         currentContextRef.current.mapId !== project.id ||
         currentContextRef.current.issueNumber !== issueNumber ||
         currentContextRef.current.controlPoints !== controlPoints ||
+        currentContextRef.current.draftTransformation !== draftTransformation ||
+        currentContextRef.current.draftTransformationImageSha256 !==
+          draftTransformationImageSha256 ||
         currentContextRef.current.suggestionPins !== suggestionPins ||
         currentContextRef.current.requestAiControlPoints !== requestAiControlPoints ||
         currentContextRef.current.imageSourceUrl !== imageSourceUrl ||
@@ -648,6 +676,7 @@ export function PointDataDownload({
         currentContextRef.current.aiDraftWarning !== aiDraftWarning ||
         currentContextRef.current.aiDraftRevisionSha256 !== aiDraftRevisionSha256 ||
         currentContextRef.current.disabled ||
+        currentContextRef.current.remoteSubmitBlocked ||
         currentContextRef.current.hasPendingPoint ||
         currentContextRef.current.isMovePending ||
         currentContextRef.current.hasPendingSuggestion
@@ -663,10 +692,13 @@ export function PointDataDownload({
         );
         return;
       }
+      if (draftTransformation && (!sha256 || sha256 !== draftTransformationImageSha256))
+        throw new Error(WARP_IMAGE_MISMATCH);
       const submission = buildReviewSubmission({
         project,
         points: controlPoints,
         analysis,
+        draftTransformation,
         issueNumber: Number(issueInput),
         round: Number(round),
         requestAiControlPoints: targetStatus === "approved" ? false : requestAiControlPoints,
@@ -704,6 +736,9 @@ export function PointDataDownload({
       }
       const earlierSnapshot =
         currentContextRef.current.controlPoints !== controlPoints ||
+        currentContextRef.current.draftTransformation !== draftTransformation ||
+        currentContextRef.current.draftTransformationImageSha256 !==
+          draftTransformationImageSha256 ||
         currentContextRef.current.suggestionPins !== suggestionPins ||
         currentContextRef.current.requestAiControlPoints !== requestAiControlPoints ||
         currentContextRef.current.imageSourceUrl !== imageSourceUrl ||
@@ -711,6 +746,7 @@ export function PointDataDownload({
         currentContextRef.current.aiDraftWarning !== aiDraftWarning ||
         currentContextRef.current.aiDraftRevisionSha256 !== aiDraftRevisionSha256 ||
         currentContextRef.current.disabled ||
+        currentContextRef.current.remoteSubmitBlocked ||
         currentContextRef.current.hasPendingPoint ||
         currentContextRef.current.isMovePending ||
         currentContextRef.current.hasPendingSuggestion;
@@ -749,17 +785,19 @@ export function PointDataDownload({
             submissionBaseline.mapId !== project.id ||
             submissionBaseline.issue !== submissionIssue.trim()
           ? "Enter the Issue number and wait for the saved review to load before approving."
-          : disabled
-            ? aiDraftPreviewLoading
-              ? "Wait for the AI draft preview before approving."
-              : "Open a map successfully before approving."
-            : controlPoints.length === 0
-              ? "Add or load point pairs before approving."
-              : hasPendingPoint || isMovePending || hasPendingSuggestion
-                ? "Finish or cancel the current point or suggestion edit before approving."
-                : preparing || posting
-                  ? "Wait for the current action to finish before approving."
-                  : undefined;
+          : remoteSubmitBlocked
+            ? "Verify the saved review or choose to continue with the current view before approving."
+            : disabled
+              ? aiDraftPreviewLoading
+                ? "Wait for the AI draft preview before approving."
+                : "Open a map successfully before approving."
+              : controlPoints.length === 0
+                ? "Add or load point pairs before approving."
+                : hasPendingPoint || isMovePending || hasPendingSuggestion
+                  ? "Finish or cancel the current point or suggestion edit before approving."
+                  : preparing || posting
+                    ? "Wait for the current action to finish before approving."
+                    : undefined;
 
   return (
     <section className="panel point-data-download" aria-label="Download point data">
@@ -794,6 +832,12 @@ export function PointDataDownload({
           {aiDraftPreviewLoading
             ? "Wait for the AI draft preview to finish loading before submitting."
             : "Open a map successfully before downloading point data."}
+        </p>
+      ) : null}
+      {remoteSubmitBlocked ? (
+        <p className="panel-note" role="status">
+          GitHub updates are unavailable until the saved review is verified or you choose to
+          continue with the current view. Local downloads remain available.
         </p>
       ) : null}
       <button
@@ -971,6 +1015,7 @@ export function PointDataDownload({
           !tokenSaved ||
           submissionBaseline.state !== "ready" ||
           disabled ||
+          remoteSubmitBlocked ||
           controlPoints.length === 0 ||
           hasPendingPoint ||
           isMovePending ||

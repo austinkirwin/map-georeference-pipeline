@@ -2,6 +2,7 @@ import type { GeoreferenceProject, GroundControlPoint } from "../domain/types";
 import { analyzeGeoreference } from "./georeference";
 import { validateReviewRevision } from "./reviewRevision";
 import { separateReviewerFindings } from "./reviewerFindings";
+import { validatePiecewiseWarp, validateWarpPointProvenance } from "./piecewiseWarp";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const MAX_POINTS = 2000;
@@ -231,6 +232,28 @@ export function previewManualRevision(input: ManualRevisionInput) {
         initialContext
       )
     : currentPoints;
+  let sourceTransformation;
+  if (
+    source.draftTransformation !== undefined ||
+    source.pointData.draftTransformation !== undefined
+  ) {
+    if (!source.draftTransformation || !source.pointData.draftTransformation)
+      throw new Error("The submitted transformation copies do not match.");
+    const top = validatePiecewiseWarp(
+      source.draftTransformation,
+      project.historicMap.widthPx,
+      project.historicMap.heightPx
+    );
+    const nested = validatePiecewiseWarp(
+      source.pointData.draftTransformation,
+      project.historicMap.widthPx,
+      project.historicMap.heightPx
+    );
+    if (JSON.stringify(top) !== JSON.stringify(nested))
+      throw new Error("The submitted transformation copies do not match.");
+    validateWarpPointProvenance(top, baselinePoints);
+    sourceTransformation = top;
+  }
   const validated = validateReviewRevision(revision, {
     mapId: project.id,
     imageSha256,
@@ -239,7 +262,13 @@ export function previewManualRevision(input: ManualRevisionInput) {
     widthPx: project.historicMap.widthPx,
     heightPx: project.historicMap.heightPx,
     allowProposedPointSet: source.requestAiControlPoints === true,
-    sourcePoints: baselinePoints.map(({ id, role }) => ({ id, role }))
+    sourcePoints: baselinePoints.map(({ id, role, enabled, historicPixel, modernLocation }) => ({
+      id,
+      role,
+      enabled,
+      historicPixel,
+      modernLocation
+    }))
   });
   if (initialContext && !validated.proposedPointSet)
     throw new Error("The initial AI draft must include proposed point pairs.");
@@ -275,6 +304,9 @@ export function previewManualRevision(input: ManualRevisionInput) {
               modernLocation: { ...point.modernLocation }
             };
       });
+  const candidateTransformation = validated.draftTransformation ?? sourceTransformation;
+  if (candidateTransformation)
+    validateWarpPointProvenance(candidateTransformation, candidatePoints);
   const changedCount = validated.proposedPointSet
     ? validated.proposedPointSet.points.length
     : candidatePoints.filter((point, index) => {
@@ -288,6 +320,8 @@ export function previewManualRevision(input: ManualRevisionInput) {
       }).length;
   return {
     candidatePoints,
+    draftTransformation: candidateTransformation,
+    draftTransformationImageSha256: candidateTransformation ? imageSha256 : undefined,
     baselinePoints,
     sourceOrigin: initialContext ? "codex-initial-context" : "reviewer-submission",
     sourceIssueNumber: source.issueNumber as number,

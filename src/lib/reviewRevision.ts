@@ -1,4 +1,9 @@
 import type { ControlPointRole, HistoricPixel, MapCoordinate } from "../domain/types";
+import {
+  validatePiecewiseWarp,
+  validateWarpPointProvenance,
+  type PiecewiseWarp
+} from "./piecewiseWarp";
 
 const DIGEST = /^[a-f0-9]{64}$/;
 const MAP_ID = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -16,7 +21,13 @@ export interface RevisionContext {
   round: number;
   widthPx: number;
   heightPx: number;
-  sourcePoints: ReadonlyArray<{ id: string; role: ControlPointRole }>;
+  sourcePoints: ReadonlyArray<{
+    id: string;
+    role: ControlPointRole;
+    enabled?: boolean;
+    historicPixel?: HistoricPixel;
+    modernLocation?: MapCoordinate;
+  }>;
   allowProposedPointSet?: boolean;
 }
 
@@ -54,6 +65,7 @@ export interface ReviewRevision {
   points: RevisionPoint[];
   omittedPointIds: string[];
   proposedPointSet?: { mode: "replace"; points: ProposedRevisionPoint[] };
+  draftTransformation?: PiecewiseWarp;
   aiNote?: string;
   findings?: RevisionFinding[];
 }
@@ -235,6 +247,32 @@ export function validateReviewRevision(value: unknown, context: RevisionContext)
     });
     proposedPointSet = { mode: "replace", points: proposedPoints };
   }
+  let draftTransformation: PiecewiseWarp | undefined;
+  if (value.draftTransformation !== undefined) {
+    draftTransformation = validatePiecewiseWarp(
+      value.draftTransformation,
+      context.widthPx,
+      context.heightPx
+    );
+    const changes = new Map(points.map((point) => [point.id, point]));
+    const boundPoints = proposedPointSet
+      ? proposedPointSet.points.map((point) => ({ ...point, enabled: true }))
+      : context.sourcePoints.map((point) => {
+          const changed = changes.get(point.id);
+          const historicPixel = changed?.historicPixel ?? point.historicPixel;
+          const modernLocation = changed?.modernLocation ?? point.modernLocation;
+          if (typeof point.enabled !== "boolean" || !historicPixel || !modernLocation)
+            throw new Error("A draft transformation requires verified source points.");
+          return {
+            id: point.id,
+            role: point.role,
+            enabled: point.enabled,
+            historicPixel,
+            modernLocation
+          };
+        });
+    validateWarpPointProvenance(draftTransformation, boundPoints);
+  }
   const aiNote = note(value.aiNote);
   let findings: RevisionFinding[] | undefined;
   if (value.findings !== undefined) {
@@ -308,6 +346,7 @@ export function validateReviewRevision(value: unknown, context: RevisionContext)
     points,
     omittedPointIds: proposedPointSet ? [] : [...source.keys()].filter((id) => !seen.has(id)),
     ...(proposedPointSet ? { proposedPointSet } : {}),
+    ...(draftTransformation ? { draftTransformation } : {}),
     ...(aiNote ? { aiNote } : {}),
     ...(findings ? { findings } : {})
   };

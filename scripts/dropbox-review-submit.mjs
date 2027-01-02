@@ -2,6 +2,10 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import {
+  validatePiecewiseWarp,
+  validateWarpPointProvenance
+} from "../src/lib/piecewiseWarpValidation.mjs";
 
 export const MAX_SUBMISSION_BYTES = 1024 * 1024;
 const MAP_ID = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -40,6 +44,8 @@ function validSuggestionPins(pins, map) {
       !pin.comment.trim() ||
       pin.comment.length > 2000 ||
       (pin.scope !== undefined && pin.scope !== "area" && pin.scope !== "map") ||
+      (pin.requestLocalWarp !== undefined && typeof pin.requestLocalWarp !== "boolean") ||
+      (pin.requestLocalWarp === true && pin.scope === "map") ||
       (pin.linkedPinIds !== undefined &&
         (!Array.isArray(pin.linkedPinIds) ||
           pin.linkedPinIds.length >= 100 ||
@@ -72,6 +78,7 @@ function matchingPinCopies(first, second) {
         pin.historicPixel.y === other.historicPixel.y &&
         pin.comment === other.comment &&
         (pin.scope ?? "area") === (other.scope ?? "area") &&
+        (pin.requestLocalWarp ?? false) === (other.requestLocalWarp ?? false) &&
         JSON.stringify([...(pin.linkedPinIds ?? [])].sort()) ===
           JSON.stringify([...(other.linkedPinIds ?? [])].sort())
       );
@@ -119,6 +126,23 @@ export function validateReviewSubmission(bytes) {
     !(draft.image.sha256 === null || /^[a-f0-9]{64}$/i.test(draft.image.sha256))
   ) {
     throw new Error("The review submission has invalid or inconsistent draft metadata.");
+  }
+  if (
+    draft.draftTransformation !== undefined ||
+    draft.pointData.draftTransformation !== undefined
+  ) {
+    if (
+      !draft.draftTransformation ||
+      !draft.pointData.draftTransformation ||
+      !/^[a-f0-9]{64}$/i.test(draft.image.sha256 ?? "")
+    )
+      throw new Error("A draft transformation requires matching copies and an image checksum.");
+    const { widthPx, heightPx } = draft.pointData.map;
+    const outer = validatePiecewiseWarp(draft.draftTransformation, widthPx, heightPx);
+    const inner = validatePiecewiseWarp(draft.pointData.draftTransformation, widthPx, heightPx);
+    if (JSON.stringify(outer) !== JSON.stringify(inner))
+      throw new Error("The draft transformation copies do not match.");
+    validateWarpPointProvenance(outer, draft.pointData.controlPoints);
   }
   if (
     draft.origin === "codex-initial-context" &&

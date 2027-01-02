@@ -19,7 +19,9 @@ describe("displayed alignment control", () => {
     expect(html).toContain('aria-label="Displayed alignment"');
     expect(html).toMatch(/aria-pressed="true"[^>]*>AI draft preview/);
     expect(html).toMatch(/aria-pressed="false"[^>]*>Your working points/);
-    expect(html).toContain("Read-only AI draft. Apply the revision above before editing.");
+    expect(html).toContain(
+      "Read-only AI draft. Add suggestion pins, or apply the revision before editing points."
+    );
   });
 
   it("shows current working points and retains draft warnings", () => {
@@ -45,7 +47,9 @@ describe("displayed alignment control", () => {
         applicableToCurrentPoints: false
       })
     );
-    expect(html).toContain("Read-only AI draft. Restore submitted points before applying.");
+    expect(html).toContain(
+      "Read-only AI draft. Add suggestion pins; restore submitted points before applying."
+    );
   });
 
   it("uses distinct callbacks for selecting the displayed alignment", () => {

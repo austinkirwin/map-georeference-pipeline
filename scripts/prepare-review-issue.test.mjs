@@ -2,12 +2,13 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { demoProject } from "../src/data/demoProject";
-import { analyzeGeoreference } from "../src/lib/georeference";
+import { analyzeGeoreference, fromWebMercator } from "../src/lib/georeference";
 import { buildReviewSubmission } from "../src/lib/reviewSubmission";
 import { buildReviewIssueBody } from "../src/lib/issueReviewSection";
 import { loadIssueRevision } from "../src/lib/issueRevisionLoader";
 import { prepareReviewIssue } from "./prepare-review-issue.mjs";
 import { inspectIssue } from "./review-queue.mjs";
+import { validateReviewSubmission } from "./dropbox-review-submit.mjs";
 
 const bytes = (value) => Buffer.from(JSON.stringify(value));
 function fixture() {
@@ -50,6 +51,112 @@ function fixture() {
 }
 
 describe("offline Issue draft preparation", () => {
+  it("publishes an image-bound warp and rejects invalid point provenance or inconsistent submitted copies", () => {
+    const warp = {
+      method: "piecewise-affine",
+      crs: "EPSG:3857",
+      widthPx: 100,
+      heightPx: 100,
+      vertices: [
+        { historicPixel: { x: 0, y: 0 }, projected: { x: 0, y: 0 } },
+        { historicPixel: { x: 100, y: 0 }, projected: { x: 1000, y: 0 } },
+        { historicPixel: { x: 100, y: 100 }, projected: { x: 1000, y: -1000 } },
+        { historicPixel: { x: 0, y: 100 }, projected: { x: 0, y: -1000 } },
+        { historicPixel: { x: 50, y: 50 }, projected: { x: 550, y: -500 } }
+      ],
+      triangles: [
+        [0, 1, 4],
+        [1, 2, 4],
+        [2, 3, 4],
+        [3, 0, 4]
+      ],
+      fitPointIds: ["fit1", "fit2", "fit3"]
+    };
+    const point = (id, role, x, y, px, py) => ({
+      id,
+      role,
+      label: id,
+      kind: "other",
+      enabled: true,
+      confidence: "medium",
+      historicPixel: { x, y },
+      modernLocation: fromWebMercator({ x: px, y: py })
+    });
+    const points = [
+      point("fit1", "fit", 0, 0, 0, 0),
+      point("fit2", "fit", 100, 0, 1000, 0),
+      point("fit3", "fit", 50, 50, 550, -500),
+      point("check1", "check", 25, 25, 280, -250)
+    ];
+    const project = {
+      ...demoProject,
+      historicMap: { ...demoProject.historicMap, widthPx: 100, heightPx: 100 }
+    };
+    const analysis = analyzeGeoreference(points, 100, 100);
+    const submission = buildReviewSubmission({
+      project,
+      points,
+      analysis,
+      issueNumber: 12,
+      round: 1,
+      image: { kind: "repository-review-copy", sha256: "a".repeat(64) },
+      draftTransformation: warp
+    });
+    const source = bytes(submission);
+    const revision = {
+      format: "map-georeference-ai-revision",
+      version: "1.0",
+      status: "draft",
+      mapId: project.id,
+      imageSha256: "a".repeat(64),
+      sourceSubmissionId: createHash("sha256").update(source).digest("hex"),
+      round: 1,
+      points: [],
+      draftTransformation: warp
+    };
+    expect(() => validateReviewSubmission(source)).not.toThrow();
+    expect(prepareReviewIssue(source, bytes(revision)).body).toContain(
+      "unapproved piecewise transformation"
+    );
+    const followup = { ...revision };
+    delete followup.draftTransformation;
+    expect(prepareReviewIssue(source, bytes(followup)).body).toContain(
+      "unapproved piecewise transformation"
+    );
+    expect(() =>
+      prepareReviewIssue(
+        source,
+        bytes({
+          ...followup,
+          points: [
+            {
+              id: "fit3",
+              role: "fit",
+              historicPixel: { x: 51, y: 50 },
+              modernLocation: points[2].modernLocation
+            }
+          ]
+        })
+      )
+    ).toThrow();
+    expect(() =>
+      prepareReviewIssue(
+        source,
+        bytes({
+          ...revision,
+          draftTransformation: { ...warp, fitPointIds: ["fit1", "fit2", "check1"] }
+        })
+      )
+    ).toThrow();
+    expect(() =>
+      validateReviewSubmission(
+        bytes({
+          ...submission,
+          draftTransformation: { ...warp, fitPointIds: ["fit1", "fit2", "check1"] }
+        })
+      )
+    ).toThrow();
+  });
   it("publishes an explicitly requested alternative point set as a replacement draft", () => {
     const { revision, submission } = fixture();
     submission.requestAiControlPoints = true;

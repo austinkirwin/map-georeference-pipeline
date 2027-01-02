@@ -5,6 +5,10 @@ import process from "node:process";
 import { TextDecoder } from "node:util";
 import { pathToFileURL } from "node:url";
 import { inspectReviewSubmission } from "./inspect-review-submission.mjs";
+import {
+  validatePiecewiseWarp,
+  validateWarpPointProvenance
+} from "../src/lib/piecewiseWarpValidation.mjs";
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_BODY_BYTES = 60 * 1024;
@@ -177,7 +181,7 @@ function reviewFindings(value, originals, map) {
 export function prepareReviewIssue(
   submissionBytes,
   revisionBytes,
-  { repositoryData = false } = {}
+  { repositoryData = false, allowUnresolvedInheritedWarp = false } = {}
 ) {
   const info = inspectReviewSubmission(submissionBytes);
   if (!info.issueNumber) throw new Error("The original submission must identify its Issue.");
@@ -212,6 +216,7 @@ export function prepareReviewIssue(
       "round",
       "points",
       "proposedPointSet",
+      "draftTransformation",
       "omittedPointIds",
       "aiNote",
       "findings"
@@ -349,6 +354,23 @@ export function prepareReviewIssue(
     )
       throw new Error("The revision contains invalid omitted point identifiers.");
   }
+  let draftTransformation;
+  if (revision.draftTransformation !== undefined || source.draftTransformation !== undefined) {
+    draftTransformation = validatePiecewiseWarp(
+      revision.draftTransformation ?? source.draftTransformation,
+      source.pointData.map.widthPx,
+      source.pointData.map.heightPx
+    );
+    const byId = new Map(changes.map((change) => [change.id, change.proposed]));
+    const boundPoints = proposedPointSet
+      ? proposedPointSet.points.map((point) => ({ ...point, enabled: true }))
+      : source.pointData.controlPoints.map((point) => ({ ...point, ...byId.get(point.id) }));
+    // Builder-only preflight: a changed point can make the inherited mesh
+    // temporarily incompatible until a replacement has been generated.
+    // Explicit replacement meshes and all publishing calls stay strict.
+    if (!allowUnresolvedInheritedWarp || revision.draftTransformation !== undefined)
+      validateWarpPointProvenance(draftTransformation, boundPoints);
+  }
   const overview = note(revision.aiNote);
   const findingPoints = proposedPointSet
     ? new Map(proposedPointSet.points.map((point) => [point.id, point]))
@@ -359,6 +381,16 @@ export function prepareReviewIssue(
       ...(overview ? { aiNote: overview } : {}),
       points: changes,
       ...(proposedPointSet ? { proposedPointSet } : {}),
+      ...(draftTransformation
+        ? {
+            draftTransformation: {
+              method: draftTransformation.method,
+              fitPointIds: draftTransformation.fitPointIds,
+              vertices: draftTransformation.vertices.length,
+              triangles: draftTransformation.triangles.length
+            }
+          }
+        : {}),
       ...(findings.length ? { findings } : {})
     },
     null,
@@ -405,7 +437,9 @@ export function prepareReviewIssue(
       ? `Alternative point set: ${proposedPointSet.points.length} proposed pairs. Explicit application replaces the current working points; fit and check roles remain separate. The submitted originals remain in the source record.`
       : `Revision entries: ${changes.length}; source points omitted and unchanged: ${originals.size - seen.size}. Fit and check roles and enabled states are preserved.`,
     "",
-    "The following is proposed point data, not an independently recomputed fit. A reviewer must inspect the overlay and calculate QA in the picker.",
+    draftTransformation
+      ? "The revision includes an unapproved piecewise transformation. Inspect the overlay, independent checks and local distortion before accepting it."
+      : "The following is proposed point data, not an independently recomputed fit. A reviewer must inspect the overlay and calculate QA in the picker.",
     "",
     `${fence}json`,
     details,

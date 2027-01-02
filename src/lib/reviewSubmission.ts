@@ -4,6 +4,7 @@ import { buildPointDataExport, redactExportText } from "./pointDataExport";
 import type { SuggestionPin } from "./suggestionPins";
 import type { RoadCandidateCapture } from "./roadCandidateCapture";
 import { buildReviewReferenceContext } from "./reviewReferenceContext";
+import type { PiecewiseWarp } from "./piecewiseWarp";
 
 export const MAX_REVIEW_GUIDANCE_LENGTH = 2000;
 // Leave space for HTTP request metadata under the service's 1 MiB body limit.
@@ -22,6 +23,7 @@ interface ReviewSubmissionInput {
   requestAiControlPoints?: boolean;
   suggestionPins?: SuggestionPin[];
   roadCandidateCaptures?: RoadCandidateCapture[];
+  draftTransformation?: PiecewiseWarp;
   createdAt?: string;
 }
 
@@ -37,6 +39,7 @@ export function buildReviewSubmission({
   requestAiControlPoints,
   suggestionPins = [],
   roadCandidateCaptures,
+  draftTransformation,
   createdAt = new Date().toISOString()
 }: ReviewSubmissionInput) {
   assertMapId(project.id);
@@ -50,6 +53,8 @@ export function buildReviewSubmission({
   if (image.sha256 !== undefined && !/^[a-f0-9]{64}$/i.test(image.sha256)) {
     throw new Error("Image SHA-256 must be a 64-character hexadecimal digest.");
   }
+  if (draftTransformation && !image.sha256)
+    throw new Error("A draft transformation requires a verified review-image checksum.");
   if (!Number.isFinite(Date.parse(createdAt))) {
     throw new Error("Submission timestamp must be a valid date.");
   }
@@ -63,7 +68,14 @@ export function buildReviewSubmission({
     throw new Error("The AI control point request must be true or false.");
   }
   const guidance = reviewerGuidance?.trim();
-  const pointData = buildPointDataExport(project, points, analysis, createdAt, suggestionPins);
+  const pointData = buildPointDataExport(
+    project,
+    points,
+    analysis,
+    createdAt,
+    suggestionPins,
+    draftTransformation
+  );
   const submission = {
     format: "map-georeference-review-submission",
     version: "1.0",
@@ -75,6 +87,9 @@ export function buildReviewSubmission({
     ...(guidance ? { reviewerGuidance: redactExportText(guidance) } : {}),
     ...(requestAiControlPoints === true ? { requestAiControlPoints: true as const } : {}),
     suggestionPins: pointData.suggestionPins,
+    ...(pointData.draftTransformation
+      ? { draftTransformation: pointData.draftTransformation }
+      : {}),
     image: {
       kind: image.kind,
       sha256: image.sha256?.toLowerCase() ?? null,

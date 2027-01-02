@@ -14,6 +14,37 @@ const finding: RevisionFinding = {
 };
 
 describe("reviewer findings from the verified source", () => {
+  it("retains requested local warp assessment and rejects inconsistent source copies", () => {
+    const flagged = { ...pins[0], requestLocalWarp: true };
+    const verified = separateReviewerFindings(
+      { suggestionPins: [flagged], pointData: { suggestionPins: [flagged] } },
+      [],
+      100,
+      100
+    );
+    expect(verified.reviewerFindings[0]).toMatchObject({
+      requestLocalWarp: true,
+      target: { kind: "pixel", historicPixel: flagged.historicPixel }
+    });
+    const mismatch = separateReviewerFindings(
+      { suggestionPins: [flagged], pointData: { suggestionPins: [pins[0]] } },
+      [],
+      100,
+      100
+    );
+    expect(mismatch.reviewerFindings).toEqual([]);
+    expect(mismatch.warning).toContain("could not be verified");
+    const legacy = separateReviewerFindings(
+      {
+        suggestionPins: [{ ...pins[0], requestLocalWarp: false }],
+        pointData: { suggestionPins: [pins[0]] }
+      },
+      [],
+      100,
+      100
+    );
+    expect(legacy.reviewerFindings).toHaveLength(1);
+  });
   it("displays map-wide suggestions without implying their anchor is the problem location", () => {
     const mapPin = { ...pins[0], scope: "map" };
     const scopedSource = { suggestionPins: [mapPin], pointData: { suggestionPins: [mapPin] } };

@@ -16,6 +16,24 @@ describe("calculateResidualVectors", () => {
     ]
   };
 
+  it("uses the visible local warp for residuals and reports pixels it cannot project", () => {
+    const selected = fromWebMercator({ x: origin.x + 50, y: origin.y - 70 });
+    const check = {
+      ...demoProject.controlPoints[5],
+      historicPixel: { x: 20, y: 30 },
+      modernLocation: selected
+    };
+    const outside = { ...check, id: "outside", historicPixel: { x: 999, y: 999 } };
+    const result = calculateResidualVectors(transform, [check, outside], (pixel) =>
+      pixel.x === 20 ? { x: origin.x + 40, y: origin.y - 50 } : undefined
+    );
+    expect(result.vectors).toHaveLength(1);
+    expect(result.vectors[0].role).toBe("check");
+    expect(result.vectors[0].dxProjectedMeters).toBeCloseTo(10, 5);
+    expect(result.vectors[0].dyProjectedMeters).toBeCloseTo(-20, 5);
+    expect(result.invalidPointIds).toEqual(["outside"]);
+  });
+
   it("gives the observed-minus-predicted direction and matches the projected residual", () => {
     const pixel = { x: 100, y: 50 };
     const predictedProjected = { x: origin.x + 250, y: origin.y - 50 };

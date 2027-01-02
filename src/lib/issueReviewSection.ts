@@ -70,7 +70,7 @@ export function buildReviewIssueBody(
     const linked = (pin.linkedPinIds ?? []).map((id) => `Pin ${pinNumbers.get(id)}`).join(", ");
     const scope =
       pin.scope === "map" ? "entire map; anchor " : pin.scope === "area" ? "small area; " : "";
-    return `- Pin ${index + 1}, ${scope}pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${linked ? `; linked to ${linked}` : ""}: ${safeText(pin.comment)}`;
+    return `- Pin ${index + 1}, ${scope}pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${pin.requestLocalWarp ? "; local warp assessment requested" : ""}${linked ? `; linked to ${linked}` : ""}: ${safeText(pin.comment)}`;
   });
   const reference = submission.referenceContext;
   const captured = reference?.points.filter((point) => point.status === "available") ?? [];

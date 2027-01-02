@@ -1,5 +1,11 @@
 import type { GeoreferenceProject, GroundControlPoint, SourceCitation } from "../domain/types";
 import type { GeoreferenceAnalysis } from "./georeference";
+import { piecewiseQaAnalysis } from "./warpViewState";
+import {
+  validatePiecewiseWarp,
+  validateWarpPointProvenance,
+  type PiecewiseWarp
+} from "./piecewiseWarp";
 import {
   MAX_SUGGESTION_COMMENT_LENGTH,
   validateSuggestionPins,
@@ -19,9 +25,17 @@ export function buildPointDataExport(
   points: GroundControlPoint[],
   analysis: GeoreferenceAnalysis,
   exportedAt = new Date().toISOString(),
-  suggestionPins: SuggestionPin[] = []
+  suggestionPins: SuggestionPin[] = [],
+  draftTransformation?: PiecewiseWarp
 ) {
   const map = project.historicMap;
+  const safeTransformation = draftTransformation
+    ? validatePiecewiseWarp(draftTransformation, map.widthPx, map.heightPx)
+    : undefined;
+  if (safeTransformation) validateWarpPointProvenance(safeTransformation, points);
+  const exportedAnalysis = safeTransformation
+    ? piecewiseQaAnalysis(analysis, safeTransformation, points)
+    : analysis;
   const safePins = validateSuggestionPins(suggestionPins, map.widthPx, map.heightPx).map((pin) => ({
     ...pin,
     comment: safeText(pin.comment)
@@ -31,6 +45,14 @@ export function buildPointDataExport(
   if (safePins.some((pin) => pin.comment.length > MAX_SUGGESTION_COMMENT_LENGTH)) {
     throw new Error(SUGGESTION_REDACTION_LENGTH_ERROR);
   }
+  const affineBaseline = analysis.transform
+    ? {
+        method: "affine",
+        targetCrs: "EPSG:3857",
+        parameterOrder: "x'=a*x+b*y+c; y'=d*x+e*y+f",
+        parameters: [...analysis.transform.parameters]
+      }
+    : null;
   return {
     format: "map-georeference-point-data",
     version: "1.0",
@@ -54,6 +76,7 @@ export function buildPointDataExport(
       modern: "Longitude and latitude in the CRS stated for each point."
     },
     suggestionPins: safePins,
+    ...(safeTransformation ? { draftTransformation: safeTransformation } : {}),
     controlPoints: points.map((point) => ({
       id: safeText(point.id),
       label: safeText(point.label),
@@ -71,26 +94,22 @@ export function buildPointDataExport(
       ...(point.reviewerNote ? { reviewerNote: safeText(point.reviewerNote) } : {})
     })),
     provisionalAnalysis: {
-      transform: analysis.transform
-        ? {
-            method: "affine",
-            targetCrs: "EPSG:3857",
-            parameterOrder: "x'=a*x+b*y+c; y'=d*x+e*y+f",
-            parameters: [...analysis.transform.parameters]
-          }
-        : null,
+      transform: safeTransformation ? null : affineBaseline,
+      ...(safeTransformation
+        ? { method: "piecewise-affine", affineBaselineTransform: affineBaseline }
+        : {}),
       residualUnits: "EPSG:3857 projected metres; not ground-distance measurements",
       residualMetersByPointId: Object.fromEntries(
-        Object.entries(analysis.residualMetersByPointId).map(([id, residual]) => [
+        Object.entries(exportedAnalysis.residualMetersByPointId).map(([id, residual]) => [
           safeText(id),
           residual
         ])
       ),
-      fitRmseMeters: analysis.fitRmseMeters ?? null,
-      checkRmseMeters: analysis.checkRmseMeters ?? null,
-      coverageRatio: analysis.coverageRatio,
-      coverage: analysis.coverage,
-      warnings: analysis.warnings.map(safeText)
+      fitRmseMeters: exportedAnalysis.fitRmseMeters ?? null,
+      checkRmseMeters: exportedAnalysis.checkRmseMeters ?? null,
+      coverageRatio: exportedAnalysis.coverageRatio,
+      coverage: exportedAnalysis.coverage,
+      warnings: exportedAnalysis.warnings.map(safeText)
     },
     redactionNotice:
       "Source URLs, runtime image URLs, and URLs or credential-like assignments in free text are excluded or redacted."

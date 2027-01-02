@@ -120,6 +120,26 @@ describe("Dropbox review submission", () => {
       }
     };
     expect(validateReviewSubmission(bytes(withPins))).toMatchObject({ mapId: "sample-map" });
+    const localPin = { ...pin, requestLocalWarp: true };
+    const localReview = {
+      ...withPins,
+      suggestionPins: [localPin],
+      pointData: { ...withPins.pointData, suggestionPins: [localPin] }
+    };
+    expect(() => validateReviewSubmission(bytes(localReview))).not.toThrow();
+    expect(() =>
+      validateReviewSubmission(bytes({ ...localReview, pointData: withPins.pointData }))
+    ).toThrow();
+    expect(() =>
+      validateReviewSubmission(
+        bytes({ ...withPins, suggestionPins: [{ ...pin, requestLocalWarp: "true" }] })
+      )
+    ).toThrow();
+    expect(() =>
+      validateReviewSubmission(
+        bytes({ ...withPins, suggestionPins: [{ ...pin, scope: "map", requestLocalWarp: true }] })
+      )
+    ).toThrow();
     const mapPin = { ...pin, scope: "map" };
     const mapReview = {
       ...withPins,

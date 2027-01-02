@@ -40,8 +40,8 @@ export function DisplayedAlignmentControl({
       <p className="workspace-draft-status" role="status">
         {candidateVisible
           ? applicableToCurrentPoints
-            ? "Read-only AI draft. Apply the revision above before editing."
-            : "Read-only AI draft. Restore submitted points before applying."
+            ? "Read-only AI draft. Add suggestion pins, or apply the revision before editing points."
+            : "Read-only AI draft. Add suggestion pins; restore submitted points before applying."
           : "Your working points are unchanged."}
       </p>
       {draftWarning ? (

@@ -5,6 +5,8 @@ export interface SuggestionPin {
   comment: string;
   /** Missing on older pins, which are interpreted as small-area suggestions. */
   scope?: "area" | "map";
+  /** Ask the reviewer to investigate a possible local warp near this pin. */
+  requestLocalWarp?: boolean;
   /** Linked pin IDs are reciprocal and identify relationships within this map review. */
   linkedPinIds?: string[];
 }
@@ -55,6 +57,8 @@ export function validateSuggestionPins(
       entry.comment.length > MAX_SUGGESTION_COMMENT_LENGTH ||
       !entry.comment.trim() ||
       (entry.scope !== undefined && entry.scope !== "area" && entry.scope !== "map") ||
+      (entry.requestLocalWarp !== undefined && typeof entry.requestLocalWarp !== "boolean") ||
+      (entry.requestLocalWarp === true && entry.scope === "map") ||
       (entry.linkedPinIds !== undefined &&
         (!Array.isArray(entry.linkedPinIds) ||
           entry.linkedPinIds.length >= MAX_SUGGESTION_PINS ||
@@ -72,6 +76,9 @@ export function validateSuggestionPins(
       historicPixel: { x, y },
       comment: entry.comment.trim(),
       ...(entry.scope === "area" || entry.scope === "map" ? { scope: entry.scope } : {}),
+      ...(typeof entry.requestLocalWarp === "boolean"
+        ? { requestLocalWarp: entry.requestLocalWarp }
+        : {}),
       ...(linkedPinIds?.length ? { linkedPinIds: [...linkedPinIds].sort() } : {})
     };
   });

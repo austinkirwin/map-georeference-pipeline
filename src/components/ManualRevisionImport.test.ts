@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   canDisplayCandidatePreview,
   canDisplayMatchingFindings,
-  findingsAtDraftPositions
+  findingsAtDraftPositions,
+  previewQualityAnalysis
 } from "./ManualRevisionImport";
 import { demoProject } from "../data/demoProject";
+import { analyzeGeoreference, fromWebMercator } from "../lib/georeference";
+import { validatePiecewiseWarp } from "../lib/piecewiseWarp";
 
 describe("matching review findings", () => {
   const context = {
@@ -49,6 +52,51 @@ describe("matching review findings", () => {
       false
     );
     expect(canDisplayCandidatePreview(context, { ...context, widthPx: 4000 }, false)).toBe(false);
+  });
+});
+
+describe("revision preview quality", () => {
+  it("reports the piecewise draft's independent check residual instead of the affine baseline", () => {
+    const warp = validatePiecewiseWarp(
+      {
+        method: "piecewise-affine",
+        crs: "EPSG:3857",
+        widthPx: 100,
+        heightPx: 100,
+        vertices: [
+          { historicPixel: { x: 0, y: 0 }, projected: { x: 0, y: 0 } },
+          { historicPixel: { x: 100, y: 0 }, projected: { x: 1000, y: 0 } },
+          { historicPixel: { x: 100, y: 100 }, projected: { x: 1000, y: -1000 } },
+          { historicPixel: { x: 0, y: 100 }, projected: { x: 0, y: -1000 } },
+          { historicPixel: { x: 50, y: 50 }, projected: { x: 550, y: -500 } }
+        ],
+        triangles: [
+          [0, 1, 4],
+          [1, 2, 4],
+          [2, 3, 4],
+          [3, 0, 4]
+        ],
+        fitPointIds: ["fit1", "fit2", "fit3"]
+      },
+      100,
+      100
+    );
+    const point = {
+      ...demoProject.controlPoints[0],
+      historicPixel: { x: 25, y: 25 },
+      modernLocation: fromWebMercator({ x: 280, y: -250 }),
+      role: "check" as const,
+      enabled: true
+    };
+    const baseline = analyzeGeoreference([point], 100, 100);
+    expect(previewQualityAnalysis({ analysis: baseline, candidatePoints: [point] })).toBe(baseline);
+    const preview = previewQualityAnalysis({
+      analysis: baseline,
+      candidatePoints: [point],
+      draftTransformation: warp
+    });
+    expect(preview.checkRmseMeters).toBeCloseTo(5, 5);
+    expect(preview.warnings.join(" ")).toContain("provisional draft");
   });
 });
 

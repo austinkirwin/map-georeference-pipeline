@@ -7,6 +7,9 @@ import {
 } from "../lib/manualRevisionImport";
 import { readRevisionImage } from "../lib/revisionImage";
 import type { RevisionFinding } from "../lib/reviewRevision";
+import type { PiecewiseWarp } from "../lib/piecewiseWarp";
+import type { GeoreferenceAnalysis } from "../lib/georeference";
+import { piecewiseQaAnalysis } from "../lib/warpViewState";
 import type { ReviewerFinding } from "../lib/reviewerFindings";
 import { withReviewedPoints, type DisplayFinding } from "../lib/displayFinding";
 import { readReviewToken } from "../lib/githubReview";
@@ -20,6 +23,8 @@ const STALE_DRAFT_WARNING =
 export interface ManualRevisionApply extends ManualRevisionContext {
   revisionSha256: string;
   candidatePoints: GroundControlPoint[];
+  draftTransformation?: PiecewiseWarp;
+  draftTransformationImageSha256?: string;
   findings: RevisionFinding[];
   reviewerFindings: ReviewerFinding[];
   reviewerWarning?: string;
@@ -56,6 +61,17 @@ interface Props {
 
 type Preview = ManualRevisionCandidate;
 
+/** The displayed numbers must describe the transform under review. */
+export function previewQualityAnalysis(preview: {
+  analysis: GeoreferenceAnalysis;
+  candidatePoints: GroundControlPoint[];
+  draftTransformation?: PiecewiseWarp;
+}) {
+  return preview.draftTransformation
+    ? piecewiseQaAnalysis(preview.analysis, preview.draftTransformation, preview.candidatePoints)
+    : preview.analysis;
+}
+
 /** Pin point findings to the validated draft, never an unrelated current point. */
 export function findingsAtDraftPositions(
   findings: RevisionFinding[],
@@ -76,7 +92,7 @@ export function findingsAtDraftPositions(
 
 /** Only attach findings to the displayed points when the checked draft is unchanged. */
 export function canDisplayMatchingFindings(
-  preview: ManualRevisionContext & { changedCount: number },
+  preview: ManualRevisionContext & { changedCount: number; draftTransformation?: PiecewiseWarp },
   current: ManualRevisionContext,
   freshSession: boolean,
   disabled: boolean
@@ -85,6 +101,7 @@ export function canDisplayMatchingFindings(
     !freshSession &&
     !disabled &&
     preview.changedCount === 0 &&
+    !preview.draftTransformation &&
     revisionContextMatches(preview, current)
   );
 }
@@ -608,6 +625,8 @@ export function ManualRevisionImport({
     setMessage("Draft points applied for review. They are not approved.");
   }
 
+  const previewQuality = preview ? previewQualityAnalysis(preview) : undefined;
+
   return (
     <details
       className="panel manual-revision-import"
@@ -723,7 +742,7 @@ export function ManualRevisionImport({
           {message}
         </p>
       ) : null}
-      {preview ? (
+      {preview && previewQuality ? (
         <div>
           {freshSession && preview.sourceOrigin !== "codex-initial-context" ? (
             <p>
@@ -740,12 +759,18 @@ export function ManualRevisionImport({
             {preview.findings.length} AI findings are available in the workspace.
           </p>
           <p className="panel-note">
-            Fit RMSE: {preview.analysis.fitRmseMeters?.toFixed(1) ?? "not fitted"} m · Independent
-            check RMSE: {preview.analysis.checkRmseMeters?.toFixed(1) ?? "not available"} m · Sheet
-            coverage: {Math.round(preview.analysis.coverageRatio * 100)}%. Residuals are Web
-            Mercator projected metres, not ground distances.
+            Method:{" "}
+            {preview.draftTransformation
+              ? "Piecewise warp (draft)"
+              : previewQuality.transform
+                ? "Affine"
+                : "Not fitted"}{" "}
+            · Fit RMSE: {previewQuality.fitRmseMeters?.toFixed(1) ?? "not fitted"} m · Independent
+            check RMSE: {previewQuality.checkRmseMeters?.toFixed(1) ?? "not available"} m · Sheet
+            coverage: {Math.round(previewQuality.coverageRatio * 100)}%. Residuals are Web Mercator
+            projected metres, not ground distances.
           </p>
-          {preview.analysis.warnings.map((warning, index) => (
+          {previewQuality.warnings.map((warning, index) => (
             <p key={index} className="panel-note">
               {warning}
             </p>

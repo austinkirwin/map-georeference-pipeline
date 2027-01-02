@@ -3,9 +3,10 @@ import type { GeoreferenceAnalysis } from "../lib/georeference";
 interface QaPanelProps {
   analysis: GeoreferenceAnalysis;
   compact?: boolean;
+  method?: string;
 }
 
-export function QaPanel({ analysis, compact = false }: QaPanelProps) {
+export function QaPanel({ analysis, compact = false, method }: QaPanelProps) {
   return (
     <section className={compact ? "qa-panel qa-panel-inline" : "panel qa-panel"}>
       <div className="panel-heading">
@@ -18,7 +19,7 @@ export function QaPanel({ analysis, compact = false }: QaPanelProps) {
       <dl className="metric-list">
         <div>
           <dt>Method</dt>
-          <dd>{analysis.transform ? "Affine" : "Not fitted"}</dd>
+          <dd>{method ?? (analysis.transform ? "Affine" : "Not fitted")}</dd>
         </div>
         <div>
           <dt>Fit RMSE</dt>

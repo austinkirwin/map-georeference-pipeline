@@ -187,6 +187,11 @@ export function AiReviewFindings({
                         {finding.scope === "map" ? "Entire map" : "Small area"}
                       </strong>
                       <span className="overlay-suggestion-comment">{finding.text}</span>
+                      {finding.requestLocalWarp ? (
+                        <span className="overlay-suggestion-comment">
+                          Local warp assessment requested
+                        </span>
+                      ) : null}
                       {finding.linkedPinNumbers?.length ? (
                         <span className="overlay-suggestion-comment">
                           Connected to reviewer{" "}

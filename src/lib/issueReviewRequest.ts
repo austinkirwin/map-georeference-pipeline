@@ -66,7 +66,7 @@ export function buildIssueReviewRequest({
     const linked = (pin.linkedPinIds ?? []).map((id) => `Pin ${pinNumbers.get(id)}`).join(", ");
     const scope =
       pin.scope === "map" ? "entire map; anchor " : pin.scope === "area" ? "small area; " : "";
-    return `- Pin ${index + 1}, ${scope}historic image pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${linked ? `; linked to ${linked}` : ""}: ${escapeText(pin.comment).replaceAll("\n", " ")}`;
+    return `- Pin ${index + 1}, ${scope}historic image pixel (${pin.historicPixel.x}, ${pin.historicPixel.y})${pin.requestLocalWarp ? "; local warp assessment requested" : ""}${linked ? `; linked to ${linked}` : ""}: ${escapeText(pin.comment).replaceAll("\n", " ")}`;
   });
   const section = [
     "",

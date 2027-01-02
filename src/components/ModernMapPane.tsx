@@ -16,13 +16,20 @@ import {
 } from "../lib/roadCaptureState";
 import { comparisonGeoJson } from "../lib/comparisonMapData";
 import { controlPointNumbers } from "../lib/controlPointNumbers";
-import { applyAffineTransform, fromWebMercator, type AffineTransform } from "../lib/georeference";
+import {
+  applyAffineTransform,
+  fromWebMercator,
+  toWebMercator,
+  type AffineTransform
+} from "../lib/georeference";
+import { applyPiecewiseWarp, inversePiecewiseWarp, type PiecewiseWarp } from "../lib/piecewiseWarp";
+import { drawWarpOverlay, warpOverlayLayout } from "../lib/warpOverlay";
 import { historicPixelFromMapCoordinate } from "../lib/inverseAffine";
 import { MAX_SUGGESTION_PINS, type SuggestionPin } from "../lib/suggestionPins";
 import { findingHistoricPixel } from "../lib/aiFindingLocation";
 import type { RevisionFinding } from "../lib/reviewRevision";
 import type { ReviewerFinding } from "../lib/reviewerFindings";
-import { historicExtentBounds } from "../lib/historicExtent";
+import { historicExtentBounds, type GeographicBounds } from "../lib/historicExtent";
 import type { HistoricOverlayCorners } from "../lib/historicOverlay";
 import { fadeLightBackground, type HistoricOverlayStyle } from "../lib/overlayTransparency";
 import { createOverlaySnapshot } from "../lib/overlaySnapshot";
@@ -43,6 +50,7 @@ interface ModernMapPaneProps {
   overlayCorners?: HistoricOverlayCorners;
   viewportAspectRatio: number;
   historicTransform?: AffineTransform;
+  historicWarp?: PiecewiseWarp;
   historicWidth: number;
   historicHeight: number;
   historicDisplayHeight?: number;
@@ -126,6 +134,7 @@ export function ModernMapPane({
   overlayCorners,
   viewportAspectRatio,
   historicTransform,
+  historicWarp,
   historicWidth,
   historicHeight,
   historicDisplayHeight,
@@ -187,6 +196,8 @@ export function ModernMapPane({
   const comparisonDragSideRef = useRef(comparisonDragSide);
   const comparisonDragEnabledRef = useRef(comparisonDragEnabled);
   const historicTransformRef = useRef(historicTransform);
+  const historicWarpRef = useRef(historicWarp);
+  historicWarpRef.current = historicWarp;
   const overlayCornersRef = useRef(overlayCorners);
   overlayCornersRef.current = overlayCorners;
   const findingFocusRef = useRef(findingFocus);
@@ -220,6 +231,7 @@ export function ModernMapPane({
     editingSuggestion,
     suggestionPins,
     historicTransform,
+    historicWarp,
     historicWidth,
     historicHeight,
     onEditingSuggestionChange
@@ -230,17 +242,25 @@ export function ModernMapPane({
     editingSuggestion,
     suggestionPins,
     historicTransform,
+    historicWarp,
     historicWidth,
     historicHeight,
     onEditingSuggestionChange
   };
   const basemapMessage = runtimeBasemapError ?? referenceBasemap.configurationNotice;
-  const historicBounds = historicExtentBounds(
-    historicTransform,
-    historicWidth,
-    historicDisplayHeight ?? historicHeight
-  );
+  const historicBounds: GeographicBounds | undefined =
+    historicWarp && overlayCorners
+      ? [
+          [overlayCorners[3][0], overlayCorners[3][1]],
+          [overlayCorners[1][0], overlayCorners[1][1]]
+        ]
+      : historicExtentBounds(
+          historicTransform,
+          historicWidth,
+          historicDisplayHeight ?? historicHeight
+        );
   const overlayCornersKey = showOverlay && overlayCorners ? JSON.stringify(overlayCorners) : "";
+  const overlayWarpKey = showOverlay && historicWarp ? JSON.stringify(historicWarp) : "";
   const hasOverlayCoordinates = Boolean(overlayCornersKey);
 
   function startSuggestion(location: MapCoordinate) {
@@ -250,20 +270,32 @@ export function ModernMapPane({
       setSuggestionMessage("The limit of 100 suggestion pins has been reached.");
       return;
     }
-    const result = historicPixelFromMapCoordinate(
-      state.historicTransform,
-      location,
-      state.historicWidth,
-      state.historicHeight
-    );
-    if (!result.ok) {
+    let pixel: { x: number; y: number } | undefined;
+    if (state.historicWarp) {
+      pixel = inversePiecewiseWarp(state.historicWarp, toWebMercator(location));
+    } else {
+      const result = historicPixelFromMapCoordinate(
+        state.historicTransform,
+        location,
+        state.historicWidth,
+        state.historicHeight
+      );
+      pixel = result.ok ? result.pixel : undefined;
+    }
+    if (
+      !pixel ||
+      pixel.x < 0 ||
+      pixel.x > state.historicWidth ||
+      pixel.y < 0 ||
+      pixel.y > state.historicHeight
+    ) {
       setSuggestionMessage("Choose a location inside the historic image overlay.");
       return;
     }
     setSuggestionMessage("");
     state.onEditingSuggestionChange?.({
       id: crypto.randomUUID(),
-      historicPixel: result.pixel,
+      historicPixel: pixel,
       comment: "",
       scope: "area"
     });
@@ -334,8 +366,8 @@ export function ModernMapPane({
   useEffect(() => {
     const source = mapRef.current?.getSource(suggestionLinkSourceId) as
       maplibregl.GeoJSONSource | undefined;
-    source?.setData(suggestionLinkGeoJson(suggestionPins, historicTransform));
-  }, [suggestionPins, historicTransform]);
+    source?.setData(suggestionLinkGeoJson(suggestionPins, historicTransform, historicWarp));
+  }, [suggestionPins, historicTransform, historicWarp]);
 
   useEffect(() => {
     if (!comparisonMode || !selectedComparisonId) return;
@@ -355,10 +387,16 @@ export function ModernMapPane({
         return;
       }
     }
-    if (!historicTransformRef.current) return;
+    if (!historicTransformRef.current && !historicWarpRef.current) return;
     const pixel = findingHistoricPixel(findingFocus.finding, pointsRef.current);
     if (!pixel) return;
-    const location = fromWebMercator(applyAffineTransform(historicTransformRef.current, pixel));
+    const projected = projectHistoricPixel(
+      pixel,
+      historicTransformRef.current,
+      historicWarpRef.current
+    );
+    if (!projected) return;
+    const location = fromWebMercator(projected);
     if (Number.isFinite(location.longitude) && Number.isFinite(location.latitude))
       mapRef.current?.jumpTo({ center: [location.longitude, location.latitude] });
   }, [comparisonMode, findingFocus]);
@@ -522,7 +560,8 @@ export function ModernMapPane({
           type: "geojson",
           data: suggestionLinkGeoJson(
             suggestionStateRef.current.suggestionPins,
-            suggestionStateRef.current.historicTransform
+            suggestionStateRef.current.historicTransform,
+            suggestionStateRef.current.historicWarp
           )
         });
       }
@@ -633,8 +672,11 @@ export function ModernMapPane({
         const focus = findingFocusRef.current;
         const transform = historicTransformRef.current;
         const pixel = focus ? findingHistoricPixel(focus.finding, pointsRef.current) : undefined;
-        if (!savedCamera && pixel && transform) {
-          const location = fromWebMercator(applyAffineTransform(transform, pixel));
+        const projected = pixel
+          ? projectHistoricPixel(pixel, transform, historicWarpRef.current)
+          : undefined;
+        if (!savedCamera && projected) {
+          const location = fromWebMercator(projected);
           if (Number.isFinite(location.longitude) && Number.isFinite(location.latitude))
             map.jumpTo({ center: [location.longitude, location.latitude] });
         }
@@ -644,6 +686,7 @@ export function ModernMapPane({
           map,
           historicImageUrl,
           historicDisplayHeight,
+          historicWarp,
           () => overlayCornersRef.current ?? coordinates,
           () => overlayStyleRef.current,
           () => ({ visible: showOverlayRef.current, opacity: overlayOpacityRef.current }),
@@ -769,6 +812,7 @@ export function ModernMapPane({
   }, [
     historicImageUrl,
     historicDisplayHeight,
+    overlayWarpKey,
     mapId,
     initialView?.latitude,
     initialView?.longitude,
@@ -843,9 +887,15 @@ export function ModernMapPane({
   }
 
   function pixelPosition(pixel: { x: number; y: number }) {
-    if ((!showOverlay && !comparisonMode) || !historicTransform || !mapRef.current)
+    if (
+      (!showOverlay && !comparisonMode) ||
+      (!historicTransform && !historicWarp) ||
+      !mapRef.current
+    )
       return undefined;
-    const location = fromWebMercator(applyAffineTransform(historicTransform, pixel));
+    const projected = projectHistoricPixel(pixel, historicTransform, historicWarp);
+    if (!projected) return undefined;
+    const location = fromWebMercator(projected);
     if (!Number.isFinite(location.longitude) || !Number.isFinite(location.latitude))
       return undefined;
     return mapRef.current.project([location.longitude, location.latitude]);
@@ -894,9 +944,12 @@ export function ModernMapPane({
                   className="overlay-suggestion-item"
                   disabled={!suggestionEditingEnabled || Boolean(editingSuggestion)}
                   onClick={() => {
-                    const location = historicTransform
-                      ? fromWebMercator(applyAffineTransform(historicTransform, pin.historicPixel))
-                      : undefined;
+                    const projected = projectHistoricPixel(
+                      pin.historicPixel,
+                      historicTransform,
+                      historicWarp
+                    );
+                    const location = projected ? fromWebMercator(projected) : undefined;
                     if (
                       location &&
                       Number.isFinite(location.longitude) &&
@@ -916,6 +969,11 @@ export function ModernMapPane({
                     <strong>
                       Suggestion {index + 1} · {pin.scope === "map" ? "Entire map" : "Small area"}
                     </strong>
+                    {pin.requestLocalWarp ? (
+                      <span className="overlay-suggestion-comment">
+                        Local warp assessment requested
+                      </span>
+                    ) : null}
                     <span className="overlay-suggestion-comment">{pin.comment}</span>
                   </span>
                 </button>
@@ -1275,7 +1333,7 @@ export function ModernMapPane({
                   title="Toggle pin placement, then click the historic map. Press Shift+Enter to pin the map center."
                   disabled={
                     !suggestionEditingEnabled ||
-                    !historicTransform ||
+                    (!historicTransform && !historicWarp) ||
                     !overlayReady ||
                     (comparisonMode && allowMapPick) ||
                     Boolean(editingSuggestion)
@@ -1388,7 +1446,8 @@ export function ModernMapPane({
                 onChange={(event) =>
                   onEditingSuggestionChange?.({
                     ...editingSuggestion,
-                    scope: event.currentTarget.value === "map" ? "map" : "area"
+                    scope: event.currentTarget.value === "map" ? "map" : "area",
+                    ...(event.currentTarget.value === "map" ? { requestLocalWarp: false } : {})
                   })
                 }
               >
@@ -1399,6 +1458,29 @@ export function ModernMapPane({
                 <p className="panel-note">
                   The pin is an editing anchor; this suggestion concerns the entire map.
                 </p>
+              ) : null}
+              {editingSuggestion.scope !== "map" ? (
+                <>
+                  <label className="suggestion-warp-request">
+                    <input
+                      type="checkbox"
+                      checked={editingSuggestion.requestLocalWarp === true}
+                      onChange={(event) =>
+                        onEditingSuggestionChange?.({
+                          ...editingSuggestion,
+                          requestLocalWarp: event.currentTarget.checked
+                        })
+                      }
+                    />
+                    Ask Codex to assess a local warp here
+                  </label>
+                  {editingSuggestion.requestLocalWarp ? (
+                    <p className="panel-note">
+                      This pin marks an approximate area to investigate; it does not define a warp
+                      boundary or approve a change.
+                    </p>
+                  ) : null}
+                </>
               ) : null}
               <label htmlFor="overlay-suggestion-comment">Suggestion</label>
               <textarea
@@ -1785,6 +1867,7 @@ function addHistoricOverlay(
   map: maplibregl.Map,
   historicImageUrl: string,
   historicDisplayHeight: number | undefined,
+  historicWarp: PiecewiseWarp | undefined,
   getOverlayCorners: () => HistoricOverlayCorners,
   currentStyle: () => HistoricOverlayStyle,
   currentPaint: () => { visible: boolean; opacity: number },
@@ -1816,10 +1899,26 @@ function addHistoricOverlay(
       return;
     }
     const scale = Math.min(1, maxTextureSize / Math.max(image.naturalWidth, sourceHeight));
-    canvas.width = Math.max(1, Math.floor(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.floor(sourceHeight * scale));
+    const sourceCanvas = historicWarp ? document.createElement("canvas") : canvas;
+    sourceCanvas.width = Math.max(1, Math.floor(image.naturalWidth * scale));
+    sourceCanvas.height = Math.max(1, Math.floor(sourceHeight * scale));
+    let warpLayout: ReturnType<typeof warpOverlayLayout> | undefined;
+    try {
+      if (historicWarp) {
+        warpLayout = warpOverlayLayout(
+          historicWarp,
+          Math.min(maxTextureSize, Math.max(sourceCanvas.width, sourceCanvas.height))
+        );
+        canvas.width = warpLayout.width;
+        canvas.height = warpLayout.height;
+      }
+    } catch {
+      onError();
+      return;
+    }
     const context = canvas.getContext("2d");
-    if (!context) {
+    const sourceContext = sourceCanvas.getContext("2d");
+    if (!context || !sourceContext) {
       onError();
       return;
     }
@@ -1845,8 +1944,8 @@ function addHistoricOverlay(
       };
       const drawStyle = (style: HistoricOverlayStyle) => {
         try {
-          context.clearRect(0, 0, canvas.width, canvas.height);
-          context.drawImage(
+          sourceContext.clearRect(0, 0, sourceCanvas.width, sourceCanvas.height);
+          sourceContext.drawImage(
             image,
             0,
             0,
@@ -1854,13 +1953,30 @@ function addHistoricOverlay(
             sourceHeight,
             0,
             0,
-            canvas.width,
-            canvas.height
+            sourceCanvas.width,
+            sourceCanvas.height
           );
           if (style === "ink") {
-            const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+            const imageData = sourceContext.getImageData(
+              0,
+              0,
+              sourceCanvas.width,
+              sourceCanvas.height
+            );
             fadeLightBackground(imageData.data);
-            context.putImageData(imageData, 0, 0);
+            sourceContext.putImageData(imageData, 0, 0);
+          }
+          if (historicWarp && warpLayout) {
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            drawWarpOverlay(
+              context,
+              sourceCanvas,
+              sourceCanvas.width,
+              sourceCanvas.height,
+              sourceHeight,
+              historicWarp,
+              warpLayout
+            );
           }
           onStyleError(undefined);
         } catch {
@@ -1868,6 +1984,10 @@ function addHistoricOverlay(
           onStyleError(
             "The light-background view could not be created. Try Original scan or use a local or same-origin review copy; a cross-origin image may also prevent the original overlay from rendering."
           );
+          if (historicWarp) {
+            onError();
+            return false;
+          }
         }
 
         const source = map.getSource(overlaySourceId) as maplibregl.CanvasSource | undefined;
@@ -1880,10 +2000,12 @@ function addHistoricOverlay(
             attachOverlay();
           } catch {
             onError();
+            return false;
           }
         }
+        return true;
       };
-      drawStyle(currentStyle());
+      if (!drawStyle(currentStyle())) return;
       attachOverlay();
       onRestyleReady(drawStyle);
       onReady(scale < 1);
@@ -1900,16 +2022,29 @@ function addHistoricOverlay(
 }
 
 /** Project each reciprocal suggestion connection once; the transform is provisional. */
+export function projectHistoricPixel(
+  pixel: { x: number; y: number },
+  transform?: AffineTransform,
+  warp?: PiecewiseWarp
+) {
+  return warp
+    ? applyPiecewiseWarp(warp, pixel)
+    : transform
+      ? applyAffineTransform(transform, pixel)
+      : undefined;
+}
+
 export function suggestionLinkGeoJson(
   pins: SuggestionPin[],
-  transform: AffineTransform | undefined
+  transform: AffineTransform | undefined,
+  warp?: PiecewiseWarp
 ) {
   const features: Array<{
     type: "Feature";
     properties: Record<string, never>;
     geometry: { type: "LineString"; coordinates: [[number, number], [number, number]] };
   }> = [];
-  if (!transform) return { type: "FeatureCollection" as const, features };
+  if (!transform && !warp) return { type: "FeatureCollection" as const, features };
   const indexes = new Map(pins.map((pin, index) => [pin.id, index]));
   for (let index = 0; index < pins.length; index += 1) {
     const pin = pins[index];
@@ -1918,8 +2053,11 @@ export function suggestionLinkGeoJson(
       if (otherIndex === undefined || otherIndex <= index) continue;
       const other = pins[otherIndex];
       if (!other.linkedPinIds?.includes(pin.id)) continue;
-      const first = fromWebMercator(applyAffineTransform(transform, pin.historicPixel));
-      const second = fromWebMercator(applyAffineTransform(transform, other.historicPixel));
+      const firstProjected = projectHistoricPixel(pin.historicPixel, transform, warp);
+      const secondProjected = projectHistoricPixel(other.historicPixel, transform, warp);
+      if (!firstProjected || !secondProjected) continue;
+      const first = fromWebMercator(firstProjected);
+      const second = fromWebMercator(secondProjected);
       if (
         !Number.isFinite(first.longitude) ||
         !Number.isFinite(first.latitude) ||

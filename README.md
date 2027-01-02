@@ -99,8 +99,20 @@ appropriate checks explicitly where supported.
    when the draft has a usable fit. Inspect its
    proposed landmarks, fit/check results and uncertainty, then explicitly apply
    the points as an unapproved draft if appropriate. Adjust points or place
-   suggestion pins on the overlay to explain what needs attention. A local
-   authorized review copy can also be opened in the Page using the Issue's
+   suggestion pins on the overlay to explain what needs attention. For a
+   small-area suggestion, select **Ask Codex to assess a local warp here**
+   when distortion may need local correction. The pin indicates an approximate
+   area for investigation, not a warp boundary or approval.
+   During a manually initiated review, Codex can return a provisional piecewise
+   transformation and findings. The Page displays it as an AI draft beside the
+   working alignment; use **Local warp** and **Affine baseline** to compare
+   the displayed transformation and inspect independent checks before applying
+   or submitting it. Submission uses the displayed transformation. Changing working points clears an applied warp
+   and returns to an affine fit until a compatible warp is available.
+   On reopening an Issue, the Page restores a submitted warp only if the image
+   and point set can be verified. If they cannot be reconciled, it offers a
+   retry or an explicit choice to continue with the current view.
+   A local authorized review copy can also be opened in the Page using the Issue's
    map ID.
 4. Select **Submit** to open the review options. In **Prepare a review round**, enter the Issue number and round. Select
    **Download review submission JSON** if you want a local copy. While the

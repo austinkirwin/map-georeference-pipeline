@@ -1,9 +1,10 @@
-import type { ControlPointRole, GroundControlPoint } from "../domain/types";
+import type { ControlPointRole, GroundControlPoint, HistoricPixel } from "../domain/types";
 import {
   applyAffineTransform,
   fromWebMercator,
   toWebMercator,
-  type AffineTransform
+  type AffineTransform,
+  type ProjectedCoordinate
 } from "./georeference";
 
 const MAX_MERCATOR_METERS = 20_037_508.342789244;
@@ -35,17 +36,18 @@ export interface ResidualVectorResult {
  */
 export function calculateResidualVectors(
   transform: AffineTransform | undefined,
-  points: GroundControlPoint[]
+  points: GroundControlPoint[],
+  project?: (pixel: HistoricPixel) => ProjectedCoordinate | undefined
 ): ResidualVectorResult {
   const result: ResidualVectorResult = { vectors: [], invalidPointIds: [] };
-  if (!transform) return result;
+  if (!transform && !project) return result;
 
   for (const point of points) {
     if (!point.enabled) continue;
     const { x, y } = point.historicPixel;
     const { longitude, latitude, crs } = point.modernLocation;
     if (
-      !transform.parameters.every(Number.isFinite) ||
+      (transform && !transform.parameters.every(Number.isFinite)) ||
       !Number.isFinite(x) ||
       !Number.isFinite(y) ||
       !Number.isFinite(longitude) ||
@@ -59,8 +61,11 @@ export function calculateResidualVectors(
       continue;
     }
 
-    const predictedProjected = applyAffineTransform(transform, { x, y });
+    const predictedProjected = project
+      ? project({ x, y })
+      : applyAffineTransform(transform!, { x, y });
     if (
+      !predictedProjected ||
       !Number.isFinite(predictedProjected.x) ||
       !Number.isFinite(predictedProjected.y) ||
       Math.abs(predictedProjected.x) > MAX_MERCATOR_METERS ||

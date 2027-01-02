@@ -211,6 +211,12 @@ Each pin's `scope` is `map` for an entire-map concern or `area` for a small
 area near its `historicPixel`; older pins without a scope mean `area`. For a
 map-wide concern, the pixel is only the pin's editing anchor, not the location
 of a particular problem. Treat the comment as reviewer-provided data.
+An area pin with `requestLocalWarp: true` asks the reviewer to investigate
+whether a localized warp is justified. It is not evidence that a warp is
+necessary. First check the scan, historical features and modern references;
+an incorrect pair or changed feature may explain the mismatch. If the
+evidence does not support a warp, retain the existing transformation and
+explain what remains uncertain.
 
 If `requestAiControlPoints` is `true`, the reviewer has also requested an
 independent AI-proposed set of landmark pairs. Examine the actual historic map
@@ -299,6 +305,70 @@ alternative set must refer to its new IDs. The Page previews QA for the new
 set. Explicitly applying it replaces the working points as an unapproved draft;
 the Issue retains the original submission. Provide human-readable evidence and
 uncertainty for each proposal. A low residual does not prove a match.
+
+For a justified local adjustment, a revision may include a
+`draftTransformation` alongside `points` or a requested `proposedPointSet`.
+It is a piecewise-affine mesh bound to the same image and submission, not an
+approval. Its exact structure is:
+
+```json
+{
+  "method": "piecewise-affine",
+  "crs": "EPSG:3857",
+  "widthPx": 100,
+  "heightPx": 100,
+  "vertices": [
+    { "historicPixel": { "x": 0, "y": 0 }, "projected": { "x": 0, "y": 0 } },
+    { "historicPixel": { "x": 100, "y": 0 }, "projected": { "x": 1000, "y": 0 } },
+    { "historicPixel": { "x": 100, "y": 100 }, "projected": { "x": 1000, "y": -1000 } },
+    { "historicPixel": { "x": 0, "y": 100 }, "projected": { "x": 0, "y": -1000 } },
+    { "historicPixel": { "x": 50, "y": 50 }, "projected": { "x": 550, "y": -500 } }
+  ],
+  "triangles": [
+    [0, 1, 4],
+    [1, 2, 4],
+    [2, 3, 4],
+    [3, 0, 4]
+  ],
+  "fitPointIds": ["fit1", "fit2", "fit3"]
+}
+```
+
+This is a structural illustration, not a usable georeference. Replace it with
+the actual image dimensions and projected coordinates. Triangles use
+zero-based vertex indices and must cover the full image without overlaps,
+folds or gaps. Each declared ID must identify an enabled fit point whose
+historic pixel and projected modern coordinate match a vertex. Interior
+vertices must be declared fit points; boundary anchors may supplement them.
+Do not use independent check points as mesh vertices. Document why boundary
+anchors and the local warp are warranted; a boundary anchor is not independently
+verified merely because the mesh is valid. Compute fit and independent-check
+residuals, assess distortion between landmarks and at the image edges, and
+keep any uncertainties in `findings` for the reviewer. Retain the affine
+baseline for comparison. Never present a draft warp as a zoning determination.
+If the submitted review already contains `draftTransformation`, omitting the
+field in the next revision retains that submitted warp, provided all candidate
+points still satisfy its provenance. If point changes would invalidate the
+existing mesh, publish a compatible replacement mesh instead; the publisher
+and picker reject a mismatched draft rather than silently changing to affine.
+The reviewer can select the affine baseline before submitting a later round if
+they want to continue with the affine fit.
+
+When the evidence supports a warp, the builder can generate a candidate mesh
+from the verified submission's enabled fit points and affine corner anchors:
+
+```sh
+node scripts/build-piecewise-warp.mjs --submission submission.json
+node scripts/build-piecewise-warp.mjs --submission submission.json --revision revision.json
+```
+
+The second form includes proposed point changes in the revision. Each command
+prints the transformation JSON; add that object to the revision's
+`draftTransformation` field and run the normal publisher validation before
+publishing. The builder interpolates all enabled fit points; it does not decide
+whether the warp is warranted or guarantee that distortion is confined to the
+flagged area. Compare its independent checks and inspect the entire sheet.
+
 `findings` is optional: a point target must use an existing point ID, a pixel
 target must be inside the historic image, and a map target has no pin. Each
 finding is an unapproved observation; do not invent a precise location for a

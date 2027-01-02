@@ -602,6 +602,16 @@ h2 {
   font-weight: 700;
   font-size: 0.85rem;
 }
+.suggestion-editor .suggestion-warp-request {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0.4rem 0;
+}
+.suggestion-warp-request input {
+  flex: none;
+  margin-top: 0.22rem;
+}
 .suggestion-editor select {
   box-sizing: border-box;
   width: 100%;

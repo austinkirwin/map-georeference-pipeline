@@ -140,6 +140,27 @@ describe("explicit human approval", () => {
 });
 
 describe("review submission feedback", () => {
+  it("leaves local downloads enabled while an unverified saved warp blocks remote changes", () => {
+    const points = demoProject.controlPoints;
+    const html = renderToStaticMarkup(
+      createElement(PointDataDownload, {
+        project: demoProject,
+        controlPoints: points,
+        analysis: analyzeGeoreference(points, 4000, 3000),
+        suggestionPins: [],
+        remoteSubmitBlocked: true
+      })
+    );
+    const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+    const download = buttons.find((button) => button.includes("Download review submission JSON"));
+    const send = buttons.find((button) => button.includes("Submit review to Issue"));
+    const approve = buttons.find((button) => button.includes("Done / Approve"));
+    expect(download).toBeDefined();
+    expect(download).not.toContain("disabled");
+    expect(send).toContain("disabled");
+    expect(approve).toContain("disabled");
+    expect(html).toContain("Local downloads remain available");
+  });
   it("shows a completion popup only for a confirmed review, including any image or snapshot warning", () => {
     const notify = vi.fn();
     const submitted = { status: "submitted" as const, savedSubmissionSha: "a".repeat(40) };

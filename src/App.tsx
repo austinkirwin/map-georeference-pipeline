@@ -35,6 +35,18 @@ import {
   type RemovedControlPoint
 } from "./lib/controlPointRemoval";
 import { calculateResidualVectors } from "./lib/residualVectors";
+import { applyPiecewiseWarp } from "./lib/piecewiseWarp";
+import { warpOverlayLayout } from "./lib/warpOverlay";
+import { readReviewSubmissionFile } from "./lib/githubReviewStorage";
+import { readReviewToken } from "./lib/githubReview";
+import { readRevisionImage } from "./lib/revisionImage";
+import { hasSubmittedWarp, restoreSubmittedWarp } from "./lib/restoreSubmittedWarp";
+import {
+  currentWorkingWarp,
+  isDraftPreviewVisible,
+  piecewiseQaAnalysis,
+  type WorkingWarp
+} from "./lib/warpViewState";
 import {
   removeSuggestionPin,
   setSuggestionPinLink,
@@ -129,6 +141,13 @@ export default function App() {
   const mapSuggestionMenuRef = useRef<HTMLDetailsElement>(null);
   const reviewerPinMenuRef = useRef<HTMLDetailsElement>(null);
   const [candidatePreview, setCandidatePreview] = useState<ManualRevisionCandidate>();
+  const [workingWarp, setWorkingWarp] = useState<WorkingWarp>();
+  const [showAffineBaseline, setShowAffineBaseline] = useState(false);
+  const [savedWarpLoad, setSavedWarpLoad] = useState<{
+    key: string;
+    state: "checking" | "ready" | "blocked" | "acknowledged";
+  }>();
+  const [savedWarpRetry, setSavedWarpRetry] = useState(0);
   const [showCandidate, setShowCandidate] = useState(false);
   const [candidateImage, setCandidateImage] = useState<{
     candidate: ManualRevisionCandidate;
@@ -372,6 +391,8 @@ export default function App() {
     setWorkspaceView("overlay");
     setShowCandidate(false);
     setCandidatePreview(undefined);
+    setWorkingWarp(undefined);
+    setShowAffineBaseline(false);
   }, [activeProject, localReviewActive]);
 
   const suggestionKey = suggestionStorageKey(activeProject, activeIssueNumber);
@@ -382,6 +403,114 @@ export default function App() {
     "x" +
     activeProject.historicMap.heightPx +
     (localReviewActive ? ":local:" + activeProject.historicMap.rawImageUrl : ":repository");
+  const reviewRepository = import.meta.env.VITE_GITHUB_REPOSITORY as string | undefined;
+  const savedWarpKey = JSON.stringify([
+    reviewRepository,
+    activeProject.id,
+    activeIssueNumber,
+    activeProject.historicMap.rawImageUrl,
+    activeProject.historicMap.widthPx,
+    activeProject.historicMap.heightPx
+  ]);
+  const checkSavedWarp = Boolean(
+    reviewRepository &&
+    activeIssueNumber &&
+    !localReviewActive &&
+    mapLoadState === "ready" &&
+    hydratedProjectId === activeProject.id
+  );
+  const savedWarpPending =
+    checkSavedWarp && (savedWarpLoad?.key !== savedWarpKey || savedWarpLoad.state === "checking");
+  const savedWarpBlocked =
+    checkSavedWarp && savedWarpLoad?.key === savedWarpKey && savedWarpLoad.state === "blocked";
+  const savedWarpContext = useRef({ key: savedWarpKey, snapshot: "", editing: false });
+  savedWarpContext.current = {
+    key: savedWarpKey,
+    snapshot: JSON.stringify(controlPoints),
+    editing: Boolean(pendingHistoricPoint || movingPoint || editingSuggestion || removePointMode)
+  };
+
+  // Restore the current submitted draft only after verifying its image, map,
+  // Issue and point set. Never overwrite local edits made while loading.
+  useEffect(() => {
+    if (!checkSavedWarp || !reviewRepository || !activeIssueNumber) return;
+    let cancelled = false;
+    const key = savedWarpKey;
+    const points = controlPoints;
+    const snapshot = JSON.stringify(points);
+    const project = activeProject;
+    const issueNumber = activeIssueNumber;
+    setSavedWarpLoad({ key, state: "checking" });
+    const stillCurrent = () =>
+      !cancelled &&
+      savedWarpContext.current.key === key &&
+      savedWarpContext.current.snapshot === snapshot &&
+      !savedWarpContext.current.editing;
+    async function restore() {
+      let token: string | undefined;
+      try {
+        token = readReviewToken(window.localStorage);
+      } catch {
+        /* public repositories may be read anonymously */
+      }
+      const file = await readReviewSubmissionFile({
+        repository: reviewRepository!,
+        mapId: project.id,
+        issueNumber,
+        token
+      });
+      if (!file) return;
+      const source: unknown = JSON.parse(file.text);
+      if (!hasSubmittedWarp(source)) return;
+      if (!window.crypto?.subtle) throw new Error("Review checksums are unavailable.");
+      const [image, sourceDigest] = await Promise.all([
+        readRevisionImage(project.historicMap.rawImageUrl, window.location.href, {
+          width: project.historicMap.widthPx,
+          height: project.historicMap.heightPx
+        }),
+        window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(file.text))
+      ]);
+      const sourceSha256 = Array.from(new Uint8Array(sourceDigest), (byte) =>
+        byte.toString(16).padStart(2, "0")
+      ).join("");
+      const result = restoreSubmittedWarp({
+        source,
+        sourceSha256,
+        imageSha256: image.sha256,
+        project,
+        issueNumber,
+        currentPoints: points
+      });
+      if (!result) return;
+      if (!stillCurrent())
+        throw new Error("The map or points changed while the saved warp was loading.");
+      const url = URL.createObjectURL(image.image);
+      setPinnedImage({ projectId: project.id, sourceUrl: project.historicMap.rawImageUrl, url });
+      if (points.length === 0) setControlPoints(result.points);
+      setWorkingWarp({
+        warp: result.warp,
+        imageSha256: result.imageSha256,
+        context: suggestionIdentity,
+        pointSnapshot: JSON.stringify(result.points)
+      });
+      setNotice(
+        "Restored the submitted local-warp draft and verified its image and points. Review its independent checks before approval."
+      );
+    }
+    void restore().then(
+      () => {
+        if (!cancelled) setSavedWarpLoad({ key, state: "ready" });
+      },
+      () => {
+        if (!cancelled) setSavedWarpLoad({ key, state: "blocked" });
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+    // Read once per map/Issue or explicit retry. Point edits are checked via
+    // savedWarpContext, rather than restarting the request and overwriting them.
+  }, [checkSavedWarp, reviewRepository, savedWarpKey, savedWarpRetry]);
   useEffect(() => {
     removePointModeRef.current = false;
     setRemovePointMode(false);
@@ -457,18 +586,45 @@ export default function App() {
     mapLoadState === "ready" &&
     revisionContextMatches(candidatePreview, revisionContextNow.context)
   );
-  const candidateVisible = Boolean(
-    showCandidate &&
-    candidateIsCurrent &&
-    candidateImage?.candidate === candidatePreview &&
-    !editingSuggestion &&
-    !movingPoint &&
-    !pendingHistoricPoint
-  );
+  const candidateVisible = isDraftPreviewVisible({
+    showCandidate,
+    candidateIsCurrent,
+    candidateImageMatches: candidateImage?.candidate === candidatePreview,
+    movingPoint: Boolean(movingPoint),
+    pendingHistoricPoint: Boolean(pendingHistoricPoint),
+    editingSuggestion: Boolean(editingSuggestion)
+  });
   const visiblePoints =
     candidateVisible && candidatePreview ? candidatePreview.candidatePoints : controlPoints;
-  const visibleAnalysis =
+  const currentWarp = currentWorkingWarp(workingWarp, suggestionIdentity, controlPoints);
+  const selectedWarp = candidateVisible ? candidatePreview?.draftTransformation : currentWarp?.warp;
+  const visibleWarp = showAffineBaseline ? undefined : selectedWarp;
+  const visibleWarpImageSha256 = visibleWarp
+    ? candidateVisible
+      ? candidatePreview?.draftTransformationImageSha256
+      : currentWarp?.imageSha256
+    : undefined;
+  const visibleBaselineAnalysis =
     candidateVisible && candidatePreview ? candidatePreview.analysis : analysis;
+  const visibleAnalysis = useMemo(
+    () =>
+      visibleWarp
+        ? piecewiseQaAnalysis(visibleBaselineAnalysis, visibleWarp, visiblePoints)
+        : visibleBaselineAnalysis,
+    [visibleWarp, visibleBaselineAnalysis, visiblePoints]
+  );
+  useEffect(() => {
+    setShowAffineBaseline(false);
+  }, [candidatePreview?.revisionSha256, workingWarp?.imageSha256]);
+  useEffect(() => {
+    if (workingWarp && !currentWarp) {
+      setWorkingWarp(undefined);
+      if (workingWarp.context === suggestionIdentity)
+        setNotice(
+          "The control points changed, so the applied local-warp draft was cleared. The displayed alignment now uses the affine fit; request or apply a new warp to review it again."
+        );
+    }
+  }, [workingWarp, currentWarp, suggestionIdentity]);
   const removePointAvailable = Boolean(
     controlPoints.length &&
     !candidateVisible &&
@@ -485,24 +641,35 @@ export default function App() {
       setCandidatePreview(undefined);
     }
   }, [candidatePreview, candidateIsCurrent]);
-  const overlayCorners = useMemo(
-    () =>
-      historicOverlayCorners(
-        visibleAnalysis.transform,
-        activeProject.historicMap.widthPx,
-        activeProject.historicMap.reviewDisplayHeightPx ?? activeProject.historicMap.heightPx
-      ),
-    [
+  const overlayCorners = useMemo(() => {
+    if (visibleWarp) {
+      try {
+        return warpOverlayLayout(visibleWarp, 1).corners;
+      } catch {
+        return undefined;
+      }
+    }
+    return historicOverlayCorners(
       visibleAnalysis.transform,
       activeProject.historicMap.widthPx,
-      activeProject.historicMap.heightPx,
-      activeProject.historicMap.reviewDisplayHeightPx
-    ]
-  );
+      activeProject.historicMap.reviewDisplayHeightPx ?? activeProject.historicMap.heightPx
+    );
+  }, [
+    visibleAnalysis.transform,
+    visibleWarp,
+    activeProject.historicMap.widthPx,
+    activeProject.historicMap.heightPx,
+    activeProject.historicMap.reviewDisplayHeightPx
+  ]);
   const canReviewOverlay = overlayCorners !== undefined;
   const residualResult = useMemo(
-    () => calculateResidualVectors(visibleAnalysis.transform, visiblePoints),
-    [visibleAnalysis.transform, visiblePoints]
+    () =>
+      visibleWarp
+        ? calculateResidualVectors(undefined, visiblePoints, (pixel) =>
+            applyPiecewiseWarp(visibleWarp, pixel)
+          )
+        : calculateResidualVectors(visibleAnalysis.transform, visiblePoints),
+    [visibleWarp, visibleAnalysis.transform, visiblePoints]
   );
   const isDemoProject = activeProject.id === demoProject.id;
   const historicViewportAspectRatio =
@@ -513,11 +680,13 @@ export default function App() {
       ? "Open a map successfully before dragging points."
       : candidateVisible
         ? "Apply the AI draft or return to your working points before editing."
-        : editingSuggestion || movingPoint || pendingHistoricPoint
-          ? "Finish or cancel the current point edit before dragging in this view."
-          : !analysis.transform
-            ? "Add at least three usable fit points before dragging in this view."
-            : undefined;
+        : visibleWarp
+          ? "Edit points in side-by-side view; point changes clear the local-warp draft."
+          : editingSuggestion || movingPoint || pendingHistoricPoint
+            ? "Finish or cancel the current point edit before dragging in this view."
+            : !analysis.transform
+              ? "Add at least three usable fit points before dragging in this view."
+              : undefined;
 
   useEffect(() => {
     if (hydratedProjectId === activeProject.id && !localReviewActive) {
@@ -890,6 +1059,7 @@ export default function App() {
   }
 
   function applyManualRevision(value: ManualRevisionApply): boolean {
+    if (value.draftTransformation && !value.draftTransformationImageSha256) return false;
     if (
       mapLoadState !== "ready" ||
       pendingHistoricPoint ||
@@ -913,6 +1083,16 @@ export default function App() {
       url
     });
     setControlPoints(value.candidatePoints);
+    setWorkingWarp(
+      value.draftTransformation && value.draftTransformationImageSha256
+        ? {
+            warp: value.draftTransformation,
+            imageSha256: value.draftTransformationImageSha256,
+            context: suggestionIdentity,
+            pointSnapshot: JSON.stringify(value.candidatePoints)
+          }
+        : undefined
+    );
     setRemovedPoint(undefined);
     setAiFindingState({
       context: roadCaptureContext,
@@ -924,7 +1104,9 @@ export default function App() {
     });
     setSelectedEditId(undefined);
     setNotice(
-      "Applied proposed points as an unapproved draft. Review the AI findings, landmarks, and independent checks."
+      value.draftTransformation
+        ? "Applied the local-warp transformation and points as an unapproved draft. Review the AI findings, landmarks, and independent checks."
+        : "Applied proposed points as an unapproved draft. Review the AI findings, landmarks, and independent checks."
     );
     return true;
   }
@@ -1026,6 +1208,32 @@ export default function App() {
           onShowWorking={() => setShowCandidate(false)}
         />
       ) : null}
+      {selectedWarp ? (
+        <div
+          className="workspace-draft-selector"
+          role="group"
+          aria-label="Transformation comparison"
+        >
+          <strong>Transformation</strong>
+          <button
+            type="button"
+            aria-pressed={!showAffineBaseline}
+            disabled={Boolean(editingSuggestion)}
+            onClick={() => setShowAffineBaseline(false)}
+          >
+            Local warp
+          </button>
+          <button
+            type="button"
+            aria-pressed={showAffineBaseline}
+            disabled={Boolean(editingSuggestion) || !visibleBaselineAnalysis.transform}
+            onClick={() => setShowAffineBaseline(true)}
+          >
+            Affine baseline
+          </button>
+          <p className="workspace-draft-status">Submission uses the displayed transformation.</p>
+        </div>
+      ) : null}
       {workspaceView === "overlay" ? (
         <>
           <div className="workspace-map-opacity">
@@ -1087,7 +1295,7 @@ export default function App() {
             reviewerWarning={reviewerWarning}
             draftWarning={draftWarning}
             controlPoints={visiblePoints}
-            transformAvailable={Boolean(visibleAnalysis.transform)}
+            transformAvailable={Boolean(visibleWarp || visibleAnalysis.transform)}
             selectedId={comparisonFindingFocus?.finding.id}
             onSelect={selectAiFinding}
             showReviewerFindings={false}
@@ -1117,7 +1325,7 @@ export default function App() {
             reviewerWarning={reviewerWarning}
             draftWarning={draftWarning}
             controlPoints={visiblePoints}
-            transformAvailable={Boolean(visibleAnalysis.transform)}
+            transformAvailable={Boolean(visibleWarp || visibleAnalysis.transform)}
             selectedId={comparisonFindingFocus?.finding.id}
             onSelect={selectAiFinding}
             showAiFindings={false}
@@ -1188,6 +1396,37 @@ export default function App() {
         </section>
       ) : null}
 
+      {savedWarpPending ? (
+        <p className="panel-note" role="status">
+          Checking the Issue's saved transformation…
+        </p>
+      ) : savedWarpBlocked ? (
+        <section className="panel" role="alert">
+          <p>
+            The saved review could not be restored or verified. The displayed map may not include
+            its local warp. Your current points were not changed.
+          </p>
+          <p>
+            Retry after checking the image, GitHub access and saved points. Continuing with the
+            current view can replace the saved transformation when you submit.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSavedWarpLoad({ key: savedWarpKey, state: "checking" });
+              setSavedWarpRetry((n) => n + 1);
+            }}
+          >
+            Retry saved review
+          </button>{" "}
+          <button
+            type="button"
+            onClick={() => setSavedWarpLoad({ key: savedWarpKey, state: "acknowledged" })}
+          >
+            Continue with current view
+          </button>
+        </section>
+      ) : null}
       <ManualRevisionImport
         key={JSON.stringify([
           activeProject.id,
@@ -1200,6 +1439,7 @@ export default function App() {
         disabled={
           mapLoadState !== "ready" ||
           hydratedProjectId !== activeProject.id ||
+          savedWarpPending ||
           Boolean(pendingHistoricPoint || movingPoint || editingSuggestion || removePointMode)
         }
         onApply={applyManualRevision}
@@ -1210,7 +1450,8 @@ export default function App() {
             Boolean(
               candidate &&
               !candidate.draftWarning &&
-              (candidate.changedCount > 0 ||
+              (candidate.draftTransformation ||
+                candidate.changedCount > 0 ||
                 controlPoints.length === 0 ||
                 !candidate.applicableToCurrentPoints)
             )
@@ -1293,7 +1534,6 @@ export default function App() {
                   setEditingSuggestion(pin);
                 }}
                 suggestionEditingEnabled={
-                  !candidateVisible &&
                   !removePointMode &&
                   !pendingHistoricPoint &&
                   !movingPoint &&
@@ -1330,6 +1570,7 @@ export default function App() {
                     : displayProject.historicMap.rawImageUrl
                 }
                 historicTransform={visibleAnalysis.transform}
+                historicWarp={visibleWarp}
                 historicWidth={activeProject.historicMap.widthPx}
                 initialView={activeProject.modernMapView}
                 onPick={handleModernPick}
@@ -1433,7 +1674,10 @@ export default function App() {
               />
             ) : null}
             <div className="workspace-review-actions">
-              <QaPanel analysis={visibleAnalysis} />
+              <QaPanel
+                analysis={visibleAnalysis}
+                method={visibleWarp ? "Piecewise warp (draft)" : undefined}
+              />
               <PointDataDialog busy={approvalInProgress}>
                 <PointDataDownload
                   project={displayProject}
@@ -1449,6 +1693,8 @@ export default function App() {
                   hasPendingSuggestion={Boolean(editingSuggestion)}
                   controlPoints={visiblePoints}
                   analysis={visibleAnalysis}
+                  draftTransformation={visibleWarp}
+                  draftTransformationImageSha256={visibleWarpImageSha256}
                   usingAiDraftPreview={candidateVisible}
                   aiDraftWarning={candidateVisible ? candidatePreview?.draftWarning : undefined}
                   aiDraftRevisionSha256={
@@ -1461,6 +1707,7 @@ export default function App() {
                   onApprovalInProgressChange={setApprovalInProgress}
                   issueNumber={activeIssueNumber}
                   localReviewActive={localReviewActive}
+                  remoteSubmitBlocked={savedWarpPending || savedWarpBlocked}
                   disabled={
                     (showCandidate && candidateIsCurrent && !candidateVisible) ||
                     removePointMode ||

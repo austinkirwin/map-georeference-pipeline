@@ -6,6 +6,7 @@ export interface ReviewerFinding extends RevisionFinding {
   origin: "reviewer";
   reviewerPinNumber: number;
   scope?: "area" | "map";
+  requestLocalWarp?: boolean;
   linkedPinNumbers?: number[];
 }
 
@@ -30,6 +31,7 @@ function samePins(first: SuggestionPin[], second: SuggestionPin[]): boolean {
         pin.historicPixel.x === other.historicPixel.x &&
         pin.historicPixel.y === other.historicPixel.y &&
         (pin.scope ?? "area") === (other.scope ?? "area") &&
+        (pin.requestLocalWarp ?? false) === (other.requestLocalWarp ?? false) &&
         JSON.stringify(pin.linkedPinIds ?? []) === JSON.stringify(other.linkedPinIds ?? [])
       );
     })
@@ -96,6 +98,7 @@ export function separateReviewerFindings(
           : { kind: "pixel", historicPixel: { ...pin.historicPixel } },
       reviewerPinNumber: index + 1,
       ...(pin.scope ? { scope: pin.scope } : {}),
+      ...(pin.requestLocalWarp ? { requestLocalWarp: true } : {}),
       ...(pin.linkedPinIds?.length
         ? { linkedPinNumbers: pin.linkedPinIds.map((id) => pinNumbers.get(id)!) }
         : {})

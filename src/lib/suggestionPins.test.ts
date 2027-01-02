@@ -16,6 +16,39 @@ const points = demoProject.controlPoints;
 const analysis = analyzeGeoreference(points, 4000, 3000);
 
 describe("suggestion pins", () => {
+  it("retains a local warp assessment request in exports and rejects contradictory or malformed flags", () => {
+    const flagged = { ...pin, requestLocalWarp: true };
+    const submission = buildReviewSubmission({
+      project: demoProject,
+      points,
+      analysis,
+      issueNumber: 42,
+      round: 1,
+      image: { kind: "repository-review-copy" },
+      suggestionPins: [flagged]
+    });
+    expect(submission.suggestionPins[0].requestLocalWarp).toBe(true);
+    expect(submission.pointData.suggestionPins).toEqual(submission.suggestionPins);
+    expect(buildReviewIssueBody("Human notes", submission, "T".repeat(24))).toContain(
+      "local warp assessment requested"
+    );
+    expect(
+      buildIssueReviewRequest({
+        project: demoProject,
+        points,
+        analysis,
+        issueNumber: 42,
+        suggestionPins: [flagged]
+      })
+    ).toContain("local warp assessment requested");
+    expect(() =>
+      validateSuggestionPins([{ ...pin, requestLocalWarp: "true" }], 4000, 3000)
+    ).toThrow();
+    expect(() =>
+      validateSuggestionPins([{ ...pin, scope: "map", requestLocalWarp: true }], 4000, 3000)
+    ).toThrow();
+    expect(validateSuggestionPins([pin], 4000, 3000)[0]).not.toHaveProperty("requestLocalWarp");
+  });
   it("preserves scope in both submission copies and treats legacy pins as small areas", () => {
     const scoped = [
       { ...pin, scope: "map" as const },
